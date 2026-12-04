@@ -1,5 +1,11 @@
-@echo off 
-setlocal 
-set "MSG=%%~1" 
-if "%%MSG%%"=="" set "MSG=update: sync workspace" 
-git add . && git commit -m "%%MSG%%" && git push origin main 
+@echo off
+setlocal
+if "%~1"=="" (
+  set "MSG=update: sync workspace"
+) else (
+  set "MSG=%~1"
+)
+git add .
+git commit -m "%MSG%"
+git push origin main
+endlocal

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>RTS 제국 프로토타입</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0f1115; color: #e5e7eb; font: 13px/1.4 system-ui, 'Malgun Gothic', sans-serif; }
+  #app { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr) 320px; height: 100vh; height: 100dvh; }
+  #topbar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 6px 10px; background: #1a1d24; border-bottom: 1px solid #2a2f3a; }
+  #topbar .res { white-space: nowrap; font-weight: 600; }
+  #topbar small { color: #9ca3af; font-weight: 400; }
+  #topbar .speed { margin-left: auto; display: flex; gap: 4px; }
+  #stage { position: relative; min-height: 0; }
+  #game { width: 100%; height: 100%; display: block; touch-action: none; }
+  #side { min-width: 0; overflow-y: auto; background: #151820; border-left: 1px solid #2a2f3a; padding: 8px; }
+  section { background: #1c2029; border: 1px solid #2a2f3a; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+  h3 { margin: 0 0 6px; font-size: 13px; color: #cbd5e1; }
+  .row { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+  button { background: #2a3140; color: #e5e7eb; border: 1px solid #3b4456; border-radius: 6px; padding: 6px 9px; font: inherit; cursor: pointer; min-height: 32px; }
+  button:hover:not(:disabled) { background: #344057; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.on { background: #2563eb; border-color: #3b82f6; }
+  button small { color: #cbd5e1; }
+  ul { margin: 4px 0 0; padding-left: 16px; }
+  li { margin-bottom: 4px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  th, td { text-align: left; padding: 3px 4px; border-bottom: 1px solid #2a2f3a; }
+  .warn { color: #fbbf24; } .ok { color: #4ade80; } .unk { color: #fca5a5; }
+  .own-player { color: #60a5fa; } .own-enemy { color: #f87171; } .own-null { color: #9ca3af; }
+  .bar { display: inline-block; width: 50px; height: 5px; background: #111; vertical-align: middle; }
+  .bar i { display: block; height: 100%; background: #22c55e; }
+  .hint { color: #9ca3af; margin: 4px 0; }
+  ul.gens { padding-left: 0; list-style: none; }
+  ul.gens button { min-height: 26px; padding: 2px 8px; color: #fde047; }
+  input[type=range] { width: 100%; }
+  #camctl { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; }
+  #camctl button { width: 40px; height: 40px; padding: 0; font-size: 18px; background: rgba(28,32,41,.85); }
+  #panel-city[hidden], #panel-unit[hidden] { display: none; }
+  #cityboard { position: absolute; left: 8px; top: 8px; max-height: calc(100% - 16px); width: min(600px, calc(100% - 70px)); overflow: auto;
+    background: rgba(21,24,32,.95); border: 1px solid #2a2f3a; border-radius: 8px; padding: 8px; }
+  #cityboard[hidden] { display: none; }
+  #cityboard th { cursor: pointer; white-space: nowrap; color: #cbd5e1; }
+  #cityboard tr[data-action] { cursor: pointer; }
+  #cityboard tr[data-action]:hover td { background: #232937; }
+  #cityboard tr.sel td { background: #1e3a8a; }
+  #cityboard td small { color: #9ca3af; }
+  #cityboard .sum { color: #cbd5e1; margin-bottom: 4px; }
+  #panel-unit th { color: #9ca3af; font-weight: 400; width: 72px; }
+  h3 .x { float: right; min-height: 22px; padding: 0 6px; }
+  ul.cities { padding-left: 0; list-style: none; }
+  ul.cities > li > button:first-child { min-height: 26px; padding: 2px 8px; }
+  #result { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.6); }
+  #result[hidden] { display: none; }
+  #result > div { background: #1c2029; padding: 24px 40px; border-radius: 12px; text-align: center; }
+  details summary { cursor: pointer; color: #cbd5e1; font-weight: 600; }
+  @media (max-width: 820px) {
+    #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; }
+    #stage { aspect-ratio: 3 / 2; }
+    #topbar .speed { margin-left: 0; }
+    #side { border-left: 0; border-top: 1px solid #2a2f3a; }
+    #topbar { font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="topbar"></header>
+  <main id="stage">
+    <canvas id="game"></canvas>
+    <div id="camctl">
+      <button data-action="cam" data-v="in" title="확대 (+ / 휠)">＋</button>
+      <button data-action="cam" data-v="out" title="축소 (- / 휠)">－</button>
+      <button data-action="cam" data-v="fit" title="세계 전체 (Home)">🌐</button>
+      <button data-action="cam" data-v="home" title="아군 수도 (H)">♛</button>
+      <button data-action="board" title="내 도시 전체 현황 (C)">🏯</button>
+    </div>
+    <div id="cityboard" hidden></div>
+    <div id="result" hidden></div>
+  </main>
+  <aside id="side">
+    <section id="panel-city" hidden></section>
+    <section id="panel-unit" hidden></section>
+    <section id="panel-prod"></section>
+    <section id="panel-intel">
+      <h3>책사 보고 (정보 일치율)</h3>
+      <div id="intel-body"></div>
+      <label>"알 수 없음" 임계치: <b id="threshold-val"></b>
+        <input id="threshold" type="range" min="0" max="100" step="5">
+      </label>
+    </section>
+    <section id="panel-generals"></section>
+    <section id="panel-sel"></section>
+    <section id="panel-bases"></section>
+    <section id="panel-log"></section>
+    <section>
+      <details>
+        <summary>조작법</summary>
+        <ul>
+          <li><b>지도:</b> 실제 세계지도입니다. PC는 휠로 확대/축소, 클릭한 채 드래그하면 지도 이동. 모바일은 한 손가락 드래그로 이동, 두 손가락으로 확대/축소. 우측 상단 ＋/－/🌐/♛ 버튼</li>
+          <li><b>이동 속도:</b> 육상(육로·도보)은 느리고, 해로(점선)는 배로 육로의 약 3배 빠름</li>
+          <li><b>배 무역:</b> 해로가 연결된 항구 도시(⚓)는 20초마다 상선을 보냄. 적 도시가 아니고 보급망으로 이어진 항구로만 가며, 도착하면 금(친밀도가 높을수록 많음) + 양쪽 아군 항구 시장 레벨 +1(레벨당 금 수입 +3%). 항해 중 적 부대가 다가오면 약탈당함</li>
+          <li><b>내 도시 전체 현황:</b> 지도 오른쪽 위 🏯 버튼(또는 C 키). 금(세금·무역)·식량 수입, 누적 재정, 친밀도, 주둔 장군·병력, 예비 병력을 한눈에 봄. 제목 클릭 정렬, 위쪽 버튼으로 필터. 도시를 누르면 지도가 그 도시로 이동하고 도시 정보창이 열림</li>
+          <li><b>도시 탭:</b> 정보창에 주둔 장군 이름 목록 → 장군을 누르면 세부 능력치. 도시에 있는 부대는 지도에 따로 그리지 않고 도시 옆 배지(★장군 수)로 표시</li>
+          <li>이동 중인 부대 탭/클릭: 선택 · Shift+드래그(모바일은 [다중 선택] 켜고 드래그): 범위 선택</li>
+          <li>장군(부대) 선택 후 다른 도시·땅 탭(또는 우클릭): <b>루트를 따라 이동</b> · 적 부대 탭: 공격. 도시 사이 육로(실선)·해로(점선)를 타며, 루트 밖은 가까운 육지만 걸어갈 수 있음</li>
+          <li><b>보급:</b> 아군 도시에서 루트로 이어진(적 도시를 거치지 않는) 도시·루트 근처에서만 보급됨. 끊기면 피해 감소·병력 이탈·충원 불가</li>
+          <li><b>지형:</b> 숲·산악에서 [잠복 태세]로 2초 정지하면 은신 → 적이 다가오면 기습(피해 ×1.8). 산악은 시야·활 사거리 증가. 평원은 식량, 해안·산악은 금 수급이 많음</li>
+          <li>교육 투자로 책사 지식이 오르면 적 인원 추정 일치율과 은신 탐지 거리가 늘어남</li>
+          <li>도시의 특산 자원에 집중하면 최적화 보너스 +50%</li>
+          <li><b>병력 충원:</b> 병사는 직접 뽑지 않습니다. 도시에 병영(칼병)·궁술장(활병)을 지으면 식량을 소모하며 예비 병력이 자동으로 채워집니다</li>
+          <li><b>장군:</b> 충원되는 인재 중 성장력이 높거나 운 좋은 인재가 장군으로 승격합니다. 성장력과 레벨이 높을수록 몸집·최대 병력이 커집니다</li>
+          <li><b>집결:</b> 장군이 대기하면 루트로 이어진 도시의 같은 병과 예비 병력이 장군에게 모여듭니다</li>
+          <li>단축키: C 도시 현황판 · Space 일시정지 · 1/2/3 배속 · A 잠복 · S 정지 · G 장군 선택 · E 교육 · 방향키 지도 이동 · +/- 확대 · Home 전체 · H 수도 · Esc 해제</li>
+          <li>승리: 적 수도 점령 · 패배: 아군 수도 함락 (프로토타입 임시 규칙)</li>
+        </ul>
+      </details>
+    </section>
+  </aside>
+</div>
+
+<!-- core: 규칙/로직 (DOM 의존 없음, 엔진 이식 시 재사용) -->
+<script src="src/core/config.js"></script>
+<script src="src/core/util.js"></script>
+<!-- data: 세계지도 윤곽(Natural Earth 110m, 퍼블릭 도메인) · 시나리오(도시·루트·지형) -->
+<script src="src/data/world.js"></script>
+<script src="src/data/scenario.js"></script>
+<script src="src/core/geo.js"></script>
+<script src="src/core/state.js"></script>
+<script src="src/core/intel.js"></script>
+<script src="src/core/commands.js"></script>
+<script src="src/core/routes.js"></script>
+<script src="src/core/army.js"></script>
+<script src="src/core/ai.js"></script>
+<script src="src/core/sim.js"></script>
+<script src="src/core/cities.js"></script>
+<script src="src/core/trade.js"></script>
+<!-- ui: 렌더링·입력·HUD -->
+<script src="src/ui/render.js"></script>
+<script src="src/ui/input.js"></script>
+<script src="src/ui/hud.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>

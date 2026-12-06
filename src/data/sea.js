@@ -40,14 +40,23 @@ G.DATA = {
       firstClearCrew: 'heuksu', // 첫 클리어 보상: 특수 동료
       // 원정 전투 공간 (논리 좌표, BAL.exp.arenaW × arenaH 기준)
       arena: {
-        reefs: [ // 암초: 적 포격을 막는 엄폐물, 부딪히면 내구도 감소
+        wind: { ang: -1.25 }, // 시작 바람: 바람이 불어 가는 방향(라디안, -π/2 = 화면 위쪽). 이후 주기적으로 바뀜
+        reefs: [ // 암초: 적·내 포탄을 막는 엄폐물, 부딪히면 내구도 감소 + 튕겨 나며 감속
           { x: 80,  y: 170, r: 24 },
           { x: 285, y: 120, r: 18 },
           { x: 250, y: 300, r: 28 },
           { x: 100, y: 360, r: 20 },
         ],
+        lands: [ // 연안(육지): 암초와 같은 충돌·엄폐 규칙, 크기만 큼
+          { x: -45, y: 455, r: 95 },
+          { x: 400, y: 40,  r: 75 },
+        ],
         currents: [ // 해류: 구역 안에서 배를 (vx, vy) 방향으로 밀어 줌
-          { x: 0, y: 222, w: 360, h: 44, vx: 45, vy: 0 },
+          { x: 0, y: 222, w: 360, h: 44, vx: 30, vy: 0 },
+        ],
+        swells: [ // 너울(파도) 구역: 배를 출렁이며 밀고, 안에서 쏘는 내 포탄이 더 흩어짐
+          { x: 280, y: 420, r: 62 },
+          { x: 150, y: 90,  r: 55 },
         ],
       },
     },
@@ -92,8 +101,12 @@ G.BAL = {
   ship: {
     baseCapacity: 5, capacityPerLv: 2,   // 적재량(특산품 단위)
     baseHp: 120, hpPerLv: 25,            // 내구도 (원정)
-    baseFire: 8, firePerLv: 3,           // 화력 (자동 포격 1발 피해, 근해 현상금)
-    baseSpeed: 150, speedPerLv: 12,      // 원정 조타 속도
+    baseFire: 8, firePerLv: 3,           // 화력 (포탄 1발 피해, 근해 현상금)
+    baseSpeed: 70, speedPerLv: 5,        // 원정 최고 속도(px/s). 2026-12-07 크게 하향 (묵직한 범선)
+    // 현측 포 (SPEC 3.4): 현(좌·우)당 동시 발사 포탄 수 = baseGuns + 편성 전투원마다 (1 + floor((Lv-1)/2)), 최대 maxGuns
+    baseGuns: 2, maxGuns: 7,
+    // 재장전(초) = baseReload / (1 + reloadPerLv × 편성 전투원 Lv 합), 최소 minReload
+    baseReload: 2.8, reloadPerLv: 0.08, minReload: 1.2,
   },
   upgrade: { goldBase: 80, goldGrowth: 1.6, suppliesBase: 2, suppliesPerLv: 2, maxLv: 10 },
   crew: { slots: 3, promoteGold: 100, promoteSupplies: 4, maxLv: 5 },
@@ -102,14 +115,20 @@ G.BAL = {
     arenaW: 360, arenaH: 520,
     duration: 100,           // 최대 원정 시간(초). 기함 격침 시 조기 완료 → 실제 1~1.5분
     flagshipAt: 55,          // 해적 기함 등장 시각
-    shipR: 11, turnRate: 6,  // 함선 충돌 반경, 선회 속도(rad/s)
-    dash: { cd: 3, time: 0.35, speedMult: 2.6 },           // 회피(전속 기동): 무적 + 가속
-    volley: { cd: 12, range: 280, halfAngleDeg: 35, dmgMult: 5, startCd: 3 }, // 일제 포격: 전방 70° 부채꼴
-    autoFire: { interval: 1.0, range: 230 },                // 기본 자동 포격
-    reefDmg: 6,
+    shipR: 11,
+    turnRate: 1.7,           // 선회 속도(rad/s) — 범선다운 느린 선회
+    accel: 1.1, decel: 0.6,  // 가속·감속 반응(초당). 작을수록 묵직
+    dash: { cd: 4, time: 0.5, speedMult: 2.2 },            // 회피(전속 기동): 짧은 무적 + 가속
+    // 돛/노 (SPEC 3.4): 돛 속도 배율 = curve(진행 방향과 '바람이 불어 가는 방향' 사이 각도°). 0° = 바람을 등짐
+    sail: { oar: 0.45, furlTime: 0.7, curve: [[0, 0.8], [50, 0.95], [95, 1.0], [120, 0.7], [140, 0.3], [180, 0.12]] },
+    wind: { every: [16, 24], turnDeg: [50, 150], blend: 3, drift: 6 }, // 풍향 변화 주기(초)·회전 폭·전환 시간, 돛 편 배가 바람에 밀리는 속도
+    swell: { push: 22, aimSpread: 2.2 },                   // 너울: 미는 힘, 안에서 쏘면 탄착 흩어짐 배율
+    cannon: { halfArcDeg: 40, range: 210, ballSpeed: 240, spread: 9, splash: 14 }, // 내 현측 포: 측면 조준각 ±40°, 사거리
+    reefDmg: 6, bounce: 0.4,                               // 암초·연안 충돌: 피해, 튕김 후 남는 속도 비율
     waveEvery: 7, waveGrowSec: 30, maxAlive: 5,
-    sloop:    { hp: 30,  r: 12, speed: 60, keepX: 110, keepY: 170, shotEvery: 3.2, warn: 1.0, dmg: 12, width: 16, len: 560, gold: 20, supplies: 1 },
-    flagship: { hp: 260, r: 20, speed: 38, keepX: 40,  keepY: 210, shotEvery: 3.6, warn: 1.1, dmg: 18, width: 18, len: 600, spreadDeg: 20, gold: 150, supplies: 8 },
+    // 적: 측면을 내 쪽으로 돌려 현측 포격. 포탄은 쏘는 순간 내 위치로 날아가 떨어짐 (flight초 동안 낙하 원 예고)
+    sloop:    { hp: 30,  r: 12, speed: 40, turn: 1.4, keepX: 120, keepY: 70,  shotEvery: 3.4, flight: 1.4, dmg: 12, blast: 18, range: 300, halfArcDeg: 55, balls: 1, gold: 20, supplies: 1 },
+    flagship: { hp: 260, r: 20, speed: 28, turn: 0.9, keepX: 150, keepY: 110, shotEvery: 3.8, flight: 1.5, dmg: 16, blast: 20, range: 340, halfArcDeg: 60, balls: 3, spreadPx: 36, gold: 150, supplies: 8 },
     clear: { gold: 250, supplies: 15 },   // 원정 완료 보너스
     failKeep: 0.3,                        // 침몰(실패) 시 노획물 30%만 귀환
   },

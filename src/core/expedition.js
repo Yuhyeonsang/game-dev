@@ -1,21 +1,32 @@
-// 위험 해역 원정 (1~1.5분): 조타·회피, 위험 예고선, 암초 엄폐, 해류, 자동 포격 + 일제 포격 (DOM 없음)
-// 좌표는 아레나 논리 좌표 (BAL.exp.arenaW × arenaH). 각도 0 = 오른쪽, -π/2 = 위쪽(전방).
+// 위험 해역 원정 (1~1.5분): 범선 해전 규칙 (SPEC.md 3.4). DOM 없음.
+// - 조타: 스틱 방향으로 느리게 선회, 뱃머리 방향으로만 전진 (묵직한 가속·감속)
+// - 바람: 주기적으로 풍향이 바뀜. 돛을 펴면 바람 각도에 따라 속도가 달라지고, 역풍엔 돛을 접고 노를 저음
+// - 현측 포격: 좌·우 현의 측면 조준각 안에 적이 있을 때만 그 현의 포가 발사 (양현 동시 가능, 각자 재장전)
+// - 비유도 포탄: 쏘는 순간의 목표 위치로 날아가 떨어짐. 적 포탄은 낙하 원으로 예고 → 무빙으로 회피
+// - 지형: 암초·연안(충돌 피해·튕김·감속, 포탄 엄폐), 해류, 너울(밀림·조준 흔들림)
+// 좌표는 아레나 논리 좌표 (BAL.exp.arenaW × arenaH). 각도 0 = 오른쪽, -π/2 = 위쪽.
 var G = globalThis.G = globalThis.G || {};
 
 G.Exp = {
   start(s, zoneId) {
     const Z = G.DATA.zoneById[zoneId], E = G.BAL.exp, d = G.State.derived(s);
     if (!Z || s.exp) return null;
+    const A = Z.arena, w0 = A.wind ? A.wind.ang : -Math.PI / 2;
     s.exp = {
       zone: zoneId, t: 0, W: E.arenaW, H: E.arenaH,
       p: {
         x: E.arenaW / 2, y: E.arenaH - 50, vx: 0, vy: 0, ang: -Math.PI / 2,
-        hp: d.maxHp, maxHp: d.maxHp, fire: d.fire, speed: d.speed,
-        dashT: 0, dashAng: 0, dashCd: 0, volleyCd: E.volley.startCd, autoCd: 0.6, hitCd: 0,
+        hp: d.maxHp, maxHp: d.maxHp, fire: d.fire, speed: d.speed, guns: d.guns, reload: d.reload,
+        cdL: 1, cdR: 1,                 // 좌현·우현 재장전 남은 시간
+        sails: true, sailK: 1,          // 돛 펴기(목표) / 실제 펼친 정도 0~1 (전환에 furlTime초)
+        eff: 1, swell: 0,               // 현재 속도 배율(돛/노·바람), 너울 안 정도 0~1 (렌더·조준용)
+        dashT: 0, dashAng: 0, dashCd: 0, hitCd: 0,
       },
-      enemies: [], warns: [], fx: [],
-      reefs: Z.arena.reefs.map(r => Object.assign({}, r)),
-      currents: Z.arena.currents.map(c => Object.assign({}, c)),
+      wind: { ang: w0, from: w0, to: w0, bt: E.wind.blend, next: E.wind.every[0] },
+      enemies: [], balls: [], fx: [],
+      reefs: A.reefs.map(r => Object.assign({}, r)).concat((A.lands || []).map(r => Object.assign({ land: true }, r))),
+      currents: A.currents.map(c => Object.assign({}, c)),
+      swells: (A.swells || []).map(c => Object.assign({}, c)),
       nextWave: 2, flagSpawned: false, flagDown: false, nextId: 1,
       loot: { gold: 0, supplies: 0 }, kills: 0, done: null,
     };
@@ -24,15 +35,9 @@ G.Exp = {
   },
 
   angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; },
+  turnTo(a, want, max) { const d = this.angDiff(want, a); return a + (Math.abs(d) <= max ? d : Math.sign(d) * max); },
 
-  // 점과 선분 사이 거리
-  segDist(px, py, x1, y1, x2, y2) {
-    const dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy;
-    const t = L ? Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / L)) : 0;
-    return Math.hypot(px - (x1 + dx * t), py - (y1 + dy * t));
-  },
-
-  // 반직선이 암초에 처음 막히는 거리 (없으면 maxLen) — 암초 = 엄폐물
+  // 반직선이 암초·연안에 처음 막히는 거리 (없으면 maxLen) — 포탄 엄폐
   rayLen(x, y, ang, maxLen, reefs) {
     const dx = Math.cos(ang), dy = Math.sin(ang);
     let len = maxLen;
@@ -47,21 +52,43 @@ G.Exp = {
     return len;
   },
 
+  // 겹친 암초 밖으로 밀어냄. 부딪힌 면의 법선(마지막 것)을 돌려줌
   pushOutOfReefs(o, rad, reefs) {
-    let hit = false;
+    let n = null;
     for (const r of reefs) {
       const dx = o.x - r.x, dy = o.y - r.y, d = Math.hypot(dx, dy) || 0.001, min = r.r + rad;
-      if (d < min) { o.x = r.x + dx / d * min; o.y = r.y + dy / d * min; hit = true; }
+      if (d < min) { o.x = r.x + dx / d * min; o.y = r.y + dy / d * min; n = { x: dx / d, y: dy / d }; }
     }
-    return hit;
+    return n;
+  },
+
+  // 돛 속도 배율: rel = 진행 방향과 '바람이 불어 가는 방향' 사이 각도(라디안, 0 = 바람을 등짐)
+  sailEff(rel) {
+    const C = G.BAL.exp.sail.curve, deg = Math.abs(rel) * 180 / Math.PI;
+    for (let i = 1; i < C.length; i++) {
+      if (deg <= C[i][0]) { const a = C[i - 1], b = C[i], k = (deg - a[0]) / (b[0] - a[0]); return a[1] + (b[1] - a[1]) * k; }
+    }
+    return C[C.length - 1][1];
+  },
+  // 지금 방향에서 돛/노 중 무엇이 빠른지 (UI 추천 표시용)
+  bestMode(X) {
+    return this.sailEff(this.angDiff(X.p.ang, X.wind.ang)) >= G.BAL.exp.sail.oar ? 'sail' : 'oar';
+  },
+
+  // 풍향 이름 (바람이 불어오는 쪽 기준, 화면 위 = 북)
+  windName(ang) {
+    const names = ['동', '남동', '남', '남서', '서', '북서', '북', '북동'];
+    const from = ang + Math.PI; // 불어오는 방향
+    const i = ((Math.round(from / (Math.PI / 4)) % 8) + 8) % 8;
+    return names[i] + '풍';
   },
 
   spawn(s, kind, x, y) {
     const X = s.exp, T = G.BAL.exp[kind], R = () => G.State.rand(s);
     const e = {
-      id: X.nextId++, kind, x, y, hp: T.hp, maxHp: T.hp, r: T.r, ang: Math.PI / 2,
-      side: R() < 0.5 ? -1 : 1, keepX: T.keepX * (0.6 + 0.8 * R()), keepY: T.keepY * (0.85 + 0.3 * R()),
-      shotT: T.shotEvery * (0.7 + 0.5 * R()),
+      id: X.nextId++, kind, x, y, hp: T.hp, maxHp: T.hp, r: T.r, ang: Math.PI / 2, spd: 0,
+      side: R() < 0.5 ? -1 : 1, keepX: T.keepX * (0.7 + 0.6 * R()), keepY: T.keepY * (0.3 + 0.9 * R()),
+      cd: T.shotEvery * (0.6 + 0.5 * R()),
     };
     X.enemies.push(e);
     return e;
@@ -69,104 +96,177 @@ G.Exp = {
 
   damage(s, e, dmg) { e.hp -= dmg; e.flash = 0.12; },
 
-  // 액티브 스킬: 일제 포격 — 함선 전방 부채꼴 안의 모든 적에게 큰 피해
-  volley(s) {
-    const X = s.exp, P = X.p, V = G.BAL.exp.volley;
-    if (P.volleyCd > 0) return 0;
-    P.volleyCd = V.cd;
-    const half = V.halfAngleDeg * Math.PI / 180;
-    let hits = 0;
-    for (const e of X.enemies) {
-      const dx = e.x - P.x, dy = e.y - P.y;
-      if (Math.hypot(dx, dy) > V.range + e.r) continue;
-      if (Math.abs(this.angDiff(Math.atan2(dy, dx), P.ang)) > half) continue;
-      this.damage(s, e, P.fire * V.dmgMult); hits++;
-    }
-    X.fx.push({ type: 'volley', x: P.x, y: P.y, ang: P.ang, range: V.range, half, t: 0, life: 0.45 });
-    return hits;
+  // 포탄 발사 (비유도): (x0,y0) → 목표 지점. 중간에 암초·연안이 있으면 거기 떨어짐
+  shoot(X, own, x0, y0, tx, ty, flight, dmg, r) {
+    const dx = tx - x0, dy = ty - y0, dist = Math.hypot(dx, dy) || 1, ang = Math.atan2(dy, dx);
+    const L = this.rayLen(x0, y0, ang, dist, X.reefs);
+    if (L < dist) { tx = x0 + Math.cos(ang) * L; ty = y0 + Math.sin(ang) * L; }
+    const b = { own, x0, y0, tx, ty, t: 0, T: flight * Math.min(1, L / dist + 0.15), dmg, r, blocked: L < dist };
+    X.balls.push(b);
+    return b;
   },
 
-  // inp: { mx, my (조타 방향 -1~1), dash, volley (한 번 누름) }
+  // 내 현측 포: side -1 = 좌현, +1 = 우현. 조준각 안의 가장 가까운 적(엄폐 안 된)을 고름
+  sideTarget(X, side) {
+    const P = X.p, C = G.BAL.exp.cannon, half = C.halfArcDeg * Math.PI / 180, sa = P.ang + side * Math.PI / 2;
+    let best = null, bd = Infinity;
+    for (const e of X.enemies) {
+      const dx = e.x - P.x, dy = e.y - P.y, d = Math.hypot(dx, dy), b = Math.atan2(dy, dx);
+      if (d - e.r > C.range || d >= bd) continue;
+      if (Math.abs(this.angDiff(b, sa)) > half) continue;
+      if (this.rayLen(P.x, P.y, b, d, X.reefs) < d - e.r) continue; // 암초 뒤 적은 조준 안 함
+      best = e; bd = d;
+    }
+    return best;
+  },
+
+  broadside(s, side) {
+    const X = s.exp, P = X.p, C = G.BAL.exp.cannon, R = () => G.State.rand(s);
+    const key = side < 0 ? 'cdL' : 'cdR';
+    if (P[key] > 0) return 0;
+    const e = this.sideTarget(X, side);
+    if (!e) return 0;
+    P[key] = P.reload;
+    const fx = Math.cos(P.ang), fy = Math.sin(P.ang), sx = -fy * side, sy = fx * side; // 앞쪽, 현 바깥쪽
+    const spread = C.spread * (1 + P.swell * G.BAL.exp.swell.aimSpread);
+    for (let i = 0; i < P.guns; i++) {
+      const u = (i - (P.guns - 1) / 2) * 6;               // 포문 간격 → 탄착도 한 줄로 퍼짐
+      const mx = P.x + fx * u + sx * 8, my = P.y + fy * u + sy * 8;
+      const tx = e.x + fx * u * 0.8 + (R() * 2 - 1) * spread, ty = e.y + fy * u * 0.8 + (R() * 2 - 1) * spread;
+      const dist = Math.hypot(tx - mx, ty - my);
+      this.shoot(X, 'p', mx, my, tx, ty, dist / C.ballSpeed, P.fire, C.splash);
+    }
+    X.fx.push({ type: 'muzzle', x: P.x + sx * 10, y: P.y + sy * 10, ang: Math.atan2(sy, sx), n: P.guns, t: 0, life: 0.3 });
+    return P.guns;
+  },
+
+  // inp: { mx, my (조타 방향 -1~1), dash, sail (돛/노 전환, 한 번 누름) }
   step(s, dt, inp) {
     const X = s.exp;
     if (!X || X.done) return;
     inp = inp || {};
-    const E = G.BAL.exp, P = X.p, R = () => G.State.rand(s);
+    const E = G.BAL.exp, P = X.p, Wd = X.wind, R = () => G.State.rand(s);
     X.t += dt;
-    P.dashCd = Math.max(0, P.dashCd - dt); P.volleyCd = Math.max(0, P.volleyCd - dt);
-    P.hitCd = Math.max(0, P.hitCd - dt); P.dashT = Math.max(0, P.dashT - dt);
+    P.dashCd = Math.max(0, P.dashCd - dt); P.hitCd = Math.max(0, P.hitCd - dt); P.dashT = Math.max(0, P.dashT - dt);
 
-    // ── 조타 ──
-    let mx = inp.mx || 0, my = inp.my || 0;
-    const m = Math.hypot(mx, my);
-    if (m > 1) { mx /= m; my /= m; }
-    if (m > 0.2) {
-      const target = Math.atan2(my, mx), diff = this.angDiff(target, P.ang), turn = E.turnRate * dt;
-      P.ang += Math.abs(diff) <= turn ? diff : Math.sign(diff) * turn;
+    // ── 바람: 주기적으로 풍향 변화 (blend초 동안 부드럽게 회전) ──
+    if (X.t >= Wd.next) {
+      const W = E.wind, turn = (W.turnDeg[0] + R() * (W.turnDeg[1] - W.turnDeg[0])) * Math.PI / 180;
+      Wd.from = Wd.ang; Wd.to = Wd.ang + (R() < 0.5 ? -1 : 1) * turn; Wd.bt = 0;
+      Wd.next = X.t + W.every[0] + R() * (W.every[1] - W.every[0]);
+      X.fx.push({ type: 'banner', text: `풍향 변화 → ${this.windName(Wd.to)}`, color: '#bfe6ff', t: 0, life: 2 });
     }
+    if (Wd.bt < E.wind.blend) {
+      Wd.bt = Math.min(E.wind.blend, Wd.bt + dt);
+      const k = Wd.bt / E.wind.blend, sm = k * k * (3 - 2 * k);
+      Wd.ang = Wd.from + this.angDiff(Wd.to, Wd.from) * sm;
+    }
+
+    // ── 조타: 스틱 방향으로 선회, 뱃머리 방향으로만 전진 ──
+    let mx = inp.mx || 0, my = inp.my || 0;
+    const m = Math.min(1, Math.hypot(mx, my));
+    if (m > 0.2) P.ang = this.turnTo(P.ang, Math.atan2(my, mx), E.turnRate * dt);
+    if (inp.sail) P.sails = !P.sails;
+    P.sailK = Math.max(0, Math.min(1, P.sailK + (P.sails ? 1 : -1) * dt / E.sail.furlTime));
+    P.eff = P.sailK * this.sailEff(this.angDiff(P.ang, Wd.ang)) + (1 - P.sailK) * E.sail.oar;
     if (inp.dash && P.dashCd <= 0) { // 회피(전속 기동): 짧은 무적 + 가속
       P.dashT = E.dash.time; P.dashCd = E.dash.cd;
       P.dashAng = m > 0.2 ? Math.atan2(my, mx) : P.ang;
       X.fx.push({ type: 'dash', x: P.x, y: P.y, t: 0, life: 0.4 });
     }
-    if (inp.volley) this.volley(s);
-
-    let tvx = mx * P.speed, tvy = my * P.speed;
-    if (P.dashT > 0) { tvx = Math.cos(P.dashAng) * P.speed * E.dash.speedMult; tvy = Math.sin(P.dashAng) * P.speed * E.dash.speedMult; }
-    const k = Math.min(1, dt * (P.dashT > 0 ? 20 : 6));
+    let tvx, tvy, k;
+    if (P.dashT > 0) {
+      tvx = Math.cos(P.dashAng) * P.speed * E.dash.speedMult; tvy = Math.sin(P.dashAng) * P.speed * E.dash.speedMult; k = dt * 10;
+    } else {
+      const thr = m > 0.2 ? m : 0, sp = P.speed * P.eff * thr;
+      tvx = Math.cos(P.ang) * sp; tvy = Math.sin(P.ang) * sp; k = dt * (thr > 0 ? E.accel : E.decel);
+    }
+    k = Math.min(1, k);
     P.vx += (tvx - P.vx) * k; P.vy += (tvy - P.vy) * k;
-    let cx = 0, cy = 0;
+
+    // 외부 힘: 돛에 받는 바람, 해류, 너울
+    let cx = Math.cos(Wd.ang) * E.wind.drift * P.sailK, cy = Math.sin(Wd.ang) * E.wind.drift * P.sailK;
     for (const c of X.currents) if (P.x >= c.x && P.x <= c.x + c.w && P.y >= c.y && P.y <= c.y + c.h) { cx += c.vx; cy += c.vy; }
+    P.swell = 0;
+    for (const sw of X.swells) {
+      const d = Math.hypot(P.x - sw.x, P.y - sw.y);
+      if (d >= sw.r) continue;
+      const q = 1 - d / sw.r, osc = Math.sin(X.t * 1.7 + sw.x * 0.05);
+      P.swell = Math.max(P.swell, q);
+      // 바람 방향으로 출렁이며 밀고, 옆으로도 흔듦
+      cx += (Math.cos(Wd.ang) * (0.5 + osc) - Math.sin(Wd.ang) * osc * 0.6) * E.swell.push * q;
+      cy += (Math.sin(Wd.ang) * (0.5 + osc) + Math.cos(Wd.ang) * osc * 0.6) * E.swell.push * q;
+    }
     P.x = Math.max(E.shipR, Math.min(X.W - E.shipR, P.x + (P.vx + cx) * dt));
-    P.y = Math.max(E.shipR, Math.min(X.H - E.shipR, P.y + (P.vy + cy) * dt));
-    if (this.pushOutOfReefs(P, E.shipR, X.reefs) && P.hitCd <= 0) {
-      P.hp -= E.reefDmg; P.hitCd = 0.6;
-      X.fx.push({ type: 'bump', x: P.x, y: P.y, t: 0, life: 0.5 });
+    P.y = Math.max(E.shipR + 22, Math.min(X.H - E.shipR, P.y + (P.vy + cy) * dt)); // 위쪽은 돛대 높이만큼 여유
+
+    // 암초·연안 충돌: 튕겨 나며 감속 + 내구도 피해
+    const n = this.pushOutOfReefs(P, E.shipR, X.reefs);
+    if (n) {
+      const vn = P.vx * n.x + P.vy * n.y;
+      if (vn < 0) { P.vx -= 1.6 * vn * n.x; P.vy -= 1.6 * vn * n.y; }
+      P.vx *= E.bounce; P.vy *= E.bounce;
+      if (P.hitCd <= 0) {
+        P.hp -= E.reefDmg; P.hitCd = 0.8;
+        X.fx.push({ type: 'bump', x: P.x, y: P.y, t: 0, life: 0.5 });
+      }
     }
 
-    // ── 기본 자동 포격 (가장 가까운 적) ──
-    P.autoCd -= dt;
-    if (P.autoCd <= 0) {
-      let tgt = null, bd = E.autoFire.range;
-      for (const e of X.enemies) { const d = Math.hypot(e.x - P.x, e.y - P.y) - e.r; if (d < bd) { bd = d; tgt = e; } }
-      if (tgt) {
-        this.damage(s, tgt, P.fire); P.autoCd = E.autoFire.interval;
-        X.fx.push({ type: 'shot', x: P.x, y: P.y, x2: tgt.x, y2: tgt.y, t: 0, life: 0.18 });
-      } else P.autoCd = 0.1;
-    }
+    // ── 현측 포격: 좌·우 각각 재장전, 조준각 안에 적이 있으면 각자 발사 ──
+    P.cdL = Math.max(0, P.cdL - dt); P.cdR = Math.max(0, P.cdR - dt);
+    this.broadside(s, -1); this.broadside(s, 1);
 
-    // ── 적선: 위치 잡기 + 위험 예고선 ──
+    // ── 적선: 측면을 내 쪽으로 돌려 현측 포격 ──
     for (const e of X.enemies) {
       const T = E[e.kind];
       const tx = Math.max(30, Math.min(X.W - 30, P.x + e.side * e.keepX));
-      const ty = Math.max(40, Math.min(X.H * 0.6, P.y - e.keepY));
+      const ty = Math.max(30, Math.min(X.H - 30, P.y - e.keepY));
       const dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy);
-      if (d > 2) { const sp = Math.min(T.speed * dt, d); e.x += dx / d * sp; e.y += dy / d * sp; }
+      const bear = Math.atan2(P.y - e.y, P.x - e.x);
+      let want, sp;
+      if (d > 26) { want = Math.atan2(dy, dx); sp = T.speed * Math.max(0.25, Math.cos(this.angDiff(want, e.ang))); }
+      else { // 자리 잡으면 옆구리를 나에게 (두 방향 중 가까운 쪽)
+        const a1 = bear + Math.PI / 2, a2 = bear - Math.PI / 2;
+        want = Math.abs(this.angDiff(a1, e.ang)) < Math.abs(this.angDiff(a2, e.ang)) ? a1 : a2;
+        sp = T.speed * 0.2;
+        e.x += dx * 0.8 * dt; e.y += dy * 0.8 * dt;
+      }
+      e.ang = this.turnTo(e.ang, want, T.turn * dt);
+      e.spd = sp;
+      e.x += Math.cos(e.ang) * sp * dt; e.y += Math.sin(e.ang) * sp * dt;
       this.pushOutOfReefs(e, e.r, X.reefs);
-      e.ang = Math.atan2(P.y - e.y, P.x - e.x);
       e.flash = Math.max(0, (e.flash || 0) - dt);
-      e.shotT -= dt;
-      if (e.shotT <= 0 && e.y > 0) {
-        e.shotT = T.shotEvery;
-        const angs = e.kind === 'flagship' ? [-1, 0, 1].map(i => e.ang + i * T.spreadDeg * Math.PI / 180) : [e.ang];
-        for (const a of angs) {
-          X.warns.push({ x: e.x, y: e.y, ang: a, len: this.rayLen(e.x, e.y, a, T.len, X.reefs), w: T.width, t: T.warn, warn: T.warn, dmg: T.dmg });
+      e.cd -= dt;
+      const pd = Math.hypot(P.x - e.x, P.y - e.y);
+      const arc = Math.min(Math.abs(this.angDiff(bear, e.ang + Math.PI / 2)), Math.abs(this.angDiff(bear, e.ang - Math.PI / 2)));
+      if (e.cd <= 0 && e.y > 0 && pd <= T.range && arc <= T.halfArcDeg * Math.PI / 180) {
+        e.cd = T.shotEvery;
+        const n2 = T.balls || 1, px = -Math.sin(bear), py = Math.cos(bear);
+        for (let i = 0; i < n2; i++) {
+          const off = (i - (n2 - 1) / 2) * (T.spreadPx || 0);
+          this.shoot(X, 'e', e.x, e.y, P.x + px * off, P.y + py * off, T.flight, T.dmg, T.blast); // 지금 내 위치로 (비유도)
         }
+        X.fx.push({ type: 'muzzle', x: e.x, y: e.y, ang: bear, n: n2, t: 0, life: 0.3 });
       }
     }
 
-    // ── 예고선 발사 판정 ──
-    for (const w of X.warns) {
-      w.t -= dt;
-      if (w.t > 0) continue;
-      const x2 = w.x + Math.cos(w.ang) * w.len, y2 = w.y + Math.sin(w.ang) * w.len;
-      if (P.dashT <= 0 && this.segDist(P.x, P.y, w.x, w.y, x2, y2) < w.w / 2 + E.shipR) {
-        P.hp -= w.dmg;
-        X.fx.push({ type: 'hit', x: P.x, y: P.y, t: 0, life: 0.5 });
+    // ── 포탄 낙하 판정 ──
+    for (const b of X.balls) {
+      b.t += dt;
+      if (b.t < b.T) continue;
+      let hit = false;
+      if (b.blocked) { /* 암초·연안에 막힘 */ }
+      else if (b.own === 'e') {
+        if (P.dashT <= 0 && Math.hypot(P.x - b.tx, P.y - b.ty) < b.r + E.shipR) {
+          P.hp -= b.dmg; hit = true;
+          X.fx.push({ type: 'hit', x: P.x, y: P.y, t: 0, life: 0.5 });
+        }
+      } else {
+        for (const e of X.enemies) if (e.hp > 0 && Math.hypot(e.x - b.tx, e.y - b.ty) < b.r + e.r * 0.6) { this.damage(s, e, b.dmg); hit = true; }
       }
-      X.fx.push({ type: 'blast', x: w.x, y: w.y, x2, y2, w: w.w, t: 0, life: 0.25 });
+      X.fx.push({ type: 'splash', x: b.tx, y: b.ty, hit, rock: b.blocked, t: 0, life: 0.5 });
     }
-    X.warns = X.warns.filter(w => w.t > 0);
+    X.balls = X.balls.filter(b => b.t < b.T);
 
     // ── 격침 처리 ──
     for (const e of X.enemies) {

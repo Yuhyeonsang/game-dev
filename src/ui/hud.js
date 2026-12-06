@@ -14,7 +14,7 @@ G.Hud = {
     // 원정 버튼은 누르는 즉시 반응 (pointerdown)
     const press = (id, fn) => this.$(id).addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
     press('b-dash', () => { G.Input.once.dash = true; });
-    press('b-volley', () => { G.Input.once.volley = true; });
+    press('b-sail', () => { G.Input.once.sail = true; });
     press('b-retreat', () => app.act('retreat'));
   },
 
@@ -35,9 +35,12 @@ G.Hud = {
     if (s.exp) {
       const P = s.exp.p, E = G.BAL.exp;
       $('b-dash').querySelector('.cd').style.setProperty('--cd', P.dashCd / E.dash.cd);
-      $('b-volley').querySelector('.cd').style.setProperty('--cd', P.volleyCd / E.volley.cd);
-      $('b-volley').classList.toggle('ready', P.volleyCd <= 0);
-      $('volley-label').textContent = P.volleyCd > 0 ? `💥 ${Math.ceil(P.volleyCd)}초` : '💥 일제 포격';
+      // 돛/노 전환 버튼: 지금 방향에서 더 빠른 쪽이 아니면 테두리로 전환 권유
+      const want = G.Exp.bestMode(s.exp) === 'sail';
+      $('b-sail').classList.toggle('oar', !P.sails);
+      $('b-sail').classList.toggle('ready', want !== P.sails);
+      const lbl = P.sails ? (P.sailK < 1 ? '⛵ 돛 펴는 중' : '⛵ 돛 펴짐') : (P.sailK > 0 ? '🚣 돛 접는 중' : '🚣 노 젓기');
+      if ($('sail-label').textContent !== lbl) $('sail-label').textContent = lbl;
     }
   },
 
@@ -80,8 +83,8 @@ G.Hud = {
       const crew = G.DATA.crewById[z.firstClearCrew];
       h += `<div class="card" style="${sel ? 'box-shadow:0 0 0 2px #ff7a66 inset' : ''}"><div class="row"><div class="grow">
         <h3>☠ ${z.name}</h3>
-        <div class="muted">1~1.5분 직접 원정 · 해적선의 붉은 예고선을 피하고 암초 뒤에 숨으며, 일제 포격으로 전방을 쓸어버리세요. 해적 기함을 격침하면 즉시 완료.</div>
-        <div class="muted">내 함선: 내구도 ${d.maxHp} · 화력 ${d.fire} · 속도 ${d.speed}</div>
+        <div class="muted">1~1.5분 직접 원정 · 배를 돌려 적을 옆구리(좌·우 현)에 두면 그쪽 포가 자동 발사. 붉은 낙하 원을 피하고 암초·섬 뒤에 숨으세요. 순풍엔 돛, 역풍엔 노. 해적 기함을 격침하면 즉시 완료.</div>
+        <div class="muted">내 함선: 내구도 ${d.maxHp} · 화력 ${d.fire} · 속도 ${d.speed} · 현당 포 ${d.guns}문 · 재장전 ${d.reload.toFixed(1)}초</div>
         <div class="muted">보상: 격침 금화·물자 + 완료 보너스 ${G.BAL.exp.clear.gold}💰 ${G.BAL.exp.clear.supplies}📦${s.firstClear[z.id] ? '' : ` + <b>첫 돌파: 특수 동료 ${crew.name}</b>`}</div>
         </div></div><div class="btns"><button class="btn red" data-act="exp-start" data-arg="${z.id}" style="flex:1">원정 출발</button></div></div>`;
     }
@@ -93,7 +96,8 @@ G.Hud = {
     const C = G.BAL.crew, d = G.State.derived(s);
     let h = `<div class="card"><h3>편성 ${s.party.length}/${C.slots}</h3>
       <div class="muted">주인공 항해사 + 편성한 동료만 능력이 적용됩니다. 영입한 동료는 영구 소장 (은퇴·사망 없음)</div>
-      <div class="muted">현재: 화력 ${d.fire} · 내구도 ${d.maxHp} · 교역 보너스 +${Math.round(d.tradeBonus * 100)}%</div></div>`;
+      <div class="muted">현재: 화력 ${d.fire} · 내구도 ${d.maxHp} · 현당 포 ${d.guns}문 · 재장전 ${d.reload.toFixed(1)}초 · 교역 보너스 +${Math.round(d.tradeBonus * 100)}%</div>
+      <div class="muted">전투원은 승선 1명마다 현당 포 +1문(Lv.3·5에 +1씩 더), 레벨이 오를수록 재장전이 빨라집니다</div></div>`;
     for (const c of G.DATA.crew) {
       const own = s.crew[c.id], lv = own ? own.lv : 1;
       const role = G.DATA.roleName[c.role];

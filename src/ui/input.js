@@ -5,7 +5,7 @@ var G = globalThis.G = globalThis.G || {};
 G.Input = {
   keys: {},
   joy: null,        // { id, ox, oy, dx, dy } (dx,dy: -1~1)
-  once: { dash: false, volley: false },
+  once: { dash: false, sail: false },
 
   init(canvas, app) {
     this.app = app;
@@ -48,7 +48,7 @@ G.Input = {
       this.keys[e.code] = true;
       if (!app.s.exp) return;
       if (e.code === 'Space') { this.once.dash = true; e.preventDefault(); }
-      if (e.code === 'Digit1' || e.code === 'KeyJ') this.once.volley = true;
+      if (e.code === 'KeyE' || e.code === 'KeyQ') this.once.sail = true; // 돛/노 전환
     });
     window.addEventListener('keyup', e => { this.keys[e.code] = false; });
     window.addEventListener('blur', () => { this.keys = {}; this.joy = null; });
@@ -60,8 +60,8 @@ G.Input = {
     let mx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
     let my = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0);
     if (this.joy && Math.hypot(this.joy.dx, this.joy.dy) > 0.15) { mx = this.joy.dx; my = this.joy.dy; }
-    const out = { mx, my, dash: this.once.dash, volley: this.once.volley };
-    this.once.dash = this.once.volley = false;
+    const out = { mx, my, dash: this.once.dash, sail: this.once.sail };
+    this.once.dash = this.once.sail = false;
     return out;
   },
 };

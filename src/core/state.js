@@ -33,16 +33,19 @@ G.State = {
   // 함선 강화 + 편성 동료로 계산되는 현재 스탯
   derived(s) {
     const B = G.BAL.ship;
-    let trade = 0, fire = 0, hp = 0;
+    let trade = 0, fire = 0, hp = 0, guns = B.baseGuns, gunLv = 0;
     for (const id of s.party) {
       const c = G.DATA.crewById[id], lv = s.crew[id] ? s.crew[id].lv : 0;
       trade += (c.trade || 0) * lv; fire += (c.fire || 0) * lv; hp += (c.hp || 0) * lv;
+      if (c.role === 'fighter' && lv > 0) { guns += 1 + Math.floor((lv - 1) / 2); gunLv += lv; } // 전투원 수·능력치 → 포탄 수·재장전
     }
     return {
       capacity: B.baseCapacity + B.capacityPerLv * s.ship.hold,
       maxHp: B.baseHp + B.hpPerLv * s.ship.hull + hp,
       fire: B.baseFire + B.firePerLv * s.ship.cannon + fire,
       speed: B.baseSpeed + B.speedPerLv * s.ship.sail,
+      guns: Math.min(B.maxGuns, guns),                                            // 현당 동시 발사 포탄 수
+      reload: Math.max(B.minReload, B.baseReload / (1 + B.reloadPerLv * gunLv)),  // 현측 포 재장전(초)
       daysPerSec: G.BAL.voyage.daysPerSec * (1 + G.BAL.voyage.sailSpeedPerLv * s.ship.sail),
       tradeBonus: trade,
     };

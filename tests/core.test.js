@@ -1,5 +1,5 @@
 // core 로직 헤드리스 테스트 (DOM 없이 Node로 실행): node tests/core.test.js
-// 2026-12-06 노드 맵 MVP: 항로·교역 정산·방치/오프라인·강화·동료·원정·일제 포격·저장 검사
+// 2026-12-06 노드 맵 MVP: 항로·교역 정산·방치/오프라인·강화·동료·원정·현측 포격·비유도 포탄·바람/돛/노·저장 검사
 const path = require('path');
 for (const f of ['data/sea', 'core/routes', 'core/trade', 'core/state', 'core/sim', 'core/expedition']) {
   require(path.join(__dirname, '..', 'src', f + '.js'));
@@ -100,32 +100,87 @@ function expState() {
   return s;
 }
 
-test('일제 포격: 전방 부채꼴 안의 적만 맞고, 쿨타임 동안 재사용 불가', () => {
-  const s = expState(), X = s.exp, P = X.p;
-  P.volleyCd = 0;
-  const front = G.Exp.spawn(s, 'sloop', P.x, P.y - 150);   // 정면(위)
-  const back = G.Exp.spawn(s, 'sloop', P.x, P.y + 40);     // 뒤
-  const side = G.Exp.spawn(s, 'sloop', P.x + 150, P.y);    // 옆 90°
-  assert(G.Exp.volley(s) === 1);
-  assert(front.hp <= 0 && back.hp === 30 && side.hp === 30);
-  assert(G.Exp.volley(s) === 0 && P.volleyCd >= 10 && P.volleyCd <= 15, '쿨타임 10~15초');
+test('현측 포격: 측면 조준각 안의 적에게만 발사, 양현 동시 발사', () => {
+  const s = expState(), X = s.exp, P = X.p;           // 뱃머리 위쪽(-π/2) → 좌현 = 왼쪽, 우현 = 오른쪽
+  P.cdL = P.cdR = 0;
+  const front = G.Exp.spawn(s, 'sloop', P.x, P.y - 120); // 정면: 조준각 밖
+  assert(G.Exp.broadside(s, -1) === 0 && G.Exp.broadside(s, 1) === 0 && X.balls.length === 0, '정면 적에겐 발사 안 함');
+  const left = G.Exp.spawn(s, 'sloop', P.x - 120, P.y - 20);
+  const right = G.Exp.spawn(s, 'sloop', P.x + 120, P.y + 10);
+  const n = G.Exp.broadside(s, -1) + G.Exp.broadside(s, 1);
+  assert(n === P.guns * 2 && P.cdL > 0 && P.cdR > 0, '양현 각각 발사 n=' + n);
+  assert(G.Exp.broadside(s, -1) === 0, '재장전 중엔 발사 안 함');
+  // 포탄이 떨어지면 양쪽 적 모두 피해, 정면 적은 무사
+  for (let i = 0; i < 60; i++) G.Exp.step(s, 1 / 60, {});
+  assert(left.hp < 30 && right.hp < 30 && front.hp === 30, `L${left.hp} R${right.hp} F${front.hp}`);
 });
 
-test('암초가 위험 예고선을 막음 (엄폐)', () => {
+test('비유도 포탄: 쏜 뒤 목표가 움직이면 빗나감', () => {
+  const s = expState(), X = s.exp, P = X.p;
+  P.cdL = P.cdR = 0;
+  const e = G.Exp.spawn(s, 'sloop', P.x + 150, P.y);
+  G.Exp.broadside(s, 1);
+  e.x -= 400; // 발사 직후 멀리 이동 (텔레포트로 단순화)
+  for (const b of X.balls) b.t = b.T;
+  X.enemies = []; G.Exp.step(s, 0.001, {}); X.enemies = [e];
+  assert(e.hp === 30, '피해 없음 hp=' + e.hp);
+});
+
+test('전투원 수·능력치 → 현당 포탄 수 증가, 재장전 단축', () => {
+  const s = G.State.create(0), d0 = G.State.derived(s);
+  s.crew.bau = { lv: 1 }; s.party = ['bau'];
+  const d1 = G.State.derived(s);
+  s.crew.bau.lv = 3; s.crew.luis = { lv: 1 }; s.party = ['bau', 'luis'];
+  const d2 = G.State.derived(s);
+  assert(d1.guns === d0.guns + 1 && d2.guns === d0.guns + 3, `${d0.guns} ${d1.guns} ${d2.guns}`);
+  assert(d2.reload < d1.reload && d1.reload < d0.reload, `${d0.reload} ${d1.reload} ${d2.reload}`);
+});
+
+test('적 포탄: 낙하 지점을 미리 정하고, 피하면 무피해 / 맞으면 피해 / 회피 중 무피해', () => {
+  const s = expState(), X = s.exp, P = X.p, hp = P.hp;
+  G.Exp.shoot(X, 'e', P.x, P.y - 60, P.x, P.y, 1, 12, 18);
+  P.x += 60; // 낙하 원 밖으로 이동
+  for (let i = 0; i < 70; i++) G.Exp.step(s, 1 / 60, {});
+  assert(P.hp === hp && X.balls.length === 0, '피했으면 무피해 hp=' + P.hp);
+  G.Exp.shoot(X, 'e', P.x, P.y - 60, P.x, P.y, 0.05, 12, 18);
+  G.Exp.step(s, 0.1, {});
+  assert(P.hp === hp - 12, '맞으면 피해 hp=' + P.hp);
+  G.Exp.shoot(X, 'e', P.x, P.y - 60, P.x, P.y, 0.05, 12, 18);
+  G.Exp.step(s, 0.1, { dash: true });
+  assert(P.hp === hp - 12, '회피 중 무피해 hp=' + P.hp);
+});
+
+test('바람·돛/노: 순풍엔 돛이 빠르고, 역풍엔 노가 빠름. 풍향은 시간이 지나면 바뀜', () => {
+  const E = G.BAL.exp;
+  assert(G.Exp.sailEff(Math.PI / 2) > E.sail.oar && G.Exp.sailEff(0) > E.sail.oar, '순풍·옆바람 돛 > 노');
+  assert(G.Exp.sailEff(Math.PI) < E.sail.oar, '역풍 돛 < 노');
+  const s = expState(), X = s.exp, P = X.p;
+  X.wind.ang = X.wind.to = Math.PI / 2; X.wind.next = 1e9;     // 바람이 아래로 붊 → 위로 가면 역풍
+  for (let i = 0; i < 60; i++) G.Exp.step(s, 1 / 30, { mx: 0, my: -1 });
+  const sailV = Math.hypot(P.vx, P.vy);
+  assert(G.Exp.bestMode(X) === 'oar');
+  G.Exp.step(s, 1 / 30, { mx: 0, my: -1, sail: true });       // 돛 접고 노
+  for (let i = 0; i < 90; i++) G.Exp.step(s, 1 / 30, { mx: 0, my: -1 });
+  assert(!P.sails && P.sailK === 0 && Math.hypot(P.vx, P.vy) > sailV * 2, `노 ${Math.hypot(P.vx, P.vy).toFixed(1)} vs 돛 ${sailV.toFixed(1)}`);
+  assert(Math.hypot(P.vx, P.vy) <= P.speed + 1, '기본 속도 이하');
+  const s2 = expState(), w0 = s2.exp.wind.ang;
+  for (let i = 0; i < 30 * 30; i++) G.Exp.step(s2, 1 / 30, {});
+  assert(Math.abs(G.Exp.angDiff(s2.exp.wind.ang, w0)) > 0.3, '30초 안에 풍향 변화');
+});
+
+test('암초 충돌: 튕겨 나며 감속 + 내구도 감소', () => {
+  const s = expState(), X = s.exp, P = X.p, r = X.reefs[0];
+  P.x = r.x; P.y = r.y + r.r + 10; P.vx = 0; P.vy = -60; P.ang = -Math.PI / 2;
+  const hp = P.hp;
+  G.Exp.step(s, 0.1, {});
+  assert(P.hp === hp - G.BAL.exp.reefDmg && P.vy > -10, `hp ${P.hp} vy ${P.vy}`);
+});
+
+test('암초가 포탄 궤적을 막음 (엄폐)', () => {
   const reefs = [{ x: 100, y: 100, r: 20 }];
   const len = G.Exp.rayLen(100, 0, Math.PI / 2, 500, reefs);
   assert(Math.abs(len - 80) < 1e-6, 'len=' + len);
   assert(G.Exp.rayLen(0, 0, 0, 500, reefs) === 500);
-});
-
-test('예고선: 피하지 않으면 피해, 회피(전속 기동) 중이면 무피해', () => {
-  const s = expState(), X = s.exp, P = X.p;
-  X.warns.push({ x: P.x, y: P.y - 200, ang: Math.PI / 2, len: 400, w: 16, t: 0.05, warn: 1, dmg: 12 });
-  G.Exp.step(s, 0.1, {});
-  assert(P.hp === P.maxHp - 12, 'hp=' + P.hp);
-  X.warns.push({ x: P.x, y: P.y - 200, ang: Math.PI / 2, len: 400, w: 16, t: 0.05, warn: 1, dmg: 12 });
-  G.Exp.step(s, 0.1, { dash: true });
-  assert(P.hp === P.maxHp - 12, '회피 중 무피해 hp=' + P.hp);
 });
 
 test('원정 1회: 시간 경과로 완료 → 보상 + 첫 클리어 특수 동료 영입·편성', () => {
@@ -134,7 +189,7 @@ test('원정 1회: 시간 경과로 완료 → 보상 + 첫 클리어 특수 동
   s.exp.p.hp = s.exp.p.maxHp = 1e6; // 생존 보장 (시간·보상 흐름만 검사)
   const g0 = s.gold;
   let t = 0;
-  while (!s.exp.done && t < 200) { G.Exp.step(s, 1 / 30, { volley: true }); t += 1 / 30; }
+  while (!s.exp.done && t < 200) { G.Exp.step(s, 1 / 30, {}); t += 1 / 30; }
   assert(s.exp.done === 'clear', 'done=' + s.exp.done + ' t=' + t.toFixed(1));
   assert(t >= 55 && t <= 101, '1~2분 분량 t=' + t.toFixed(1));
   const r = G.Exp.finish(s);
@@ -147,7 +202,7 @@ test('원정 1회: 시간 경과로 완료 → 보상 + 첫 클리어 특수 동
 test('원정 실패: 노획물 30%만 귀환, 근해 진행은 유지', () => {
   const s = expState();
   s.exp.loot.gold = 100; s.exp.p.hp = 0.5;
-  s.exp.warns.push({ x: s.exp.p.x, y: 0, ang: Math.PI / 2, len: 600, w: 16, t: 0.01, warn: 1, dmg: 12 });
+  G.Exp.shoot(s.exp, 'e', s.exp.p.x, s.exp.p.y - 100, s.exp.p.x, s.exp.p.y, 0.01, 12, 18);
   G.Exp.step(s, 0.05, {});
   assert(s.exp.done === 'fail');
   const g0 = s.gold, route = s.voyage.route.join();

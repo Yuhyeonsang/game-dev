@@ -36,6 +36,7 @@ G.Render = {
   draw(s, view, time) {
     const c = this.ctx;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.pruneTrails(time);
     if (s.exp) this.drawExp(c, s, view, time); else this.drawMap(c, s, view, time);
   },
 
@@ -46,14 +47,116 @@ G.Render = {
     c.fillStyle = color || '#fff'; c.fillText(str, x, y);
   },
 
-  boat(c, x, y, ang, size, hull, sail) {
-    c.save(); c.translate(x, y); c.rotate(ang + Math.PI / 2); // 뱃머리가 ang 방향
-    c.fillStyle = hull;
-    c.beginPath(); c.moveTo(0, -size); c.quadraticCurveTo(size * 0.7, -size * 0.2, size * 0.45, size * 0.8);
-    c.lineTo(-size * 0.45, size * 0.8); c.quadraticCurveTo(-size * 0.7, -size * 0.2, 0, -size); c.fill();
-    c.lineWidth = Math.max(1.2, size * 0.12); c.strokeStyle = 'rgba(255,255,255,.75)'; c.stroke();
-    c.fillStyle = sail; c.fillRect(-size * 0.42, -size * 0.25, size * 0.84, size * 0.3);
+  // ── 배 연출 (가벼운 입체감) ──
+  // 항적 기록: 배마다 최근 위치 몇 개만 보관. 배 하나당 점 최대 18개라 폰에서도 부담 없음.
+  trails: {},
+  WAKE_LIFE: 1.1,
+  track(key, x, y, ang, time) {
+    let t = this.trails[key];
+    const last = t && t.pts[t.pts.length - 1];
+    if (!t || (last && Math.hypot(x - last.x, y - last.y) > 80)) { // 처음 보거나 순간이동하면 초기화
+      t = this.trails[key] = { pts: [], v: 0, turn: 0, ang, x, y, time };
+    }
+    const dt = time - t.time;
+    if (dt > 0 && dt < 0.5) {
+      const k = Math.min(1, dt * 6);
+      t.v += (Math.hypot(x - t.x, y - t.y) / dt - t.v) * k;            // 실제 이동 속도(부드럽게)
+      t.turn += (this.angDelta(ang, t.ang) / dt - t.turn) * k;           // 선회 각속도 → 기울기
+    }
+    t.x = x; t.y = y; t.ang = ang; t.time = time; t.seen = time;
+    const lp = t.pts[t.pts.length - 1];
+    if (!lp || Math.hypot(x - lp.x, y - lp.y) > 3) t.pts.push({ x, y, ang, t: time });
+    while (t.pts.length && (time - t.pts[0].t > this.WAKE_LIFE || t.pts.length > 18)) t.pts.shift();
+    return t;
+  },
+  angDelta(a, b) { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; },
+  pruneTrails(time) { for (const k in this.trails) if (!(time - this.trails[k].seen < 1.5)) delete this.trails[k]; },
+
+  // 항적: 배 뒤로 퍼지며 사라지는 V자 물결 + 가운데 거품
+  wake(c, t, size, time) {
+    const pts = t.pts; if (pts.length < 2) return;
+    c.lineCap = 'round';
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], age = (time - b.t) / this.WAKE_LIFE;
+      if (age >= 1) continue;
+      const nx = -Math.sin(b.ang), ny = Math.cos(b.ang);      // 진행 방향에 수직
+      const sa = size * (0.35 + age * 1.1), sb = size * (0.35 + Math.min(1, (time - a.t) / this.WAKE_LIFE) * 1.1);
+      c.strokeStyle = `rgba(230,245,255,${0.45 * (1 - age)})`; c.lineWidth = Math.max(1, size * 0.14 * (1 - age * 0.5));
+      c.beginPath();
+      c.moveTo(a.x + nx * sb, a.y + ny * sb); c.lineTo(b.x + nx * sa, b.y + ny * sa);
+      c.moveTo(a.x - nx * sb, a.y - ny * sb); c.lineTo(b.x - nx * sa, b.y - ny * sa);
+      c.stroke();
+      c.strokeStyle = `rgba(255,255,255,${0.22 * (1 - age)})`; c.lineWidth = size * 0.5 * (1 - age);
+      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+    }
+    c.lineCap = 'butt';
+  },
+
+  // 배 한 척: 항적 → 그림자 → 선체(롤 음영) → 돛대/돛(롤만큼 기울어짐) → 뱃머리 물보라
+  // key: 항적 구분용, spd: 0~1 속력(없으면 실제 이동 속도 / ref)
+  ship(c, key, x, y, ang, size, hull, sail, time, o) {
+    o = o || {};
+    const t = this.track(key, x, y, ang, time);
+    const spd = Math.max(0, Math.min(1, o.spd != null ? o.spd : t.v / (o.ref || 100)));
+    if (o.noWake) t.pts.length = 0; else this.wake(c, t, size, time);
+    let ph = 0; for (let i = 0; i < key.length; i++) ph += key.charCodeAt(i) * 1.7;
+    // 롤(좌우 기울기): 파도에 둥실 + 선회 시 바깥으로 기울어짐. 피치: 앞뒤 끄덕임
+    const roll = Math.sin(time * 1.9 + ph) * 0.35 + Math.sin(time * 3.1 + ph * 0.5) * 0.12
+      + Math.max(-0.6, Math.min(0.6, -t.turn * 0.18));
+    const pitch = Math.sin(time * 2.4 + ph * 1.3) * (0.04 + spd * 0.03);
+    const s = size, lean = roll * s * 0.28;                      // 돛대 꼭대기가 옆으로 밀리는 양
+    c.save(); c.translate(x, y); c.rotate(ang + Math.PI / 2);   // 뱃머리가 -y
+    // 그림자 (빛은 화면 좌상단 → 그림자는 우하단). 회전 좌표계에서 화면 오프셋을 역회전
+    const ra = -(ang + Math.PI / 2), shx = s * 0.22, shy = s * 0.3;
+    const sx = shx * Math.cos(ra) - shy * Math.sin(ra), sy = shx * Math.sin(ra) + shy * Math.cos(ra);
+    c.fillStyle = 'rgba(0,10,20,.32)';
+    this.hullPath(c, s, sx, sy, 1); c.fill();
+    c.beginPath(); c.ellipse(sx * 2.2 + lean, sy * 2.2 - s * 0.1, s * 0.5, s * 0.16, 0, 0, Math.PI * 2); c.fill(); // 돛 그림자
+    // 선체: 롤만큼 폭이 살짝 줄고 옆으로 밀림 + 끄덕임
+    c.save(); c.translate(roll * s * 0.06, 0); c.scale(1 - Math.abs(roll) * 0.08, 1 + pitch);
+    c.fillStyle = hull; this.hullPath(c, s, 0, 0, 1); c.fill();
+    // 측면 음영: 기울어진 쪽이 어둡고 반대쪽이 밝음
+    const gx = c.createLinearGradient(-s * 0.7, 0, s * 0.7, 0);
+    const dark = 'rgba(0,0,0,.42)', lite = 'rgba(255,240,210,.22)', mid = 'rgba(0,0,0,0)';
+    gx.addColorStop(0, roll > 0 ? lite : dark); gx.addColorStop(0.5, mid); gx.addColorStop(1, roll > 0 ? dark : lite);
+    c.fillStyle = gx; c.fill();
+    c.lineWidth = Math.max(1.1, s * 0.1); c.strokeStyle = 'rgba(255,255,255,.7)'; c.stroke();
+    // 갑판(안쪽 밝은 판)
+    c.fillStyle = 'rgba(255,225,170,.22)'; this.hullPath(c, s, roll * s * 0.05, s * 0.05, 0.68); c.fill();
     c.restore();
+    // 돛대 + 돛: 위로 솟은 물체라 롤만큼 옆으로, 피치만큼 앞뒤로 더 크게 밀림
+    const my = -s * 0.15 - pitch * s * 2.2;
+    c.strokeStyle = 'rgba(40,25,10,.9)'; c.lineWidth = Math.max(1, s * 0.1);
+    c.beginPath(); c.moveTo(0, -s * 0.1); c.lineTo(lean, my); c.stroke();
+    const sw = s * (0.56 - Math.abs(roll) * 0.06), bulge = s * (0.1 + spd * 0.12);
+    c.fillStyle = sail;
+    c.beginPath(); c.moveTo(lean - sw, my + s * 0.06); c.quadraticCurveTo(lean, my - bulge * 2, lean + sw, my + s * 0.06);
+    c.lineTo(lean + sw * 0.85, my + s * 0.28); c.quadraticCurveTo(lean, my + s * 0.22 - bulge * 2, lean - sw * 0.85, my + s * 0.28); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 1; c.stroke();
+    // 뱃머리 물보라: 속력에 비례해 양옆으로 튀는 흰 물살 + 물방울
+    if (spd > 0.08) {
+      const L = s * (0.2 + spd * 0.4), fl = 0.85 + Math.sin(time * 17 + ph) * 0.15;
+      c.strokeStyle = `rgba(255,255,255,${0.3 + spd * 0.45})`; c.lineWidth = Math.max(1, s * 0.09);
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(0, -s * 1.02); c.quadraticCurveTo(s * 0.32, -s * 0.82, s * 0.48 + L * 0.35 * fl, -s * 0.4 + L * 0.3);
+      c.moveTo(0, -s * 1.02); c.quadraticCurveTo(-s * 0.32, -s * 0.82, -s * 0.48 - L * 0.35 * (1.7 - fl), -s * 0.4 + L * 0.3);
+      c.stroke(); c.lineCap = 'butt';
+      c.fillStyle = `rgba(255,255,255,${0.5 * spd + 0.2})`;
+      const ga = c.globalAlpha; // 부모 투명도(깜빡임) 유지
+      for (let i = 0; i < 4; i++) {
+        const k = ((time * 2.5 + i * 0.25 + ph) % 1), side = i % 2 ? 1 : -1;
+        c.globalAlpha = ga * (1 - k);
+        c.beginPath(); c.arc(side * (s * 0.35 + k * L * 0.8), -s * 0.8 + k * s * 0.45, Math.max(0.8, s * 0.06), 0, Math.PI * 2); c.fill();
+      }
+      c.globalAlpha = ga;
+    }
+    c.restore();
+  },
+  hullPath(c, s, ox, oy, k) {
+    const z = s * k;
+    c.beginPath(); c.moveTo(ox, oy - z); c.quadraticCurveTo(ox + z * 0.7, oy - z * 0.2, ox + z * 0.45, oy + z * 0.8);
+    c.lineTo(ox - z * 0.45, oy + z * 0.8); c.quadraticCurveTo(ox - z * 0.7, oy - z * 0.2, ox, oy - z);
   },
 
   // ───────────────────────── 근해 노드 맵 ─────────────────────────
@@ -125,10 +228,12 @@ G.Render = {
     // 배
     if (!view.edit) {
       const sp = G.Sim.shipPos(s), q = this.mapXY(sp);
-      const bob = sp.docked ? Math.sin(time * 3) * 1.5 : 0;
+      const bob = Math.sin(time * 2.2) * (sp.docked ? 1.5 : 0.8);
       // 0~1 좌표의 진행 방향을 화면 비율에 맞춰 변환
       const ang = sp.docked ? -Math.PI / 2 : Math.atan2(Math.sin(sp.ang) * (this.h - 80), Math.cos(sp.ang) * (this.w - 88));
-      this.boat(c, q.x + (sp.docked ? 20 : 0), q.y + bob + (sp.docked ? 8 : 0), ang, 13, '#7a4b22', '#f5f0e0');
+      // 정박 위치(+20,+8)로 순간이동하면 항적이 자동으로 끊김. 정박 중엔 속력 0, 항해 중엔 일정 속력
+      this.ship(c, 'map', q.x + (sp.docked ? 20 : 0), q.y + bob + (sp.docked ? 8 : 0), ang, 13, '#7a4b22', '#f5f0e0', time,
+        { spd: sp.docked ? 0 : 0.75, noWake: sp.docked });
       if (s.voyage.cargo && !sp.docked) this.text(c, G.DATA.goodById[s.voyage.cargo.good].icon, q.x + 14, q.y - 14, '#fff', 12);
     }
 
@@ -202,14 +307,14 @@ G.Render = {
     // 적선
     for (const e of X.enemies) {
       const big = e.kind === 'flagship';
-      this.boat(c, e.x, e.y, e.ang, e.r, e.flash > 0 ? '#fff' : (big ? '#3a1414' : '#5a3a26'), big ? '#d33' : '#1a1a1a');
+      this.ship(c, 'e' + e.id, e.x, e.y, e.ang, e.r, e.flash > 0 ? '#fff' : (big ? '#3a1414' : '#5a3a26'), big ? '#d33' : '#1a1a1a', time, { ref: 60 });
       c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(e.x - e.r, e.y - e.r - 9, e.r * 2, 4);
       c.fillStyle = '#ff6b5a'; c.fillRect(e.x - e.r, e.y - e.r - 9, e.r * 2 * Math.max(0, e.hp / e.maxHp), 4);
     }
     // 내 배
     const blink = P.dashT > 0 || (P.hitCd > 0 && Math.floor(time * 20) % 2 === 0);
     c.globalAlpha = blink ? 0.55 : 1;
-    this.boat(c, P.x, P.y, P.ang, 13, '#8a5a2b', '#f5f0e0');
+    this.ship(c, 'me', P.x, P.y, P.ang, 13, '#8a5a2b', '#f5f0e0', time, { ref: P.speed });
     c.globalAlpha = 1;
 
     // 효과

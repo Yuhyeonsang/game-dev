@@ -3,20 +3,100 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>대항해시대 2D 방치형 RPG (가제) — 준비 중</title>
+<meta name="theme-color" content="#0b2238">
+<title>대항해시대 2D 방치형 RPG (가제) — MVP</title>
 <style>
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #0b2238; color: #e8e2cf; font: 15px/1.5 system-ui, 'Malgun Gothic', sans-serif; overscroll-behavior: none; }
-  body { display: flex; align-items: center; justify-content: center; padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom); text-align: center; }
-  h1 { font-size: 20px; margin: 0 0 8px; }
-  p { margin: 4px 0; color: #b9c4cf; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #06141f; color: #e8e2cf;
+    font: 14px/1.4 system-ui, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #app { position: relative; height: 100%; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; background: #0b2238;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); overflow: hidden; }
+
+  /* 상단 바 */
+  #topbar { display: flex; gap: 12px; align-items: center; padding: 8px 12px; background: #081a2b; border-bottom: 1px solid #1d3a55; font-weight: 600; }
+  #topbar .rate { margin-left: auto; font-weight: 400; color: #9fb4c6; font-size: 12px; }
+
+  /* 캔버스 */
+  #stage { position: relative; flex: 1 1 auto; min-height: 200px; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  /* 원정 버튼 영역 (엄지 위치) */
+  #actions { display: none; gap: 10px; padding: 10px 12px; background: #081a2b; border-top: 1px solid #1d3a55; align-items: stretch; }
+  #app.exp #actions { display: flex; }
+  .abtn { position: relative; overflow: hidden; border: 0; border-radius: 14px; color: #fff; font: inherit; font-weight: 700; min-height: 60px; touch-action: none; }
+  .abtn .cd { position: absolute; inset: 0; background: rgba(0,0,0,.55); transform-origin: bottom; transform: scaleY(var(--cd, 0)); pointer-events: none; }
+  .abtn span { position: relative; }
+  #b-retreat { flex: 0 0 64px; background: #3b4a58; font-size: 12px; font-weight: 600; }
+  #b-dash { flex: 1; background: #2f7d9a; }
+  #b-volley { flex: 1.4; background: #c0512f; font-size: 16px; }
+  .abtn.ready { box-shadow: 0 0 0 2px #ffd27a inset; }
+
+  /* 탭 시트 */
+  #sheet { flex: 0 0 auto; max-height: 42vh; overflow-y: auto; touch-action: pan-y; background: #0f2a42; border-top: 1px solid #1d3a55; padding: 10px 12px 14px; }
+  #sheet.closed, #app.exp #sheet { display: none; }
+  #tabs { display: flex; background: #081a2b; border-top: 1px solid #1d3a55; padding-bottom: env(safe-area-inset-bottom); }
+  #tabs button { flex: 1; min-height: 56px; border: 0; background: none; color: #9fb4c6; font: inherit; font-weight: 600; }
+  #tabs button.on { color: #ffd27a; box-shadow: 0 3px 0 #ffd27a inset; }
+  #app.exp #tabs button { opacity: .35; }
+
+  h3 { margin: 4px 0 8px; font-size: 15px; }
+  .card { background: #143552; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row .grow { flex: 1; min-width: 0; }
+  .muted { color: #9fb4c6; font-size: 12px; }
+  .btn { min-height: 44px; min-width: 64px; padding: 0 14px; border: 0; border-radius: 10px; background: #2b6c96; color: #fff; font: inherit; font-weight: 600; }
+  .btn.gold { background: #b8862b; } .btn.red { background: #b04a32; } .btn.gray { background: #3b4a58; }
+  .btn:disabled { opacity: .4; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .tag { display: inline-block; padding: 1px 6px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+  .tag.cheap { background: #2e7d4f; } .tag.dear { background: #a33d3d; } .tag.normal { background: #3b4a58; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { padding: 4px 2px; text-align: center; border-bottom: 1px solid #1d3a55; }
+  th { color: #9fb4c6; font-weight: 600; }
+  .log div { padding: 3px 0; border-bottom: 1px dashed #1d3a55; font-size: 12px; }
+  .pos { color: #8fe0a0; } .neg { color: #ff9a8a; }
+
+  /* 모달 */
+  #modal { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); padding: 24px; z-index: 5; }
+  #modal.on { display: flex; }
+  #modal .box { background: #143552; border-radius: 16px; padding: 18px; width: 100%; max-width: 340px; text-align: center; }
+  #modal h2 { margin: 0 0 8px; font-size: 18px; }
+  #toast { position: absolute; left: 50%; bottom: 140px; transform: translateX(-50%); background: rgba(0,0,0,.75); padding: 8px 14px; border-radius: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 6; white-space: nowrap; }
+  #toast.on { opacity: 1; }
 </style>
 </head>
 <body>
-  <main>
-    <h1>⛵ 대항해시대 2D 방치형 RPG (가제)</h1>
-    <p>새 MVP 준비 중입니다. (SPEC.md 참고)</p>
-    <p><small>이전 실시간 전략 프로토타입 화면은 docs/archive/index.rts-legacy.html 에 보관 (모듈 일부 삭제로 실행되지 않음)</small></p>
-  </main>
+<div id="app">
+  <div id="topbar">
+    <span id="t-gold">💰 0</span><span id="t-sup">📦 0</span><span class="rate" id="t-rate"></span>
+  </div>
+  <div id="stage"><canvas id="cv"></canvas></div>
+  <div id="actions">
+    <button class="abtn" id="b-retreat"><span>귀환</span></button>
+    <button class="abtn" id="b-dash"><div class="cd"></div><span>💨 회피</span></button>
+    <button class="abtn" id="b-volley"><div class="cd"></div><span id="volley-label">💥 일제 포격</span></button>
+  </div>
+  <div id="sheet"></div>
+  <nav id="tabs">
+    <button data-act="tab" data-arg="voyage">⛵ 항해/원정</button>
+    <button data-act="tab" data-arg="crew">👥 함대/동료</button>
+    <button data-act="tab" data-arg="ship">⚓ 함선/교역</button>
+  </nav>
+  <div id="modal"><div class="box" id="modal-box"></div></div>
+  <div id="toast"></div>
+</div>
+
+<!-- 로컬 파일만 사용 (앱 패키징 대비, 외부 CDN 없음). 순서: 데이터 → 코어 → UI → 진입점 -->
+<script src="src/data/sea.js"></script>
+<script src="src/core/routes.js"></script>
+<script src="src/core/trade.js"></script>
+<script src="src/core/state.js"></script>
+<script src="src/core/sim.js"></script>
+<script src="src/core/expedition.js"></script>
+<script src="src/ui/render.js"></script>
+<script src="src/ui/input.js"></script>
+<script src="src/ui/hud.js"></script>
+<script src="src/main.js"></script>
 </body>
 </html>

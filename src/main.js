@@ -1,89 +1,137 @@
-// 진입점: 상태 생성, 입력/HUD 연결, 메인 루프
-(function () {
-  const canvas = document.getElementById('game');
-  let state = G.createGame({ seed: 12345 });
-  const ui = {
-    selected: new Set(),     // 조종 중인 장군/부대 (명령을 내리면 해제됨)
-    selectedCityId: null,    // 열려 있는 도시 정보창
-    inspectId: null,         // 세부 능력치 창에 띄운 장군/부대 (조종 선택과 별개)
-    targetCityId: new Map(), // 부대 id → 이동 목표 도시 id (표시용)
-    board: { open: false, sort: 'gold', desc: true, filter: 'all' }, // 내 도시 전체 현황판
-    dragBox: null, fx: [], multi: false,
-  };
-  const renderer = new G.Renderer(canvas);
+// 진입점: 저장 불러오기 → 오프라인 보상 → 게임 루프(근해 방치 + 원정) → 자동 저장
+var G = globalThis.G = globalThis.G || {};
 
-  function toast(msg) { ui.fx.push({ text: msg, screen: true, x: renderer.w / 2, y: 60, color: '#fde68a', life: 1.5, max: 1.5 }); }
-  function home() {
-    const cap = G.Util.findBase(state, state.factions.player.capitalId);
-    renderer.focus(cap.x, cap.y, 5);
-  }
+// 저장 어댑터 (웹: localStorage → 앱: Capacitor Preferences 등으로 교체)
+G.Storage = {
+  KEY: 'sail-idle-mvp.save.v1',
+  load() { try { return localStorage.getItem(this.KEY); } catch (e) { return null; } },
+  save(str) { try { localStorage.setItem(this.KEY, str); } catch (e) { /* 저장 불가 환경 */ } },
+};
 
-  const actions = {
-    build(baseId, type) { const r = G.Commands.build(state, 'player', baseId, type); if (!r.ok) toast(r.msg); },
-    educate() { const r = G.Commands.educate(state, 'player'); if (!r.ok) toast(r.msg); },
-    restart() {
-      state = G.createGame({ seed: (Math.random() * 1e6) | 0 });
-      ui.selected.clear(); ui.fx.length = 0; ui.selectedCityId = null; ui.inspectId = null; ui.targetCityId.clear();
-      home();
-    },
-    home,
-    focus(x, y, zoomMult) { renderer.focus(x, y, zoomMult); },
-    // 도시로 카메라 이동. 현황판이 지도 왼쪽을 가리고 있으면 보이는 영역 가운데로 오게 보정
-    focusCity(b) {
-      renderer.focus(b.x, b.y, 5);
-      const board = document.getElementById('cityboard');
-      if (ui.board.open && board && !board.hidden) {
-        const cr = canvas.getBoundingClientRect(), br = board.getBoundingClientRect();
-        const cover = br.right - cr.left;
-        if (cover > 0 && cover < renderer.w * 0.7) renderer.pan(cover / 2, 0);
+G.App = {
+  s: null,
+  view: { tab: 'voyage', sheetOpen: true, selected: null, edit: null, fx: [], joy: null },
+
+  boot() {
+    const now = Date.now();
+    this.s = (G.Storage.load() && G.State.deserialize(G.Storage.load())) || G.State.create(now);
+    G.Render.setup(document.getElementById('cv'));
+    G.Input.init(document.getElementById('cv'), this);
+    G.Hud.init(this);
+    new ResizeObserver(() => G.Render.resize()).observe(document.getElementById('stage'));
+
+    this.grantOffline((now - (this.s.savedAt || now)) / 1000);
+    this.save();
+
+    // 앱 전환·화면 꺼짐: 저장 / 복귀: 오프라인 보상 또는 밀린 시간만큼 근해 진행 (원정은 일시정지)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { this.save(); return; }
+      this.resume((Date.now() - this.s.savedAt) / 1000);
+    });
+    window.addEventListener('pagehide', () => this.save());
+    setInterval(() => this.save(), 5000);
+
+    this.last = performance.now();
+    this.slowT = 0;
+    requestAnimationFrame(t => this.loop(t));
+  },
+
+  save() { this.s.savedAt = Date.now(); G.Storage.save(G.State.serialize(this.s)); },
+
+  grantOffline(sec) {
+    const r = G.Sim.applyOffline(this.s, sec);
+    if (r) G.Hud.modal(`<h2>⛵ 근해 방치 보상</h2><p>자리를 비운 ${G.Hud.fmtTime(r.sec)} 동안${r.capped ? ` (최대 ${G.BAL.offline.maxHours}시간)` : ''}</p>
+      <p style="font-size:18px">💰 +${r.gold.toLocaleString()} &nbsp; 📦 +${r.supplies}</p>`);
+    return r;
+  },
+  resume(sec) {
+    if (sec >= G.BAL.offline.minSec) this.grantOffline(sec);
+    else if (sec > 0) G.Sim.tick(this.s, sec);
+    this.last = performance.now();
+  },
+
+  loop(t) {
+    let dt = (t - this.last) / 1000;
+    this.last = t;
+    if (dt > 3) { this.resume(dt); dt = 0; } // 탭 비활성 등으로 프레임이 크게 밀린 경우
+    dt = Math.min(dt, 0.1);
+    const s = this.s, view = this.view;
+
+    // 근해 방치는 원정 중에도 계속 진행
+    for (const e of G.Sim.tick(s, dt)) {
+      if (e.type === 'trade' && e.entry.sold) {
+        const p = G.DATA.portById[e.port];
+        view.fx.push({ x: p.x, y: p.y, text: `${e.entry.sold.profit >= 0 ? '+' : ''}${e.entry.sold.profit}💰`, color: '#ffd27a', t: 0, life: 1.8 });
+      } else if (e.type === 'pirate') {
+        view.fx.push({ x: e.pos.x, y: e.pos.y, text: `해적 격퇴 +${e.gold}`, color: '#8fe0a0', t: 0, life: 1.8 });
       }
-    },
-    cam(v) {
-      if (v === 'in') renderer.zoomAt(renderer.w / 2, renderer.h / 2, 1.4);
-      else if (v === 'out') renderer.zoomAt(renderer.w / 2, renderer.h / 2, 1 / 1.4);
-      else if (v === 'fit') renderer.fit();
-      else home();
-    },
-  };
-
-  const hud = new G.HUD(() => state, ui, actions);
-  G.bindInput(canvas, renderer, () => state, ui, actions);
-
-  const resize = () => renderer.resize();
-  new ResizeObserver(resize).observe(canvas);
-  resize();
-  home(); // 시작 시 아군 수도로 카메라 이동
-
-  const EVENT_FX = {
-    ambush: e => ({ text: '기습!', color: '#f59e0b' }),
-    capture: e => ({ text: e.owner === 'player' ? '점령!' : '적 점령', color: e.owner === 'player' ? '#93c5fd' : '#fca5a5' }),
-    destroyed: e => ({ text: '전멸', color: '#e5e7eb' }),
-    promote: e => (e.owner === 'player' ? { text: '★ 장군 승격!', color: '#fde047' } : null), // 적 승격은 시야 정보 노출 방지
-    trade: e => (e.owner === 'player' ? { text: `⛵ +${Math.round(e.gold)}`, color: '#fde68a' } : null),
-    raid: e => (e.owner === 'player' ? { text: '상선 약탈!', color: '#fca5a5' } : null),
-    levelup: e => (e.owner === 'player' ? { text: 'Lv UP', color: '#fde047' } : null),
-  };
-
-  let last = performance.now();
-  function frame(now) {
-    const dt = Math.min(0.1, (now - last) / 1000);
-    last = now;
-    G.Sim.update(state, dt);
-
-    // 코어 이벤트 → 화면 이펙트
-    for (const e of state.events) {
-      const v = EVENT_FX[e.type] && EVENT_FX[e.type](e);
-      if (v) ui.fx.push({ text: v.text, color: v.color, x: e.x, y: e.y - 20, life: 1.5, max: 1.5 });
     }
-    state.events.length = 0;
-    for (const fx of ui.fx) fx.life -= dt;
-    ui.fx = ui.fx.filter(fx => fx.life > 0);
+    for (const f of view.fx) f.t += dt;
+    view.fx = view.fx.filter(f => f.t < f.life);
 
-    renderer.draw(state, ui);
-    hud.update(dt);
-    requestAnimationFrame(frame);
-  }
-  renderer.draw(state, ui);
-  hud.render();
-  requestAnimationFrame(frame);
-})();
+    if (s.exp) {
+      G.Exp.step(s, dt, G.Input.read());
+      view.joy = G.Input.joy;
+      if (s.exp.done) this.endExpedition(s.exp.done);
+    }
+
+    G.Render.draw(s, view, t / 1000);
+    G.Hud.frame(s, view);
+    this.slowT -= dt;
+    if (this.slowT <= 0) { this.slowT = 0.25; G.Hud.slow(s, view); }
+    requestAnimationFrame(tt => this.loop(tt));
+  },
+
+  onMapTap(x, y) {
+    const v = this.view, hit = G.Render.hitNode(x, y);
+    if (v.edit) {
+      if (hit && hit.kind === 'port' && v.edit[v.edit.length - 1] !== hit.id) v.edit.push(hit.id);
+      return;
+    }
+    if (!hit) { v.selected = null; return; }
+    v.selected = hit.id;
+    if (hit.kind === 'zone') { v.tab = 'voyage'; v.sheetOpen = true; }
+  },
+
+  endExpedition(how) {
+    const r = G.Exp.finish(this.s, how);
+    this.view.joy = G.Input.joy = null;
+    const title = { clear: '🏆 원정 성공!', fail: '💥 침몰… 원정 실패', retreat: '⚓ 귀환' }[r.result];
+    const note = { clear: r.flagDown ? '해적 기함 격침!' : '해역을 버텨 냈습니다', fail: `노획물의 ${Math.round(G.BAL.exp.failKeep * 100)}%만 건졌습니다. 함선을 강화하고 다시 도전하세요`, retreat: '노획물을 모두 가지고 돌아왔습니다' }[r.result];
+    let html = `<h2>${title}</h2><p class="muted">${note} · ${Math.round(r.time)}초 · 격침 ${r.kills}척</p><p style="font-size:18px">💰 +${r.gold} &nbsp; 📦 +${r.supplies}</p>`;
+    if (r.newCrew) html += `<p>🎉 특수 동료 <b>${G.DATA.crewById[r.newCrew].name}</b> 영입!${this.s.party.includes(r.newCrew) ? ' (자동 편성)' : ' ([함대/동료]에서 편성)'}</p>`;
+    G.Hud.modal(html);
+    this.save();
+  },
+
+  act(a, arg) {
+    const s = this.s, v = this.view, H = G.Hud;
+    const res = r => { if (r && !r.ok) H.toast(r.reason); else this.save(); };
+    switch (a) {
+      case 'tab':
+        if (s.exp) return;
+        if (v.tab === arg) v.sheetOpen = !v.sheetOpen; else { v.tab = arg; v.sheetOpen = true; }
+        break;
+      case 'route-edit': v.edit = []; v.selected = null; break;
+      case 'route-undo': v.edit.pop(); break;
+      case 'route-cancel': v.edit = null; break;
+      case 'route-save':
+        if (G.Sim.setRoute(s, v.edit)) { v.edit = null; H.toast('새 항로로 출항합니다'); this.save(); }
+        else H.toast('항구를 2곳 이상, 같은 항구가 연달아 오지 않게');
+        break;
+      case 'exp-start':
+        v.edit = null; v.selected = null; G.Input.joy = null;
+        G.Exp.start(s, arg);
+        break;
+      case 'retreat': if (s.exp) this.endExpedition('retreat'); break;
+      case 'recruit': res(G.State.recruit(s, arg)); break;
+      case 'party': res(G.State.toggleParty(s, arg)); break;
+      case 'promote': res(G.State.promote(s, arg)); break;
+      case 'upgrade': res(G.State.upgradeShip(s, arg)); break;
+      case 'modal-close': H.closeModal(); break;
+    }
+    H.slow(s, v);
+  },
+};
+
+window.addEventListener('DOMContentLoaded', () => G.App.boot());

@@ -1,402 +1,252 @@
-// Canvas 렌더러 (세계지도 + 카메라 확대/축소·이동). 상태를 읽기만 하고 절대 수정하지 않는다.
+// Canvas 렌더링: 근해 노드 맵 / 위험 해역 원정 화면. 상태는 읽기만 한다.
 var G = globalThis.G = globalThis.G || {};
 
-(function () {
-  const C = G.CONFIG;
-  const TERRAIN_RGB = { plain: [143, 174, 107], coast: [196, 190, 140], forest: [61, 107, 58], mountain: [150, 128, 96] };
-  const OWNER_COLOR = { player: '#3b82f6', enemy: '#ef4444', null: '#9ca3af' };
-  const OCEAN = '#1d3a57';
-  const FOG_SCALE = 0.25; // 안개는 저해상도로 그려 부드럽게 늘린다
-  const MAX_ZOOM_MULT = 16;
+G.Render = {
+  setup(canvas) {
+    this.cv = canvas; this.ctx = canvas.getContext('2d');
+    this.resize();
+  },
+  resize() {
+    const r = this.cv.getBoundingClientRect();
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    this.w = r.width; this.h = r.height;
+    this.cv.width = Math.max(1, Math.round(r.width * this.dpr));
+    this.cv.height = Math.max(1, Math.round(r.height * this.dpr));
+  },
 
-  // ---------- 표시용 헬퍼 (UI 전용, 상태를 바꾸지 않음) ----------
-  // 이동 중이 아니고 도시 점령 반경 안에 있는 부대는 "도시에 주둔"으로 보고 지도에 따로 그리지 않는다.
-  // 주둔 부대는 도시 배지(숫자)와 도시 정보창 목록으로만 보여준다.
-  function squadCity(state, s) {
-    if (s.moving || (s.order && s.order.kind === 'move')) return null;
-    let best = null, bd = C.base.captureRadius;
-    for (const b of state.bases) {
-      const d = G.Util.dist(s, b);
-      if (d <= bd) { bd = d; best = b; }
-    }
+  // ── 노드 맵 좌표 변환 ──
+  mapXY(n) {
+    const px = 44, pt = 34, pb = 46;
+    return { x: px + n.x * (this.w - 2 * px), y: pt + n.y * (this.h - pt - pb) };
+  },
+  hitNode(x, y) {
+    let best = null, bd = 32;
+    const check = (n, kind) => { const p = this.mapXY(n), d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = { kind, id: n.id }; } };
+    for (const p of G.DATA.ports) check(p, 'port');
+    for (const z of G.DATA.zones) check(z, 'zone');
     return best;
-  }
-  function squadsAt(state, base, owner) {
-    return state.squads.filter(s => s.owner === owner && squadCity(state, s) === base
-      && (owner === 'player' || state.visible.player.has(s.id)));
-  }
-  G.UIView = { squadCity, squadsAt };
+  },
 
-  function Renderer(canvas) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
-    this.fog = document.createElement('canvas');
-    this.mapKey = null;
-    this.w = 1; this.h = 1; this.dpr = 1;
-    this.cam = null; // {x, y, zoom}
-    this.fitZoom = 1;
-  }
+  // ── 원정 아레나 좌표 변환 ──
+  arenaFit(X) {
+    const sc = Math.min(this.w / X.W, this.h / X.H);
+    return { sc, ox: (this.w - X.W * sc) / 2, oy: (this.h - X.H * sc) / 2 };
+  },
 
-  // ---------- 카메라 ----------
-  Renderer.prototype.resize = function () {
-    const dpr = window.devicePixelRatio || 1;
-    this.w = Math.max(1, this.canvas.clientWidth); this.h = Math.max(1, this.canvas.clientHeight);
-    this.canvas.width = Math.round(this.w * dpr); this.canvas.height = Math.round(this.h * dpr);
-    this.dpr = dpr;
-    this.fitZoom = Math.min(this.w / G.Geo.width(), this.h / G.Geo.height());
-    if (this.cam) this.setCamera(this.cam.x, this.cam.y, this.cam.zoom);
-  };
+  draw(s, view, time) {
+    const c = this.ctx;
+    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    if (s.exp) this.drawExp(c, s, view, time); else this.drawMap(c, s, view, time);
+  },
 
-  Renderer.prototype.setCamera = function (x, y, zoom) {
-    const W = G.Geo.width(), H = G.Geo.height();
-    zoom = G.Util.clamp(zoom, this.fitZoom, this.fitZoom * MAX_ZOOM_MULT);
-    const hw = this.w / 2 / zoom, hh = this.h / 2 / zoom;
-    x = hw * 2 >= W ? W / 2 : G.Util.clamp(x, hw, W - hw);
-    y = hh * 2 >= H ? H / 2 : G.Util.clamp(y, hh, H - hh);
-    this.cam = { x, y, zoom };
-  };
-  Renderer.prototype.focus = function (x, y, zoomMult) {
-    this.setCamera(x, y, zoomMult ? this.fitZoom * zoomMult : this.cam.zoom);
-  };
-  Renderer.prototype.fit = function () { this.setCamera(G.Geo.width() / 2, G.Geo.height() / 2, this.fitZoom); };
-  Renderer.prototype.zoomAt = function (px, py, factor) {
-    const before = this.screenToWorld(px, py);
-    this.setCamera(this.cam.x, this.cam.y, this.cam.zoom * factor);
-    const after = this.screenToWorld(px, py);
-    this.setCamera(this.cam.x + before.x - after.x, this.cam.y + before.y - after.y, this.cam.zoom);
-  };
-  Renderer.prototype.pan = function (dxPx, dyPx) {
-    this.setCamera(this.cam.x - dxPx / this.cam.zoom, this.cam.y - dyPx / this.cam.zoom, this.cam.zoom);
-  };
-  Renderer.prototype.screenToWorld = function (px, py) {
-    const c = this.cam;
-    return { x: (px - this.w / 2) / c.zoom + c.x, y: (py - this.h / 2) / c.zoom + c.y };
-  };
-  Renderer.prototype.worldToScreen = function (x, y) {
-    const c = this.cam;
-    return { x: (x - c.x) * c.zoom + this.w / 2, y: (y - c.y) * c.zoom + this.h / 2 };
-  };
-  // 확대 정도에 따른 마커 크기 배율 (지도를 멀리서 볼 땐 작게)
-  Renderer.prototype.markerScale = function () {
-    return G.Util.clamp(Math.sqrt(this.cam.zoom / (this.fitZoom * 4)), 0.55, 1.4);
-  };
-  Renderer.prototype.squadRadius = function (s) {
-    return 9 * this.markerScale() * (s.general ? G.Army.generalScale(s.general) : 1);
-  };
+  text(c, str, x, y, color, size, align, bold) {
+    c.font = `${bold ? '700 ' : ''}${size || 12}px system-ui, 'Malgun Gothic', sans-serif`;
+    c.textAlign = align || 'center'; c.textBaseline = 'middle';
+    c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.65)'; c.strokeText(str, x, y);
+    c.fillStyle = color || '#fff'; c.fillText(str, x, y);
+  },
 
-  // ---------- 정적 레이어 ----------
-  Renderer.prototype.buildLayers = function (map) {
-    // 국가 윤곽 Path2D (월드 좌표)
-    // 국가 윤곽 Path2D (월드 좌표). 날짜변경선 보정된 폴리곤 사용 (지도 밖으로 넘친 부분은 잘려 보임)
-    const land = new Path2D();
-    for (const poly of G.Geo.polygons()) for (const r of poly) {
-      for (let i = 0; i < r.length; i += 2) {
-        const p = G.Geo.project(r[i], r[i + 1]);
-        if (i === 0) land.moveTo(p.x, p.y); else land.lineTo(p.x, p.y);
-      }
-      land.closePath();
+  boat(c, x, y, ang, size, hull, sail) {
+    c.save(); c.translate(x, y); c.rotate(ang + Math.PI / 2); // 뱃머리가 ang 방향
+    c.fillStyle = hull;
+    c.beginPath(); c.moveTo(0, -size); c.quadraticCurveTo(size * 0.7, -size * 0.2, size * 0.45, size * 0.8);
+    c.lineTo(-size * 0.45, size * 0.8); c.quadraticCurveTo(-size * 0.7, -size * 0.2, 0, -size); c.fill();
+    c.lineWidth = Math.max(1.2, size * 0.12); c.strokeStyle = 'rgba(255,255,255,.75)'; c.stroke();
+    c.fillStyle = sail; c.fillRect(-size * 0.42, -size * 0.25, size * 0.84, size * 0.3);
+    c.restore();
+  },
+
+  // ───────────────────────── 근해 노드 맵 ─────────────────────────
+  drawMap(c, s, view, time) {
+    const W = this.w, H = this.h, D = G.DATA;
+    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#12476b'); g.addColorStop(1, '#0a2b47');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    // 잔물결 장식
+    c.strokeStyle = 'rgba(255,255,255,.06)'; c.lineWidth = 1.5;
+    for (let y = 20; y < H; y += 34) for (let x = ((y / 34) % 2) * 30 + ((time * 6) % 60) - 60; x < W; x += 60) {
+      c.beginPath(); c.arc(x, y, 7, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
     }
-    this.landPath = land;
-
-    // 지형 격자 이미지 (1칸 = 1px, 바다는 투명)
-    const tc = document.createElement('canvas');
-    tc.width = map.cols; tc.height = map.rows;
-    const g = tc.getContext('2d');
-    const img = g.createImageData(map.cols, map.rows);
-    for (let i = 0; i < map.tiles.length; i++) {
-      const rgb = TERRAIN_RGB[map.tiles[i]];
-      if (!rgb) continue;
-      img.data[i * 4] = rgb[0]; img.data[i * 4 + 1] = rgb[1]; img.data[i * 4 + 2] = rgb[2]; img.data[i * 4 + 3] = 255;
+    // 섬(항구 주변 육지 장식)
+    for (const p of D.ports) {
+      const q = this.mapXY(p);
+      c.fillStyle = '#5f7f4a'; c.beginPath(); c.ellipse(q.x - 10, q.y + 4, 26, 16, -0.4, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#c9b682'; c.beginPath(); c.ellipse(q.x - 10, q.y + 4, 26, 16, -0.4, 0, Math.PI * 2); c.globalAlpha = .25; c.fill(); c.globalAlpha = 1;
     }
-    g.putImageData(img, 0, 0);
-    this.terrainImg = tc;
 
-    this.fog.width = Math.ceil(G.Geo.width() * FOG_SCALE);
-    this.fog.height = Math.ceil(G.Geo.height() * FOG_SCALE);
-    this.mapKey = map;
-  };
-
-  // ---------- 그리기 ----------
-  Renderer.prototype.draw = function (state, ui) {
-    const ctx = this.ctx, map = state.map;
-    if (this.mapKey !== map) this.buildLayers(map);
-    if (!this.cam) this.fit();
-    const W = G.Geo.width(), H = G.Geo.height();
-    const z = this.cam.zoom, dpr = this.dpr;
-    const toWorld = () => ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (this.w / 2 - this.cam.x * z), dpr * (this.h / 2 - this.cam.y * z));
-    const toScreen = () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    toScreen();
-    ctx.fillStyle = '#0b1622';
-    ctx.fillRect(0, 0, this.w, this.h);
-
-    // 바다 + 지형(국가 윤곽으로 잘라냄) + 국경
-    toWorld();
-    ctx.fillStyle = OCEAN;
-    ctx.fillRect(0, 0, W, H);
-    ctx.save();
-    ctx.clip(this.landPath);
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this.terrainImg, 0, 0, W, H);
-    ctx.restore();
-    ctx.strokeStyle = 'rgba(30,30,30,.55)'; ctx.lineWidth = 0.7 / z;
-    ctx.save();
-    ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
-    ctx.stroke(this.landPath);
-    ctx.restore();
-
-    // 루트: 육로 실선, 해로 점선 (아군 보급망은 밝게)
-    const net = state.supplyNet.player;
-    for (const r of state.routes) {
-      const supplied = net.has(r.a) && net.has(r.b);
-      ctx.beginPath();
-      r.pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-      if (r.kind === 'sea') {
-        ctx.setLineDash([5 / z, 4 / z]);
-        ctx.strokeStyle = supplied ? 'rgba(165,215,255,.9)' : 'rgba(165,215,255,.35)';
-      } else {
-        ctx.setLineDash([]);
-        ctx.strokeStyle = supplied ? 'rgba(250,220,150,.95)' : 'rgba(120,90,50,.6)';
-      }
-      ctx.lineWidth = (supplied ? 2 : 1.4) / z;
-      ctx.stroke();
+    const route = view.edit || s.voyage.route;
+    const onRoute = {};
+    for (let i = 0; i < route.length && route.length >= 2; i++) {
+      if (view.edit && i === route.length - 1) break; // 편집 중엔 닫는 구간은 점선 미리보기만
+      const p = G.Routes.path(route[i], route[(i + 1) % route.length]);
+      if (p) for (let j = 1; j < p.nodes.length; j++) onRoute[[p.nodes[j - 1], p.nodes[j]].sort().join('|')] = true;
     }
-    ctx.setLineDash([]);
+    // 항로 선
+    for (const l of D.lanes) {
+      const a = this.mapXY(D.portById[l.a]), b = this.mapXY(D.portById[l.b]);
+      const on = onRoute[[l.a, l.b].sort().join('|')];
+      c.setLineDash(on ? [10, 7] : [4, 7]); c.lineDashOffset = on ? -time * 18 : 0;
+      c.strokeStyle = on ? '#ffd27a' : 'rgba(255,255,255,.35)'; c.lineWidth = on ? 3 : 2;
+      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+      if (!on) { const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; this.text(c, l.days + '일', m.x, m.y, 'rgba(255,255,255,.6)', 10); }
+    }
+    // 위험 해역 연결(빨간 점선)
+    for (const z of D.zones) {
+      const q = this.mapXY(z);
+      c.setLineDash([3, 6]); c.lineDashOffset = 0; c.strokeStyle = 'rgba(255,90,70,.55)'; c.lineWidth = 2;
+      for (const pid of z.links) { const a = this.mapXY(D.portById[pid]); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(q.x, q.y); c.stroke(); }
+    }
+    c.setLineDash([]);
 
-    // 점령 반경 (확대했을 때만)
-    if (C.base.captureRadius * z > 10) {
-      for (const b of state.bases) {
-        ctx.strokeStyle = OWNER_COLOR[b.owner]; ctx.globalAlpha = 0.45; ctx.lineWidth = 1.2 / z;
-        ctx.setLineDash([4 / z, 4 / z]);
-        ctx.beginPath(); ctx.arc(b.x, b.y, C.base.captureRadius, 0, Math.PI * 2); ctx.stroke();
-        ctx.setLineDash([]); ctx.globalAlpha = 1;
+    // 위험 해역 노드
+    for (const z of D.zones) {
+      const q = this.mapXY(z), pulse = (time % 1.6) / 1.6;
+      c.fillStyle = 'rgba(120,20,30,.35)'; c.beginPath(); c.arc(q.x, q.y, 34, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = `rgba(255,90,70,${1 - pulse})`; c.lineWidth = 2; c.beginPath(); c.arc(q.x, q.y, 16 + pulse * 22, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = '#7a1d24'; c.beginPath(); c.arc(q.x, q.y, 15, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = view.selected === z.id ? '#ffd27a' : '#ff7a66'; c.lineWidth = 2; c.stroke();
+      this.text(c, '☠', q.x, q.y + 1, '#fff', 15);
+      this.text(c, z.name, q.x, q.y + 28, '#ffb3a6', 12, 'center', true);
+      this.text(c, s.firstClear[z.id] ? '돌파 완료 · 탭해서 원정' : '탭해서 원정', q.x, q.y + 43, 'rgba(255,200,190,.8)', 10);
+    }
+
+    // 항구 노드
+    for (const p of D.ports) {
+      const q = this.mapXY(p);
+      c.fillStyle = '#f2e6c4'; c.beginPath(); c.arc(q.x, q.y, 10, 0, Math.PI * 2); c.fill();
+      c.lineWidth = 3; c.strokeStyle = view.selected === p.id ? '#ffd27a' : '#6b4f2a'; c.stroke();
+      const cheap = D.goods.filter(g => G.Trade.tag(p.id, g.id) === 'cheap').map(g => g.icon).join('');
+      this.text(c, p.name + (cheap ? ' ' + cheap : ''), q.x, q.y - 21, '#fff', 13, 'center', true);
+      if (view.edit) {
+        const idx = []; view.edit.forEach((id, i) => { if (id === p.id) idx.push(i + 1); });
+        if (idx.length) { c.fillStyle = '#ffd27a'; c.beginPath(); c.arc(q.x + 14, q.y + 12, 9, 0, Math.PI * 2); c.fill(); this.text(c, idx.join(','), q.x + 14, q.y + 12, '#000', 10, 'center', true); }
       }
     }
 
-    // 선택 부대: 이동 경로·사거리
-    for (const s of state.squads) {
-      if (s.owner !== 'player' || !(ui.selected.has(s.id) || ui.inspectId === s.id)) continue; // 조종 중이거나 능력치 창에 띄운 부대
-      if (s.order && s.order.kind === 'move' && s.order.path.length) {
-        ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.setLineDash([3 / z, 3 / z]); ctx.lineWidth = 1.2 / z;
-        ctx.beginPath(); ctx.moveTo(s.x, s.y);
-        for (const p of s.order.path) ctx.lineTo(p.x, p.y);
-        ctx.stroke(); ctx.setLineDash([]);
-      }
-      ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 1 / z;
-      ctx.beginPath(); ctx.arc(s.x, s.y, G.Sim.rangeOf(state, s), 0, Math.PI * 2); ctx.stroke();
+    // 배
+    if (!view.edit) {
+      const sp = G.Sim.shipPos(s), q = this.mapXY(sp);
+      const bob = sp.docked ? Math.sin(time * 3) * 1.5 : 0;
+      // 0~1 좌표의 진행 방향을 화면 비율에 맞춰 변환
+      const ang = sp.docked ? -Math.PI / 2 : Math.atan2(Math.sin(sp.ang) * (this.h - 80), Math.cos(sp.ang) * (this.w - 88));
+      this.boat(c, q.x + (sp.docked ? 20 : 0), q.y + bob + (sp.docked ? 8 : 0), ang, 13, '#7a4b22', '#f5f0e0');
+      if (s.voyage.cargo && !sp.docked) this.text(c, G.DATA.goodById[s.voyage.cargo.good].icon, q.x + 14, q.y - 14, '#fff', 12);
     }
 
-    // 안개 (플레이어 시야 밖)
-    const fg = this.fog.getContext('2d');
-    fg.setTransform(1, 0, 0, 1, 0, 0);
-    fg.globalCompositeOperation = 'source-over';
-    fg.clearRect(0, 0, this.fog.width, this.fog.height);
-    fg.fillStyle = 'rgba(5,10,20,0.5)';
-    fg.fillRect(0, 0, this.fog.width, this.fog.height);
-    fg.globalCompositeOperation = 'destination-out';
-    fg.setTransform(FOG_SCALE, 0, 0, FOG_SCALE, 0, 0);
-    for (const src of G.Sim.visionSources(state, 'player')) {
-      fg.beginPath(); fg.arc(src.x, src.y, src.r, 0, Math.PI * 2); fg.fill();
-    }
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this.fog, 0, 0, W, H);
-
-    // ---- 이하 화면 좌표 마커 ----
-    toScreen();
-    const ms = this.markerScale();
-    const showLabels = z >= this.fitZoom * 2;
-    const onScreen = (p, m) => p.x > -m && p.y > -m && p.x < this.w + m && p.y < this.h + m;
-
-    // 도시별 주둔 부대 집계 (한 번만 계산)
-    const garrison = new Map();
-    for (const s of state.squads) {
-      if (s.owner === 'enemy' && !state.visible.player.has(s.id)) continue;
-      const b = squadCity(state, s);
-      if (!b) continue;
-      if (!garrison.has(b)) garrison.set(b, { player: 0, enemy: 0, gen: 0, selected: false });
-      const g = garrison.get(b);
-      g[s.owner]++;
-      if (s.owner === 'player' && s.general) g.gen++;
-      if (ui.selected.has(s.id)) g.selected = true;
+    // 떠오르는 글자 (정산·현상금)
+    for (const f of view.fx) {
+      const q = this.mapXY(f), k = f.t / f.life;
+      c.globalAlpha = 1 - k * k;
+      this.text(c, f.text, q.x, q.y - 30 - k * 26, f.color, 13, 'center', true);
+      c.globalAlpha = 1;
     }
 
-    for (const b of state.bases) {
-      const p = this.worldToScreen(b.x, b.y);
-      if (onScreen(p, 60)) drawBase(ctx, state, b, p, ms, showLabels || b.capital || b.owner === 'player', ui.selectedCityId === b.id, garrison.get(b));
+    // 선택 정보 / 편집 안내
+    if (view.edit) {
+      this.banner(c, '항로 편집: 기항할 항구를 순서대로 탭', '#ffd27a');
+    } else if (view.selected && D.portById[view.selected]) {
+      const p = D.portById[view.selected];
+      const list = t => D.goods.filter(g => G.Trade.tag(p.id, g.id) === t).map(g => `${g.icon}${g.name} ${G.Trade.price(p.id, g.id)}`).join(' · ') || '없음';
+      this.banner(c, `${p.name}  싼 곳: ${list('cheap')}  /  비쌈: ${list('dear')}`, '#fff');
     }
+  },
 
-    for (const r of state.reinforcements) {
-      if (r.owner !== 'player') continue;
-      const p = this.worldToScreen(r.x, r.y);
-      if (!onScreen(p, 10)) continue;
-      ctx.fillStyle = '#93c5fd'; ctx.strokeStyle = '#111'; ctx.lineWidth = 1;
-      for (let i = 0; i < Math.min(r.count, 6); i++) {
-        ctx.beginPath(); ctx.arc(p.x + (i % 3) * 4 - 4, p.y + Math.floor(i / 3) * 4 - 2, 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  banner(c, str, color) {
+    c.font = '600 12px system-ui, sans-serif';
+    const tw = Math.min(this.w - 16, c.measureText(str).width + 20);
+    c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect((this.w - tw) / 2, this.h - 30, tw, 24);
+    this.text(c, str, this.w / 2, this.h - 18, color, 12, 'center', true);
+  },
+
+  // ───────────────────────── 원정 화면 ─────────────────────────
+  drawExp(c, s, view, time) {
+    const X = s.exp, P = X.p, E = G.BAL.exp, f = this.arenaFit(X);
+    c.fillStyle = '#05101a'; c.fillRect(0, 0, this.w, this.h);
+    c.save(); c.translate(f.ox, f.oy); c.scale(f.sc, f.sc);
+    c.beginPath(); c.rect(0, 0, X.W, X.H); c.clip();
+    const g = c.createLinearGradient(0, 0, 0, X.H); g.addColorStop(0, '#0c2f47'); g.addColorStop(1, '#134a66');
+    c.fillStyle = g; c.fillRect(0, 0, X.W, X.H);
+    // 물결 (위에서 아래로 흐름 = 전진하는 느낌)
+    c.strokeStyle = 'rgba(255,255,255,.07)'; c.lineWidth = 1.5;
+    for (let y = ((time * 40) % 40) - 40; y < X.H; y += 40) for (let x = (y / 40 % 2) * 25; x < X.W; x += 50) { c.beginPath(); c.arc(x, y, 6, Math.PI * 1.15, Math.PI * 1.85); c.stroke(); }
+
+    // 해류
+    for (const cu of X.currents) {
+      c.fillStyle = 'rgba(120,220,255,.10)'; c.fillRect(cu.x, cu.y, cu.w, cu.h);
+      c.strokeStyle = 'rgba(160,235,255,.45)'; c.lineWidth = 2;
+      const dir = Math.sign(cu.vx) || 1, off = (time * cu.vx) % 40;
+      for (let x = cu.x - 40 + off; x < cu.x + cu.w; x += 40) {
+        const y = cu.y + cu.h / 2;
+        c.beginPath(); c.moveTo(x, y); c.lineTo(x + 12 * dir, y); c.lineTo(x + 7 * dir, y - 4); c.moveTo(x + 12 * dir, y); c.lineTo(x + 7 * dir, y + 4); c.stroke();
       }
     }
-
-    // 상선: 아군은 항상, 적은 시야 안일 때만
-    const vis = G.Sim.visionSources(state, 'player');
-    for (const sh of state.ships || []) {
-      if (sh.owner !== 'player' && !vis.some(v => G.Util.dist(v, sh) <= v.r)) continue;
-      const p = this.worldToScreen(sh.x, sh.y);
-      if (!onScreen(p, 20)) continue;
-      ctx.font = `${Math.round(14 * ms)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = OWNER_COLOR[sh.owner]; ctx.beginPath(); ctx.arc(p.x, p.y, 8 * ms, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.fillText('⛵', p.x, p.y + 1);
-      ctx.textBaseline = 'alphabetic';
+    // 암초
+    for (const r of X.reefs) {
+      c.fillStyle = 'rgba(255,255,255,.18)'; c.beginPath(); c.arc(r.x, r.y, r.r + 4 + Math.sin(time * 2 + r.x) * 1.5, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#5b5348'; c.beginPath(); c.arc(r.x, r.y, r.r, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#7a7062'; c.beginPath(); c.arc(r.x - r.r * 0.3, r.y - r.r * 0.3, r.r * 0.45, 0, Math.PI * 2); c.fill();
     }
-
-    const order = state.squads.slice().sort((a, b) => (a.general ? 1 : 0) - (b.general ? 1 : 0));
-    for (const s of order) {
-      if (s.owner === 'enemy' && !state.visible.player.has(s.id)) continue;
-      if (squadCity(state, s)) continue; // 도시 주둔 부대는 도시 배지로만 표시
-      const p = this.worldToScreen(s.x, s.y);
-      if (!onScreen(p, 40)) continue;
-      drawSquad(ctx, state, s, p, this, ui.selected.has(s.id), ui.selected.has(s.id));
+    // 위험 예고선
+    for (const w of X.warns) {
+      const k = 1 - w.t / w.warn;
+      c.save(); c.translate(w.x, w.y); c.rotate(w.ang);
+      c.fillStyle = `rgba(255,60,40,${0.12 + 0.25 * k})`; c.fillRect(0, -w.w / 2, w.len, w.w);
+      c.fillStyle = `rgba(255,80,60,${0.5 + 0.4 * k})`; c.fillRect(0, -w.w / 2, w.len * k, 2); c.fillRect(0, w.w / 2 - 2, w.len * k, 2);
+      c.restore();
     }
-
-    // 이펙트
-    for (const fx of ui.fx) {
-      const a = Math.max(0, fx.life / fx.max);
-      const p = fx.screen ? fx : this.worldToScreen(fx.x, fx.y);
-      ctx.globalAlpha = a;
-      ctx.fillStyle = fx.color;
-      ctx.font = 'bold 16px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3;
-      ctx.strokeText(fx.text, p.x, p.y - 14 - (1 - a) * 24);
-      ctx.fillText(fx.text, p.x, p.y - 14 - (1 - a) * 24);
-      ctx.globalAlpha = 1;
+    // 일제 포격 부채꼴 미리보기 (쿨타임이 끝났을 때)
+    if (P.volleyCd <= 0) {
+      const V = E.volley, half = V.halfAngleDeg * Math.PI / 180;
+      c.fillStyle = 'rgba(255,210,122,.07)'; c.strokeStyle = 'rgba(255,210,122,.35)'; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(P.x, P.y); c.arc(P.x, P.y, V.range, P.ang - half, P.ang + half); c.closePath(); c.fill(); c.stroke();
     }
-
-    if (ui.dragBox) {
-      const a = this.worldToScreen(ui.dragBox.x0, ui.dragBox.y0), b = this.worldToScreen(ui.dragBox.x1, ui.dragBox.y1);
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.fillStyle = 'rgba(255,255,255,.1)';
-      ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
-      ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    // 적선
+    for (const e of X.enemies) {
+      const big = e.kind === 'flagship';
+      this.boat(c, e.x, e.y, e.ang, e.r, e.flash > 0 ? '#fff' : (big ? '#3a1414' : '#5a3a26'), big ? '#d33' : '#1a1a1a');
+      c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(e.x - e.r, e.y - e.r - 9, e.r * 2, 4);
+      c.fillStyle = '#ff6b5a'; c.fillRect(e.x - e.r, e.y - e.r - 9, e.r * 2 * Math.max(0, e.hp / e.maxHp), 4);
     }
-  };
+    // 내 배
+    const blink = P.dashT > 0 || (P.hitCd > 0 && Math.floor(time * 20) % 2 === 0);
+    c.globalAlpha = blink ? 0.55 : 1;
+    this.boat(c, P.x, P.y, P.ang, 13, '#8a5a2b', '#f5f0e0');
+    c.globalAlpha = 1;
 
-  function label(ctx, text, x, y, color, size) {
-    ctx.font = `bold ${size || 11}px sans-serif`; ctx.textAlign = 'center';
-    ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3; ctx.fillStyle = color;
-    ctx.strokeText(text, x, y); ctx.fillText(text, x, y);
-  }
-
-  function pill(ctx, text, x, y, bg, fg) {
-    ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    const w = ctx.measureText(text).width + 8, h = 15;
-    ctx.fillStyle = bg; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(x, y - h / 2, w, h, 7); else ctx.rect(x, y - h / 2, w, h);
-    ctx.fill(); ctx.stroke();
-    ctx.fillStyle = fg; ctx.fillText(text, x + 4, y + 0.5);
-    ctx.textBaseline = 'alphabetic';
-    return w;
-  }
-
-  function drawBase(ctx, state, b, p, ms, showName, selected, gar) {
-    const r = (b.capital ? 10 : 7) * ms;
-    if (gar && gar.selected) { // 선택한 부대가 주둔 중인 도시
-      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(p.x, p.y, r + 7, 0, Math.PI * 2); ctx.stroke();
-    }
-    ctx.fillStyle = OWNER_COLOR[b.owner]; ctx.strokeStyle = selected ? '#facc15' : '#111'; ctx.lineWidth = selected ? 3 : 2;
-    ctx.beginPath();
-    if (b.capital) ctx.rect(p.x - r, p.y - r, r * 2, r * 2); else ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-    ctx.fill(); ctx.stroke();
-    if (b.capital) label(ctx, '♛', p.x, p.y + 4 * ms, '#fff', Math.round(12 * ms));
-
-    if (b.capture.by && b.capture.progress > 0) {
-      ctx.strokeStyle = OWNER_COLOR[b.capture.by]; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(p.x, p.y, r + 5, -Math.PI / 2, -Math.PI / 2 + b.capture.progress / C.base.captureTime * Math.PI * 2); ctx.stroke();
-    }
-    if (showName) {
-      label(ctx, b.name, p.x, p.y - r - 5, b.owner === 'player' ? '#dbeafe' : b.owner === 'enemy' ? '#fee2e2' : '#e5e7eb', 12);
-      if (b.owner === 'player') {
-        const icons = b.buildings.map(bd => (bd.buildLeft > 0 ? '🚧' : bd.type === 'barracks' ? '⚔️' : '🏹')).join('');
-        const rs = b.reserve.sword + b.reserve.archer;
-        const line = [icons, rs ? `예비 ${rs}` : ''].filter(Boolean).join(' ');
-        if (line) label(ctx, line, p.x, p.y + r + 13, '#dbeafe', 10);
+    // 효과
+    for (const fx of X.fx) {
+      const k = fx.t / fx.life;
+      if (fx.type === 'shot') { c.strokeStyle = `rgba(255,240,180,${1 - k})`; c.lineWidth = 2; c.beginPath(); c.moveTo(fx.x, fx.y); c.lineTo(fx.x2, fx.y2); c.stroke(); }
+      else if (fx.type === 'blast') { c.strokeStyle = `rgba(255,180,120,${1 - k})`; c.lineWidth = fx.w * (1 - k); c.beginPath(); c.moveTo(fx.x, fx.y); c.lineTo(fx.x2, fx.y2); c.stroke(); }
+      else if (fx.type === 'volley') {
+        c.fillStyle = `rgba(255,170,60,${0.5 * (1 - k)})`;
+        c.beginPath(); c.moveTo(fx.x, fx.y); c.arc(fx.x, fx.y, fx.range * (0.4 + 0.6 * k), fx.ang - fx.half, fx.ang + fx.half); c.closePath(); c.fill();
       }
-    }
-    // 주둔 부대 배지: 아군 ★장군 수(+일반 부대 수) / 적 부대 수
-    if (gar) {
-      let x = p.x + r + 3;
-      if (gar.player) x += pill(ctx, gar.gen ? `★${gar.gen}${gar.player > gar.gen ? '+' + (gar.player - gar.gen) : ''}` : `${gar.player}부대`, x, p.y, '#1e3a8a', '#fde047') + 2;
-      if (gar.enemy) pill(ctx, `적 ${gar.enemy}`, x, p.y, '#7f1d1d', '#fee2e2');
-    }
-  }
-
-  function drawSquad(ctx, state, s, p, R, selected, showLabel) {
-    const col = OWNER_COLOR[s.owner];
-    const rad = R.squadRadius(s);
-    const k = rad / 10;
-    ctx.globalAlpha = s.hidden ? 0.5 : 1;
-
-    if (s.surprise > 0) {
-      ctx.fillStyle = 'rgba(245,158,11,.4)';
-      ctx.beginPath(); ctx.arc(p.x, p.y, rad * 1.8, 0, Math.PI * 2); ctx.fill();
-    }
-    if (s.general && s.rallying && s.owner === 'player') {
-      ctx.strokeStyle = 'rgba(147,197,253,.7)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(p.x, p.y, rad * (1.5 + (state.time * 1.5 % 1) * 0.6), 0, Math.PI * 2); ctx.stroke();
-    }
-    if (selected) {
-      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(p.x, p.y, rad * 1.5, 0, Math.PI * 2); ctx.stroke();
-    }
-    if (s.owner === 'player' && !s.supplied) {
-      ctx.strokeStyle = '#f97316'; ctx.lineWidth = 2; ctx.setLineDash([2, 2]);
-      ctx.beginPath(); ctx.arc(p.x, p.y, rad * 1.3, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-    }
-
-    ctx.fillStyle = col; ctx.strokeStyle = s.general ? '#fde047' : '#111'; ctx.lineWidth = s.general ? 2.5 : 1.5;
-    ctx.beginPath();
-    if (s.seg === 'sea') { // 해로 이동 중엔 배 모양
-      ctx.moveTo(p.x - rad, p.y - rad * 0.2); ctx.lineTo(p.x + rad, p.y - rad * 0.2); ctx.lineTo(p.x + rad * 0.6, p.y + rad * 0.7); ctx.lineTo(p.x - rad * 0.6, p.y + rad * 0.7); ctx.closePath();
-    } else if (s.type === 'sword') ctx.rect(p.x - rad, p.y - rad, rad * 2, rad * 2);
-    else { ctx.moveTo(p.x, p.y - rad * 1.2); ctx.lineTo(p.x + rad * 1.1, p.y + rad * 0.9); ctx.lineTo(p.x - rad * 1.1, p.y + rad * 0.9); ctx.closePath(); }
-    ctx.fill(); ctx.stroke();
-
-    ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.max(8, Math.round(11 * k))}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(s.type === 'sword' ? '칼' : '활', p.x, p.y + (s.type === 'sword' || s.seg === 'sea' ? 1 : 3 * k));
-    ctx.textBaseline = 'alphabetic';
-    if (s.general) label(ctx, '★', p.x, p.y - rad - 2, '#fde047', Math.round(12 * k));
-
-    if (s.owner === 'player' && s.ambush) {
-      ctx.strokeStyle = '#a3e635'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
-      ctx.beginPath(); ctx.arc(p.x, p.y, rad * 1.9, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-    }
-
-    if (s.firing) {
-      const t = G.Util.findSquad(state, s.targetId);
-      if (t) {
-        const q = R.worldToScreen(t.x, t.y);
-        ctx.strokeStyle = s.owner === 'player' ? 'rgba(147,197,253,.85)' : 'rgba(252,165,165,.85)';
-        ctx.lineWidth = s.type === 'archer' ? 1 : 2;
-        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+      else if (fx.type === 'sink') {
+        c.fillStyle = `rgba(255,150,60,${1 - k})`; c.beginPath(); c.arc(fx.x, fx.y, (fx.big ? 30 : 16) * (0.5 + k), 0, Math.PI * 2); c.fill();
+        this.text(c, '+' + fx.gold, fx.x, fx.y - 18 - k * 20, '#ffd27a', 12, 'center', true);
       }
+      else if (fx.type === 'hit' || fx.type === 'bump') { c.strokeStyle = `rgba(255,80,60,${1 - k})`; c.lineWidth = 3; c.beginPath(); c.arc(fx.x, fx.y, 14 + k * 16, 0, Math.PI * 2); c.stroke(); }
+      else if (fx.type === 'dash') { c.strokeStyle = `rgba(160,235,255,${1 - k})`; c.lineWidth = 2; c.beginPath(); c.arc(fx.x, fx.y, 10 + k * 24, 0, Math.PI * 2); c.stroke(); }
     }
+    c.restore();
 
-    if (showLabel) {
-      // 아군은 실제 인원, 적은 책사 정보로 축소/알 수 없음 표시
-      const pr = G.Intel.perceiveSquad(state, 'player', s);
-      let text = s.owner === 'player' ? `${pr.typeName} ${pr.count}${s.general ? '/' + s.cap : ''}` : `${pr.typeName} ${pr.count == null ? '?' : '~' + pr.count}`;
-      if (s.general) text = `${s.general.name} Lv${s.general.level} · ` + text;
-      if (s.owner === 'player' && s.hidden) text += ' (잠복)';
-      label(ctx, text, p.x, p.y + rad + 12, s.owner === 'player' ? '#dbeafe' : '#fee2e2', 11);
+    // HUD (화면 좌표)
+    const remain = Math.max(0, E.duration - X.t);
+    c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(8, 8, this.w - 16, 30);
+    c.fillStyle = '#331414'; c.fillRect(14, 14, 120, 10);
+    c.fillStyle = P.hp / P.maxHp > 0.3 ? '#5ad17a' : '#ff6b5a'; c.fillRect(14, 14, 120 * P.hp / P.maxHp, 10);
+    this.text(c, `내구도 ${Math.ceil(P.hp)}/${P.maxHp}`, 14, 31, '#fff', 10, 'left');
+    this.text(c, `⏱ ${Math.ceil(remain)}초`, this.w / 2 + 10, 23, '#fff', 13, 'center', true);
+    this.text(c, `💰 +${X.loot.gold}  ☠ ${X.kills}`, this.w - 14, 23, '#ffd27a', 12, 'right', true);
+    const ban = X.fx.find(fx => fx.type === 'banner');
+    if (ban) this.text(c, ban.text, this.w / 2, 70, '#ff7a66', 20, 'center', true);
+    if (X.t < 3) this.text(c, '드래그로 조타 · 붉은 예고선을 피하세요 · 암초 뒤에 숨기', this.w / 2, this.h - 24, '#fff', 12, 'center', true);
+
+    // 가상 스틱 (드래그 시작점)
+    if (view.joy) {
+      const j = view.joy;
+      c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.beginPath(); c.arc(j.ox, j.oy, 44, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(j.ox + j.dx * 44, j.oy + j.dy * 44, 18, 0, Math.PI * 2); c.fill();
     }
-
-    if (s.owner === 'player') {
-      const r = s.hp / s.maxHp, w = Math.max(16, rad * 2.4), y = p.y - rad - (s.general ? 16 : 6);
-      ctx.fillStyle = '#111'; ctx.fillRect(p.x - w / 2, y, w, 3);
-      ctx.fillStyle = r > 0.5 ? '#22c55e' : r > 0.25 ? '#eab308' : '#ef4444';
-      ctx.fillRect(p.x - w / 2, y, w * r, 3);
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  G.Renderer = Renderer;
-})();
+  },
+};

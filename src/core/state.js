@@ -1,105 +1,114 @@
-// 게임 상태 생성. 상태는 순수 데이터(직렬화 가능한 객체)로만 구성한다.
+// 게임 상태: 생성, 파생 스탯, 함선 강화·동료 영입/편성/승급 명령, 저장 직렬화 (DOM 없음)
+// 상태는 순수 데이터(JSON 직렬화 가능). 원정 진행 상태(s.exp)는 저장하지 않는다.
 var G = globalThis.G = globalThis.G || {};
 
-(function () {
-  const C = G.CONFIG;
+G.State = {
+  VERSION: 1,
 
-  G.createGame = function (opts) {
-    opts = opts || {};
-    const seed = opts.seed != null ? opts.seed : 12345;
-    const scenario = opts.scenario || G.SCENARIO;
-    const map = G.Geo.buildMap(opts.world || G.WORLD, scenario);
-    const capitals = { [scenario.factions.player.capital]: 'player', [scenario.factions.enemy.capital]: 'enemy' };
-
-    const bases = scenario.cities.map(([id, name, lat, lon]) => {
-      const pos = G.Geo.project(lon, lat);
-      const owner = capitals[id] || null;
-      const capital = !!owner;
-      const info = G.Geo.cityYields(map, pos.x, pos.y, capital);
-      return {
-        id, name, lat, lon, x: pos.x, y: pos.y, owner, capital,
-        specialty: info.specialty, yields: info.yields, terrainMix: info.mix,
-        terrain: G.Util.tileAt(map, pos.x, pos.y),
-        focus: 'balanced',
-        capture: { by: null, progress: 0 },
-        slots: capital ? C.baseSlots.capital : C.baseSlots.normal,
-        buildings: [],                     // [{type, buildLeft, progress, starved}]
-        reserve: { sword: 0, archer: 0 },  // 건물이 채운 예비 병력 (장군에게 집결 대기)
-      };
-    });
-
-    const state = {
-      time: 0,
-      speed: 1,
-      paused: false,
-      seed,
-      scenarioName: scenario.name,
-      map,
-      bases,
-      routes: [], adj: {},
-      supplyNet: { player: new Set(), enemy: new Set() },
-      squads: [],
-      nextId: 1,
-      factions: {
-        player: { food: C.start.food, gold: C.start.gold, knowledge: C.start.knowledge, capitalId: scenario.factions.player.capital },
-        enemy:  { food: C.start.food, gold: C.start.gold, knowledge: C.start.knowledge, capitalId: scenario.factions.enemy.capital },
-      },
-      settings: { intelThreshold: C.intel.defaultThreshold },
-      visible: { player: new Set(), enemy: new Set() },
-      log: [],
-      events: [], // UI가 소비하는 일회성 이벤트 (기습, 점령, 승격 등)
-      reinforcements: [], // 거점 → 장군으로 이동 중인 충원 병력
-      ships: [],          // 항해 중인 상선 (trade.js)
-      ai: { timer: C.ai.firstThink, garrisonId: null, ambusherId: null },
-      result: null, // 'victory' | 'defeat'
-    };
-    G.Routes.build(state, scenario);
-
-    // 수도마다 병영 1채(완공)와 칼병 장군 1명 + 일반 칼병·활병 부대로 시작
-    for (const owner of ['player', 'enemy']) {
-      const cap = G.Util.findBase(state, state.factions[owner].capitalId);
-      cap.buildings.push({ type: 'barracks', buildLeft: 0, progress: 0, starved: false });
-      const at = (dx, dy) => G.Util.nearestLand(map, cap.x + dx, cap.y + dy);
-      const g = at(6, 0); G.Army.makeGeneral(state, owner, 'sword', g.x, g.y, C.squadSize, C.general.startGrowth);
-      const a = at(-6, 4); G.createSquad(state, owner, 'sword', a.x, a.y);
-      const b = at(0, -6); G.createSquad(state, owner, 'archer', b.x, b.y);
-    }
-
-    G.Routes.updateSupply(state);
-    G.Sim.refreshVisibility(state);
-    G.log(state, `게임 시작 (${scenario.name}): 주변 도시를 점령하고 적 수도 ${G.Util.findBase(state, state.factions.enemy.capitalId).name}을(를) 함락하세요.`);
-    return state;
-  };
-
-  G.createSquad = function (state, owner, type, x, y, count) {
-    const ut = C.unitTypes[type];
-    const n = count != null ? count : C.squadSize;
+  create(nowMs) {
+    const B = G.BAL.start;
     const s = {
-      id: state.nextId++, owner, type, x, y,
-      count: n, hp: n * ut.hpPer, maxHp: n * ut.hpPer,
-      order: null,       // {kind:'move', x, y} | {kind:'attack', id}
-      chaseId: null,     // 자동 교전 대상
-      targetId: null,    // 이번 스텝에 겨눈 대상 (표시용)
-      moving: false,
-      firing: false,
-      ambush: false,     // 잠복 태세 (숲에서 정지하면 은신)
-      hidden: false,
-      stillTime: 0,
-      launchTimer: 0,    // 기습 개시 후 첫 타격까지 남은 시간
-      surprise: 0,       // 기습 보너스 남은 시간
-      general: null,     // 장군 부대면 {name, growth, level, exp}
-      cap: n,            // 최대 병력 (장군 부대는 장군 능력에 따라 증가)
-      rallyTimer: 0,
-      rallying: false,   // 대기 집결 중 (표시용)
-      supplied: true,    // 보급선 연결 여부
-      attrition: 0,
+      v: this.VERSION,
+      gold: B.gold, supplies: B.supplies, seed: B.seed,
+      ship: { hull: 0, cannon: 0, sail: 0, hold: 0 },
+      crew: {},          // 소장 동료: id → { lv }
+      party: [],         // 편성(승선) 중인 동료 id
+      voyage: null,
+      log: [],           // 정산 내역 (최신이 앞)
+      firstClear: {},    // 위험 해역 첫 클리어 여부
+      stats: { tradeProfit: 0, bounty: 0, expeditions: 0, clears: 0 },
+      savedAt: nowMs || 0,
+      exp: null,
     };
-    state.squads.push(s);
+    G.Sim.setRoute(s, B.route);
     return s;
-  };
+  },
 
-  G.log = function (state, msg) {
-    state.log.push({ t: state.time, msg });
-    if (state.log.length > 60) state.log.shift();
-  };
-})();
+  // 결정적 난수 (상태에 시드 저장)
+  rand(s) {
+    s.seed = (Math.imul(s.seed >>> 0, 1664525) + 1013904223) >>> 0;
+    return s.seed / 4294967296;
+  },
+
+  // 함선 강화 + 편성 동료로 계산되는 현재 스탯
+  derived(s) {
+    const B = G.BAL.ship;
+    let trade = 0, fire = 0, hp = 0;
+    for (const id of s.party) {
+      const c = G.DATA.crewById[id], lv = s.crew[id] ? s.crew[id].lv : 0;
+      trade += (c.trade || 0) * lv; fire += (c.fire || 0) * lv; hp += (c.hp || 0) * lv;
+    }
+    return {
+      capacity: B.baseCapacity + B.capacityPerLv * s.ship.hold,
+      maxHp: B.baseHp + B.hpPerLv * s.ship.hull + hp,
+      fire: B.baseFire + B.firePerLv * s.ship.cannon + fire,
+      speed: B.baseSpeed + B.speedPerLv * s.ship.sail,
+      daysPerSec: G.BAL.voyage.daysPerSec * (1 + G.BAL.voyage.sailSpeedPerLv * s.ship.sail),
+      tradeBonus: trade,
+    };
+  },
+
+  canPay(s, c) { return s.gold >= c.gold && s.supplies >= c.supplies; },
+  pay(s, c) { s.gold -= c.gold; s.supplies -= c.supplies; },
+
+  // ── 함선 강화 ──
+  upgradeCost(lv) {
+    const U = G.BAL.upgrade;
+    return { gold: Math.round(U.goldBase * Math.pow(U.goldGrowth, lv)), supplies: U.suppliesBase + U.suppliesPerLv * lv };
+  },
+  upgradeShip(s, key) {
+    if (!(key in s.ship)) return { ok: false, reason: '알 수 없는 항목' };
+    const lv = s.ship[key];
+    if (lv >= G.BAL.upgrade.maxLv) return { ok: false, reason: '최대 단계' };
+    const c = this.upgradeCost(lv);
+    if (!this.canPay(s, c)) return { ok: false, reason: '금화/물자 부족' };
+    this.pay(s, c); s.ship[key]++;
+    return { ok: true };
+  },
+
+  // ── 동료 ──
+  recruit(s, id) {
+    const c = G.DATA.crewById[id];
+    if (!c || c.special || c.cost == null) return { ok: false, reason: '영입 불가' };
+    if (s.crew[id]) return { ok: false, reason: '이미 영입함' };
+    if (s.gold < c.cost) return { ok: false, reason: '금화 부족' };
+    s.gold -= c.cost; s.crew[id] = { lv: 1 };
+    if (s.party.length < G.BAL.crew.slots) s.party.push(id); // 빈 자리가 있으면 바로 편성
+    return { ok: true };
+  },
+  toggleParty(s, id) {
+    if (!s.crew[id]) return { ok: false, reason: '소장하지 않은 동료' };
+    const i = s.party.indexOf(id);
+    if (i >= 0) { s.party.splice(i, 1); return { ok: true, on: false }; }
+    if (s.party.length >= G.BAL.crew.slots) return { ok: false, reason: '편성 자리 없음' };
+    s.party.push(id); return { ok: true, on: true };
+  },
+  promoteCost(lv) { const C = G.BAL.crew; return { gold: C.promoteGold * lv, supplies: C.promoteSupplies * lv }; },
+  promote(s, id) {
+    const m = s.crew[id];
+    if (!m) return { ok: false, reason: '소장하지 않은 동료' };
+    if (m.lv >= G.BAL.crew.maxLv) return { ok: false, reason: '최대 단계' };
+    const c = this.promoteCost(m.lv);
+    if (!this.canPay(s, c)) return { ok: false, reason: '금화/물자 부족' };
+    this.pay(s, c); m.lv++;
+    return { ok: true };
+  },
+
+  // ── 저장 ──
+  serialize(s) {
+    const copy = Object.assign({}, s, { exp: null });
+    return JSON.stringify(copy);
+  },
+  deserialize(str) {
+    try {
+      const o = JSON.parse(str);
+      if (!o || o.v !== this.VERSION || !o.voyage || !G.Routes.validRoute(o.voyage.route)) return null;
+      const base = this.create(0);
+      const s = Object.assign(base, o, { exp: null });
+      s.ship = Object.assign({ hull: 0, cannon: 0, sail: 0, hold: 0 }, o.ship);
+      s.stats = Object.assign(base.stats, o.stats);
+      s.party = (o.party || []).filter(id => s.crew[id] && G.DATA.crewById[id]);
+      return s;
+    } catch (e) { return null; }
+  },
+};

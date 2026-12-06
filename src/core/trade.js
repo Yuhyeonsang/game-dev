@@ -1,98 +1,76 @@
-// 배 무역: 해로가 연결된 항구 도시가 주기적으로 상선을 보내고, 도착하면 금 + 시장 성장
-//  - 상대 항구는 적 도시가 아니고 보내는 쪽 보급망 안에 있어야 함 (보급 루트와 연동)
-//  - 수익 = (기본 + 항로 길이 비례) × 친밀도 배율. 국가 금고(faction.gold)에 들어가고, 양쪽 아군 도시의 누적 재정에 반씩 기록
-//  - 무역 1회마다 양쪽 아군 항구의 시장 레벨 +1 → 그 도시 금 수입 +3%/레벨 (sim.baseIncome)
-//  - 항해 중 적 부대가 가까이 오면 약탈(침몰)
+// 교역: 시세, 싼 곳/비싼 곳 표시, 입항 자동 정산, 방치 수익 추정 (DOM 없음)
 var G = globalThis.G = globalThis.G || {};
 
-(function () {
-  const C = G.CONFIG;
-  const TC = C.trade;
-  const U = G.Util;
+G.Trade = {
+  price(portId, goodId) {
+    return Math.round(G.DATA.goodById[goodId].base * G.DATA.portById[portId].price[goodId]);
+  },
 
-  function intimacyMult(b) { return 0.5 + (b.intimacy != null ? b.intimacy : 50) / 100; } // 0.5 ~ 1.5
+  // 'cheap'(싼 곳·산지) | 'dear'(비싼 곳) | 'normal'
+  tag(portId, goodId) {
+    const m = G.DATA.portById[portId].price[goodId];
+    return m <= 0.7 ? 'cheap' : m >= 1.4 ? 'dear' : 'normal';
+  },
 
-  const Trade = {
-    intimacyMult,
+  // from에서 사서 to에서 팔 때 단위당 차익이 가장 큰 품목 (차익 > 0 일 때만)
+  bestGood(from, to) {
+    let best = null;
+    for (const g of G.DATA.goods) {
+      const margin = this.price(to, g.id) - this.price(from, g.id);
+      if (margin > 0 && (!best || margin > best.margin)) best = { good: g.id, margin };
+    }
+    return best;
+  },
 
-    cargoFor(route, from) {
-      return (TC.baseCargo + route.len * TC.cargoPerDist) * intimacyMult(from);
-    },
+  // 입항 자동 정산: 실은 화물을 모두 팔고 → 다음 기항지에서 가장 남는 품목을 적재량만큼 산다
+  settle(s, portId, nextId) {
+    const d = G.State.derived(s);
+    const V = s.voyage;
+    const entry = { port: portId, sold: null, bought: null, supplies: 0, gain: 0 };
 
-    // 이 항구가 지금 상선을 보낼 수 있는 상대 도시들
-    partners(state, b) {
-      const net = state.supplyNet[b.owner];
-      return G.Cities.seaRoutes(state, b).map(ri => {
-        const r = state.routes[ri];
-        return { ri, r, other: U.findBase(state, r.a === b.id ? r.b : r.a) };
-      }).filter(p => !(p.other.owner && p.other.owner !== b.owner) && net && net.has(p.other.id));
-    },
+    if (V.cargo) {
+      const c = V.cargo;
+      const revenue = c.qty * this.price(portId, c.good);
+      let profit = revenue - c.cost;
+      if (profit > 0) profit = Math.round(profit * (1 + d.tradeBonus)); // 상인 동료 보너스
+      const got = c.cost + profit;
+      s.gold += got;
+      s.stats.tradeProfit += profit;
+      entry.sold = { good: c.good, qty: c.qty, revenue: got, profit };
+      entry.gain = profit;
+      V.cargo = null;
+    }
 
-    launch(state, b) {
-      if (!state.ships) state.ships = [];
-      const list = Trade.partners(state, b);
-      if (!list.length) return null;
-      b.tradeNext = ((b.tradeNext || 0) + 1) % list.length; // 상대 항구를 돌아가며
-      const { ri, r, other } = list[b.tradeNext];
-      const pts = (r.a === b.id ? r.pts : r.pts.slice().reverse()).map(p => ({ x: p.x, y: p.y }));
-      const ship = { id: state.nextId++, owner: b.owner, from: b.id, to: other.id, ri, x: pts[0].x, y: pts[0].y, path: pts.slice(1), cargo: Trade.cargoFor(r, b) };
-      state.ships.push(ship);
-      return ship;
-    },
+    const sup = G.BAL.voyage.suppliesPerPort;
+    s.supplies += sup; entry.supplies = sup;
 
-    deliver(state, sh) {
-      const from = U.findBase(state, sh.from), to = U.findBase(state, sh.to);
-      const f = state.factions[sh.owner];
-      f.gold += sh.cargo;
-      const ports = [from, to].filter(b => b.owner === sh.owner);
-      for (const b of ports) {
-        G.Cities.ensure(b);
-        const part = sh.cargo / ports.length;
-        b.treasury += part;
-        b.tradeRate += part / TC.rateWindow;
-        b.market = Math.min(TC.marketMax, (b.market || 0) + 1);
+    const best = nextId ? this.bestGood(portId, nextId) : null;
+    if (best) {
+      const p = this.price(portId, best.good);
+      const qty = Math.min(d.capacity, Math.floor(s.gold / p));
+      if (qty > 0) {
+        s.gold -= qty * p;
+        V.cargo = { good: best.good, qty, cost: qty * p };
+        entry.bought = { good: best.good, qty, price: p };
       }
-      if (sh.owner === 'player') G.log(state, `⛵ ${from.name} → ${to.name} 무역 완료 +💰${Math.round(sh.cargo)}`);
-      state.events.push({ type: 'trade', owner: sh.owner, x: to.x, y: to.y, gold: sh.cargo });
-    },
+    }
 
-    update(state, dt) {
-      if (!state.ships) state.ships = [];
-      const decay = Math.exp(-dt / TC.rateWindow);
-      for (const b of state.bases) {
-        if (b.tradeRate) b.tradeRate *= decay;
-        if (!b.owner || !G.Cities.seaRoutes(state, b).length) { b.tradeTimer = 0; continue; }
-        if (state.ships.some(sh => sh.from === b.id)) continue; // 도시당 1척
-        b.tradeTimer = (b.tradeTimer || 0) + dt;
-        if (b.tradeTimer >= TC.interval) { b.tradeTimer = 0; Trade.launch(state, b); }
-      }
+    s.log.unshift(entry);
+    if (s.log.length > 12) s.log.length = 12;
+    return entry;
+  },
 
-      const keep = [];
-      for (const sh of state.ships) {
-        const from = U.findBase(state, sh.from);
-        if (!from || from.owner !== sh.owner) continue; // 출발 항구를 잃으면 무역 취소
-        const raider = state.squads.find(s => s.owner !== sh.owner && U.dist(s, sh) <= TC.raidRange);
-        if (raider) {
-          if (sh.owner === 'player') G.log(state, `⚠ ${from.name} 상선이 적에게 약탈당함 (-💰${Math.round(sh.cargo)})`);
-          state.events.push({ type: 'raid', owner: sh.owner, x: sh.x, y: sh.y });
-          continue;
-        }
-        let budget = dt * TC.shipSpeed * C.route.seaSpeed;
-        while (budget > 1e-6 && sh.path.length) {
-          const wp = sh.path[0], d = U.dist(sh, wp);
-          if (budget >= d) { sh.x = wp.x; sh.y = wp.y; budget -= d; sh.path.shift(); }
-          else { sh.x += (wp.x - sh.x) / d * budget; sh.y += (wp.y - sh.y) / d * budget; budget = 0; }
-        }
-        if (!sh.path.length) {
-          const to = U.findBase(state, sh.to);
-          if (to && !(to.owner && to.owner !== sh.owner)) Trade.deliver(state, sh); // 도착 전에 적에게 넘어갔으면 무효
-          continue;
-        }
-        keep.push(sh);
-      }
-      state.ships = keep;
-    },
-  };
-
-  G.Trade = Trade;
-})();
+  // 현재 항로를 한 바퀴 돌 때의 평균 수익(초당) — 오프라인 보상·화면 표시용 (금화 부족은 무시)
+  estimate(s) {
+    const d = G.State.derived(s), V = G.BAL.voyage, route = s.voyage.route;
+    let gold = 0, sec = 0;
+    for (let i = 0; i < route.length; i++) {
+      const a = route[i], b = route[(i + 1) % route.length];
+      const best = this.bestGood(a, b);
+      if (best) gold += best.margin * d.capacity * (1 + d.tradeBonus);
+      gold += V.encounterChance * (V.bountyBase + V.bountyPerFire * d.fire);
+      sec += G.Routes.path(a, b).days / d.daysPerSec + V.dockSec;
+    }
+    return { goldPerSec: gold / sec, suppliesPerSec: route.length * V.suppliesPerPort / sec, loopSec: sec };
+  },
+};

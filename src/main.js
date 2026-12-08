@@ -42,6 +42,15 @@ G.App = {
     new ResizeObserver(() => G.Render.resize()).observe(document.getElementById('stage'));
 
     this.grantOffline(G.Sim.elapsed(this.s, now));
+    // 업데이트 소식: 전에 하던 저장에만 한 번 (새 게임은 첫 원정 안내가 있음)
+    const N = G.DATA.notes;
+    if ((this.s.notesSeen || 0) < N.ver) {
+      if (main) {
+        const html = `<h2>📜 새 소식</h2>${N.items.map(t => `<p style="text-align:left">· ${t}</p>`).join('')}`;
+        if (document.getElementById('modal').classList.contains('on')) this.view.queue = [html]; else G.Hud.modal(html, '좋아요');
+      }
+      this.s.notesSeen = N.ver;
+    }
     this.save();
 
     // 앱 전환·화면 꺼짐: 저장 / 복귀: 오프라인 보상 또는 밀린 시간만큼 근해 진행 (원정은 일시정지)
@@ -307,6 +316,7 @@ G.App = {
       case 'auto-sail': s.settings = s.settings || {}; s.settings.autoSail = !s.settings.autoSail; this.save(); break;
       case 'modal-close':
         H.closeModal(); v.paused = false; this.last = performance.now();
+        if (v.queue && v.queue.length) { H.modal(v.queue.shift(), '좋아요'); break; } // 밀린 창 (예: 오프라인 보상 뒤 새 소식)
         if (v.reopenPause) { v.reopenPause = false; this.act('pause'); }
         break;
       case 'goal': { // 다음 목표 줄: 달성했으면 보상, 아니면 해당 탭 열기

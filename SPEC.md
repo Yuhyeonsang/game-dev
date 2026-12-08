@@ -211,6 +211,7 @@
 - **저장:** 로컬 저장(웹: localStorage → 앱: Capacitor Preferences 등) 어댑터로 분리. 클라우드 저장 TBD
 - **앱 패키징 대비:** 외부 CDN 없이 로컬 파일, 안전 영역, 세로 고정, Capacitor 적용
 - **웹 테스트 배포 (GitHub Pages):** 저장소(공개) `main` 브랜치 루트를 그대로 서비스 → `https://yuhyeonsang.github.io/game-dev/`. 빌드 없음, 루트에 `.nojekyll` 둠. 최초 1회 GitHub 저장소 Settings → Pages → Source: Deploy from a branch, Branch: `main` / `/(root)` 설정. 이후 `main`에 push하면 1~2분 뒤 자동 반영. 폰은 이 주소로 접속해 테스트 (저장은 브라우저 localStorage라 기기마다 따로)
+- **앱 패키징 준비 (2026-12-08):** `capacitor.config.json`(webDir `www`, appId 임시), `node tools/build-www.js`로 게임 파일만 `www/`에 모음, `manifest.webmanifest`·`icon.svg`(임시)로 브라우저 홈 화면 추가 지원. 절차는 `docs/CAPACITOR.md`
 - **구 전략 게임 코드:** MVP 구현 때 새 코드로 교체·삭제 완료 (2026-12-06). 원본은 git `113abea`
 
 ## 7. 범위 (Scope)

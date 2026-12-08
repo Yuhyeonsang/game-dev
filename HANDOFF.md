@@ -109,6 +109,9 @@
 **라운드 15 — 테스트용 초기화**
 - 함선/교역 탭 맨 아래 [처음부터] → 확인 창 → 저장을 새 게임으로 덮어씀 (`main.js` `reset`·`reset-yes`). 밸런스를 처음부터 다시 해 보기 위한 것
 
+**라운드 16 — 출시 준비 (코디네이터 요청: 남은 라운드는 콘텐츠·UX·연출·버그·코드 정리·출시 준비 위주)**
+- `capacitor.config.json`(appId 임시 `com.example.sailidle` — 사용자가 정해야 함), `tools/build-www.js`(→ `www/`), `manifest.webmanifest`·`icon.svg`, `.gitignore`, 절차 `docs/CAPACITOR.md`. npm 설치·`cap add android`는 안 함
+
 **알려진 문제 · 주의사항**
 - 원정 중 앱을 1분 이상 껐다 오면 오프라인 보상 창 → 확인 → 다시 멈춤 창 (`view.reopenPause`)
 - **밸런스는 숙련 봇 기준**이라 사람 플레이(특히 폰 조타)로 다시 맞춰야 함. 사람은 봇보다 느릴 가능성이 큼 → 위험도 표(`BAL.exp.threat.hp`)를 낮추는 쪽으로 조정

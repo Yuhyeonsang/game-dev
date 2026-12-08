@@ -1,0 +1,6 @@
+{
+  "appId": "com.example.sailidle",
+  "appName": "항해 RPG",
+  "webDir": "www",
+  "android": { "backgroundColor": "#06141f" }
+}

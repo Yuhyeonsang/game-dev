@@ -1,0 +1,13 @@
+{
+  "name": "대항해시대 2D 방치형 RPG (가제)",
+  "short_name": "항해 RPG",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#06141f",
+  "theme_color": "#0b2238",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

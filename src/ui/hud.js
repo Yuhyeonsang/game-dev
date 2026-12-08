@@ -107,6 +107,12 @@ G.Hud = {
         <button class="btn gray" data-act="route-undo" ${view.edit.length ? '' : 'disabled'}>되돌리기</button>
         <button class="btn gray" data-act="route-cancel">취소</button></div></div>`;
     } else {
+      const n = s.news;
+      if (n) {
+        const onRoute = V.route.includes(n.port), mins = Math.max(1, Math.ceil(n.left / 60));
+        h += `<div class="card news"><b>📜 소문</b> ${this.port(n.port)}에서 ${this.good(n.good)} 값이 뛰었어요 (판매가 ×${n.mul}) · 약 ${mins}분 남음
+          <div class="muted">${onRoute ? "지금 항로에 있는 항구라 자동으로 실어 팔아요" : "지금 항로엔 없는 항구 — [항로 편집]으로 들르면 이득"}</div></div>`;
+      }
       const status = V.sailing ? `${this.port(V.route[V.leg])} → ${this.port(G.Sim.nextStop(s))} 항해 중` : `${this.port(V.route[V.leg])} 정박·정산 중`;
       const legs = V.route.map((id, i) => {
         const nx = V.route[(i + 1) % V.route.length], b = G.Trade.bestGood(id, nx, s);

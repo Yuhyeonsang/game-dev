@@ -408,6 +408,12 @@ G.Render = {
       // 수요 포화: 이 항구에서 값이 많이 떨어진 품목은 이름 아래 작게 (예: 🧵↓62%) → 항로를 바꿀 때라는 신호
       const sat = D.goods.filter(g => G.Trade.demand(s, p.id, g.id) < 0.8).map(g => `${g.icon}↓${Math.round(G.Trade.demand(s, p.id, g.id) * 100)}%`).join(' ');
       if (sat) this.text(c, sat, q.x, q.y + 19, '#ff9a8a', 10, 'center', true);
+      const nw = s.news && s.news.port === p.id ? s.news : null; // 소문: 금빛 고리 + 품목↑
+      if (nw) {
+        const pu = (time % 1.2) / 1.2;
+        c.strokeStyle = `rgba(255,210,122,${1 - pu})`; c.lineWidth = 2; c.beginPath(); c.arc(q.x, q.y, 12 + pu * 14, 0, Math.PI * 2); c.stroke();
+        this.text(c, `📜${D.goodById[nw.good].icon}×${nw.mul}`, q.x - 30, q.y + 2, '#ffd27a', 11, 'right', true);
+      }
       if (view.edit) {
         const idx = []; view.edit.forEach((id, i) => { if (id === p.id) idx.push(i + 1); });
         if (idx.length) { c.fillStyle = '#ffd27a'; c.beginPath(); c.arc(q.x + 14, q.y + 12, 9, 0, Math.PI * 2); c.fill(); this.text(c, idx.join(','), q.x + 14, q.y + 12, '#000', 10, 'center', true); }

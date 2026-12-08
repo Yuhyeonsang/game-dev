@@ -418,5 +418,21 @@ test("떠다니는 화물: 최소 금화 보장, 수익이 클수록 커짐, 확
   assert(G.Trade.flotsam(s, 0.5).gold >= a.gold);
 });
 
+test("항구 소문: 첫 소문 → 그 항구·품목만 판매가 ×mul, 시간이 지나면 사라지고 저장도 됨", () => {
+  const s = G.State.create(0), N = G.BAL.news;
+  assert(G.Trade.newsTick(s, N.first - 1) === null && !s.news);
+  const n = G.Trade.newsTick(s, 2);
+  assert(n && s.news === n && G.Trade.tag(n.port, n.good) !== "cheap" && n.mul >= N.mul[0] && n.mul <= N.mul[1]);
+  const base = G.Trade.price(n.port, n.good);
+  assert(Math.abs(G.Trade.sellPrice(s, n.port, n.good) - base * n.mul) < 1e-9);
+  const other = G.DATA.ports.find(p => p.id !== n.port).id;
+  assert(G.Trade.newsMul(s, other, n.good) === 1);
+  const s2 = G.State.deserialize(G.State.serialize(s));
+  assert(s2.news && s2.news.port === n.port && s2.news.mul === n.mul);
+  assert(G.Trade.newsTick(s, N.dur + 1) === null && !s.news);
+  s.news = { port: "nope", good: "silk", mul: 2, left: 10 };
+  assert(G.State.deserialize(G.State.serialize(s)).news === null);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

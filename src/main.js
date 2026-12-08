@@ -98,6 +98,7 @@ G.App = {
   resume(sec) {
     if (sec >= G.BAL.offline.minSec) this.grantOffline(sec);
     else if (sec > 0) G.Sim.tick(this.s, sec);
+    if (sec > 0) G.Trade.newsTick(this.s, sec); // 앱을 끈 동안 소문도 흘러감
     this.last = performance.now();
   },
 
@@ -121,6 +122,11 @@ G.App = {
       }
     }
     this.flotsam(s, view, dt);
+    const news = G.Trade.newsTick(s, dt);
+    if (news && !s.exp) {
+      view.say = { name: "📜 소문", text: `${G.DATA.portById[news.port].name}에서 ${G.DATA.goodById[news.good].icon}${G.DATA.goodById[news.good].name} 값이 ×${news.mul}로 뛰었대요!`, t: 0 };
+      G.Sfx.play("up"); view.mapTalkAt = Math.max(view.mapTalkAt || 0, performance.now() + 8000);
+    }
     for (const f of view.fx) f.t += dt;
     if (!s.exp && view.say && (view.say.t += dt) > 3.2) view.say = null;
     view.fx = view.fx.filter(f => f.t < f.life);

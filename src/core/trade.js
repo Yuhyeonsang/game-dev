@@ -20,7 +20,25 @@ G.Trade = {
     return d == null ? 1 : d;
   },
   // 판매 단가 (수요 반영)
-  sellPrice(s, portId, goodId) { return this.price(portId, goodId) * this.demand(s, portId, goodId); },
+  sellPrice(s, portId, goodId) { return this.price(portId, goodId) * this.demand(s, portId, goodId) * this.newsMul(s, portId, goodId); },
+
+  // ── 항구 소문 (2026-12-09 라운드 42) ── 잠깐 동안 한 항구의 한 품목이 비싸게 팔림 → 항로를 바꿀 이유
+  newsMul(s, portId, goodId) { const n = s && s.news; return n && n.left > 0 && n.port === portId && n.good === goodId ? n.mul : 1; },
+  // dt초 진행. 새 소문이 나면 그 소문을 돌려준다 (화면 알림용)
+  newsTick(s, dt) {
+    const N = G.BAL.news;
+    if (s.news && (s.news.left -= dt) <= 0) s.news = null;
+    if (s.newsIn == null) s.newsIn = N.first;
+    if ((s.newsIn -= dt) > 0 || s.news) return null;
+    s.newsIn = N.every[0] + G.State.rand(s) * (N.every[1] - N.every[0]);
+    // 산지가 아닌 항구·품목 중 하나 (산지에서 비싸지면 사는 값과 엇갈려 헷갈림)
+    const opts = [];
+    for (const p of G.DATA.ports) for (const g of G.DATA.goods) if (this.tag(p.id, g.id) !== "cheap") opts.push([p.id, g.id]);
+    const o = opts[Math.floor(G.State.rand(s) * opts.length)];
+    const mul = Math.round((N.mul[0] + G.State.rand(s) * (N.mul[1] - N.mul[0])) * 20) / 20;
+    s.news = { port: o[0], good: o[1], mul, left: N.dur, dur: N.dur };
+    return s.news;
+  },
   // 수요 회복: 남은 부족분이 회복 속도로 지수적으로 줄어듦 (dt를 나눠 적용해도 결과가 같음)
   recover(s, dt) {
     if (!s.demand) return;

@@ -23,13 +23,20 @@ G.Hud = {
     const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
     return h ? `${h}시간 ${m}분` : m ? `${m}분 ${sec % 60}초` : `${sec}초`;
   },
+  // 큰 수 줄여 쓰기 (상단 바): 1만 이상은 '12.3만', 1억 이상은 '1.2억'
+  num(n) {
+    n = Math.floor(n);
+    if (n >= 1e8) return (n / 1e8).toFixed(n >= 1e9 ? 0 : 1) + '억';
+    if (n >= 1e4) return (n / 1e4).toFixed(n >= 1e5 ? 0 : 1) + '만';
+    return n.toLocaleString();
+  },
   good(id) { const g = G.DATA.goodById[id]; return `${g.icon}${g.name}`; },
   port(id) { return G.DATA.portById[id].name; },
 
   // 매 프레임 호출해도 가벼운 부분
   frame(s, view) {
     const $ = this.$;
-    $('t-gold').textContent = '💰 ' + Math.floor(s.gold).toLocaleString();
+    $('t-gold').textContent = '💰 ' + this.num(s.gold);
     $('t-sup').textContent = '📦 ' + s.supplies;
     $('app').classList.toggle('exp', !!s.exp);
     if (s.exp) {
@@ -47,7 +54,7 @@ G.Hud = {
   // 시트·상단 수익 표시 (0.25초마다). 내용이 바뀔 때만 DOM 교체 → 누르는 도중 버튼이 사라지지 않게
   slow(s, view) {
     const r = G.Trade.estimate(s);
-    this.$('t-rate').textContent = `근해 수익 ≈ ${Math.round(r.goldPerSec * 60)}/분`;
+    this.$('t-rate').textContent = `근해 수익 ≈ ${this.num(r.goldPerSec * 60)}/분`;
     const dots = this.dots(s);
     for (const b of document.querySelectorAll('#tabs button')) {
       b.classList.toggle('on', b.dataset.arg === view.tab && view.sheetOpen);
@@ -145,7 +152,7 @@ G.Hud = {
         const inParty = s.party.includes(c.id), inOffice = office.includes(c.id), pc = G.State.promoteCost(own.lv), max = own.lv >= C.maxLv;
         btns = `<button class="btn ${inOffice ? 'gray' : ''}" data-act="office" data-arg="${c.id}" ${!inOffice && office.length >= C.officeSlots ? 'disabled' : ''}>${inOffice ? '상관 해제' : '🏛 상관'}</button>
           <button class="btn ${inParty ? 'gray' : ''}" data-act="party" data-arg="${c.id}" ${!inParty && s.party.length >= C.slots ? 'disabled' : ''}>${inParty ? '승선 해제' : '⚔ 승선'}</button>
-          <button class="btn gold" data-act="promote" data-arg="${c.id}" ${max || !G.State.canPay(s, pc) ? 'disabled' : ''}>${max ? '최대' : `승급 ${pc.gold}💰 ${pc.supplies}📦`}</button>`;
+          <button class="btn gold" data-act="promote" data-arg="${c.id}" ${max || !G.State.canPay(s, pc) ? 'disabled' : ''}>${max ? '최대' : `승급 ${this.num(pc.gold)}💰 ${pc.supplies}📦`}</button>`;
       } else if (c.special) {
         btns = `<span class="muted">🔒 원정 보상</span>`;
       } else {
@@ -166,7 +173,7 @@ G.Hud = {
     for (const u of G.DATA.upgrades) {
       const lv = s.ship[u.id], c = G.State.upgradeCost(lv), max = lv >= U.maxLv;
       h += `<div class="row" style="margin:6px 0"><div class="grow"><b>${u.name}</b> Lv.${lv}<div class="muted">${val[u.id]}</div></div>
-        <button class="btn gold" data-act="upgrade" data-arg="${u.id}" ${max || !G.State.canPay(s, c) ? 'disabled' : ''}>${max ? '최대' : `${c.gold}💰 ${c.supplies}📦`}</button></div>`;
+        <button class="btn gold" data-act="upgrade" data-arg="${u.id}" ${max || !G.State.canPay(s, c) ? 'disabled' : ''}>${max ? '최대' : `${this.num(c.gold)}💰 ${c.supplies}📦`}</button></div>`;
     }
     h += `</div><div class="card"><h3>특산품 시세</h3><table><tr><th></th>${G.DATA.goods.map(g => `<th>${g.icon}${g.name}</th>`).join('')}</tr>`;
     for (const p of G.DATA.ports) {

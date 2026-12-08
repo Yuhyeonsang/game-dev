@@ -485,6 +485,7 @@ G.Render = {
     c.fillStyle = '#05101a'; c.fillRect(0, 0, this.w, this.h);
     c.save();
     if (X.shake > 0) { const a = X.shake * 14; c.translate(Math.sin(time * 97) * a, Math.cos(time * 83) * a * 0.7); } // 피격 화면 흔들림
+    for (const m of X.fx) if (m.type === 'muzzle' && !m.enemy && m.t < 0.12) { const a = (1 - m.t / 0.12) * 2.5; c.translate(-Math.cos(m.ang) * a, -Math.sin(m.ang) * a); break; } // 포격 반동
     c.translate(f.ox, f.oy); c.scale(f.sc, f.sc);
     c.beginPath(); c.rect(0, 0, X.W, X.H); c.clip();
     // 위험도가 높을수록 바다가 어둡고 잿빛으로 (위험도 7+는 비)
@@ -671,7 +672,18 @@ G.Render = {
         }
       } else if (fx.type === 'sink') {
         c.fillStyle = `rgba(255,150,60,${1 - k})`; c.beginPath(); c.arc(fx.x, fx.y, (fx.big ? 30 : 16) * (0.5 + k), 0, Math.PI * 2); c.fill();
-        this.text(c, '+' + fx.gold, fx.x, fx.y - 18 - k * 20, '#ffd27a', 12, 'center', true);
+        if (fx.gold > 0) {
+          this.text(c, '+' + fx.gold, fx.x, fx.y - 18 - k * 20, '#ffd27a', 12, 'center', true);
+          // 노획 금화가 내 배로 빨려 들어옴
+          const n = fx.big ? 9 : 5;
+          for (let i = 0; i < n; i++) {
+            const kk = Math.max(0, Math.min(1, (k - 0.12 - i * 0.03) / 0.7)); if (kk <= 0 || kk >= 1) continue;
+            const e = kk * kk * (3 - 2 * kk), a = i * 2.4 + fx.x, sp = (fx.big ? 34 : 22) * Math.sin(kk * Math.PI);
+            const cx = fx.x + (P.x - fx.x) * e + Math.cos(a) * sp, cy = fx.y + (P.y - fx.y) * e + Math.sin(a) * sp;
+            c.fillStyle = '#ffd24a'; c.beginPath(); c.arc(cx, cy, 3, 0, Math.PI * 2); c.fill();
+            c.strokeStyle = '#a8761a'; c.lineWidth = 1; c.stroke();
+          }
+        }
       }
       else if (fx.type === 'hit' || fx.type === 'bump') { c.strokeStyle = `rgba(255,80,60,${1 - k})`; c.lineWidth = 3; c.beginPath(); c.arc(fx.x, fx.y, 14 + k * 16, 0, Math.PI * 2); c.stroke(); }
       else if (fx.type === 'dmg') { // 피해 숫자 (내 배가 맞으면 빨강)

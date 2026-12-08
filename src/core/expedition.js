@@ -341,9 +341,10 @@ G.Exp = {
       if (e.hp > 0) continue;
       const T = E[e.kind];
       if (e.rammed) { X.fx.push({ type: 'sink', x: e.x, y: e.y, gold: 0, t: 0, life: 0.9 }); continue; } // 들이받고 부서짐: 노획 없음
-      X.loot.gold += Math.round(T.gold * X.mul.reward); X.loot.supplies += Math.round(T.supplies * X.mul.reward); X.kills++;
-      if (e.kind === 'flagship') X.flagDown = true;
-      X.fx.push({ type: 'sink', x: e.x, y: e.y, big: e.kind === 'flagship', gold: T.gold, t: 0, life: 0.9 });
+      const g = Math.round(T.gold * X.mul.reward);
+      X.loot.gold += g; X.loot.supplies += Math.round(T.supplies * X.mul.reward); X.kills++;
+      if (e.kind === 'flagship') { X.flagDown = true; X.slowmo = 0.6; } // 기함 격침: 잠깐 느리게 (화면 연출, 실제 시간 기준)
+      X.fx.push({ type: 'sink', x: e.x, y: e.y, big: e.kind === 'flagship', gold: g, t: 0, life: 0.9 });
     }
     X.enemies = X.enemies.filter(e => e.hp > 0);
 
@@ -364,8 +365,11 @@ G.Exp = {
     X.fx = X.fx.filter(f => f.t < f.life);
 
     // ── 종료 ──
-    if (P.hp <= 0) { P.hp = 0; X.done = 'fail'; }
-    else if (X.flagDown) X.done = 'clear';
+    if (X.flagDown) { // 기함 격침: 침몰·금화 연출을 잠깐 보여 준 뒤 끝 (그동안은 침몰하지 않음)
+      P.hp = Math.max(1, P.hp);
+      if ((X.endT = (X.endT || 0) + dt) >= E.clearDelay) X.done = 'clear';
+    }
+    else if (P.hp <= 0) { P.hp = 0; X.done = 'fail'; }
     else if (X.t >= E.duration) X.done = 'escape'; // 기함을 못 잡고 시간만 버팀: 노획물만
   },
 

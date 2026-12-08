@@ -296,6 +296,8 @@ test('원정: 기함 격침 = 완료 → 보너스 + 첫 돌파 특수 동료 + 
   const g0 = s.gold;
   s.exp.enemies.find(e => e.kind === 'flagship').hp = 0;
   G.Exp.step(s, 1 / 30, {});
+  assert(s.exp.flagDown && !s.exp.done, '격침 연출 동안은 아직 안 끝남');
+  for (let i = 0; i < 40 && !s.exp.done; i++) G.Exp.step(s, 1 / 30, {});
   assert(s.exp.done === 'clear');
   const r = G.Exp.finish(s);
   assert(r.newCrew === 'heuksu' && s.crew.heuksu && s.party.includes('heuksu'));

@@ -132,7 +132,8 @@ G.App = {
     view.fx = view.fx.filter(f => f.t < f.life);
 
     if (s.exp && !view.paused) {
-      G.Exp.step(s, dt, G.Input.read());
+      let sdt = dt; if (s.exp.slowmo > 0) { s.exp.slowmo -= dt; sdt = dt * 0.3; } // 기함 격침 슬로모션
+      G.Exp.step(s, sdt, G.Input.read());
       if (s.exp.hurt !== view.hurt) { // 피격 진동 (지원하는 폰만)
         if (view.hurt != null) G.Sfx.play('hurt');
         if (view.hurt != null && navigator.vibrate && !(s.settings && s.settings.vibrate === false)) try { navigator.vibrate(50); } catch (e) { /* 무시 */ }

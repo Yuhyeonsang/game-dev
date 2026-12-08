@@ -25,7 +25,7 @@ G.Exp = {
     lv = Math.max(1, Math.min(this.maxLv(s, zoneId), Math.floor(lv) || this.maxLv(s, zoneId)));
     const A = Z.arena, w0 = A.wind ? A.wind.ang : -Math.PI / 2;
     s.exp = {
-      zone: zoneId, lv, mul: this.lvMul(lv), t: 0, W: E.arenaW, H: E.arenaH,
+      zone: zoneId, lv, mul: this.lvMul(lv), autoSail: !!(s.settings && s.settings.autoSail), t: 0, W: E.arenaW, H: E.arenaH,
       p: {
         x: E.arenaW / 2, y: E.arenaH - 50, vx: 0, vy: 0, ang: -Math.PI / 2,
         hp: d.maxHp, maxHp: d.maxHp, fire: d.fire, speed: d.speed, guns: d.guns, reload: d.reload,
@@ -180,7 +180,15 @@ G.Exp = {
     let mx = inp.mx || 0, my = inp.my || 0;
     const m = Math.min(1, Math.hypot(mx, my));
     if (m > 0.2) P.ang = this.turnTo(P.ang, Math.atan2(my, mx), E.turnRate * dt);
-    if (inp.sail) P.sails = !P.sails;
+    if (inp.sail) { P.sails = !P.sails; P.autoHold = 3; } // 수동으로 바꾸면 자동 전환은 3초 쉼
+    // 돛 자동 전환(설정, 비교용 — SPEC 10장 미결): 반대 모드가 10% 넘게 빠른 상태가 0.6초 이어지면 전환
+    P.autoHold = Math.max(0, (P.autoHold || 0) - dt);
+    if (X.autoSail && P.autoHold <= 0 && (P.sailK === 0 || P.sailK === 1)) {
+      const se = this.sailEff(this.angDiff(P.ang, Wd.ang)), oar = E.sail.oar;
+      const better = P.sails ? oar > se * 1.1 : se > oar * 1.1;
+      P.autoT = better ? (P.autoT || 0) + dt : 0;
+      if (P.autoT >= 0.6) { P.sails = !P.sails; P.autoT = 0; }
+    }
     P.sailK = Math.max(0, Math.min(1, P.sailK + (P.sails ? 1 : -1) * dt / E.sail.furlTime));
     P.eff = P.sailK * this.sailEff(this.angDiff(P.ang, Wd.ang)) + (1 - P.sailK) * E.sail.oar;
     if (inp.dash && P.dashCd <= 0) { // 회피(전속 기동): 짧은 무적 + 가속

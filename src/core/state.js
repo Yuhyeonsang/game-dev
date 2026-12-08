@@ -17,6 +17,7 @@ G.State = {
       voyage: null,
       log: [],           // 정산 내역 (최신이 앞)
       firstClear: {},
+      settings: { autoSail: false }, // 돛 자동 전환 (기본 수동, 비교 시험용)
       quest: 0,          // 첫 세션 안내 목표 진행 (G.Quest)
       docks: 0,
       demand: {},        // 항구.품목 → 수요(판매가 배율, 없으면 1). 수요 포화

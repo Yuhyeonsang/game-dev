@@ -161,6 +161,7 @@ G.App = {
       case 'office': res(G.State.assign(s, arg, 'office')); break;
       case 'promote': res(G.State.promote(s, arg)); break;
       case 'upgrade': res(G.State.upgradeShip(s, arg)); break;
+      case 'auto-sail': s.settings = s.settings || {}; s.settings.autoSail = !s.settings.autoSail; this.save(); break;
       case 'modal-close':
         H.closeModal(); v.paused = false; this.last = performance.now();
         if (v.reopenPause) { v.reopenPause = false; this.act('pause'); }

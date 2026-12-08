@@ -171,6 +171,17 @@ test('HUD 시트 HTML: 세 탭·항로 편집·원정 카드가 오류 없이 �
   assert(/예상 근해 수익/.test(G.Hud.voyage(s, v)));
 });
 
+test('돛 자동 전환(설정): 역풍으로 돌면 노로, 수동 기본은 그대로', () => {
+  for (const auto of [false, true]) {
+    const s = G.State.create(0); s.settings.autoSail = auto;
+    G.Exp.start(s, 'pirate_sea'); const X = s.exp; X.nextWave = 1e9; X.flagSpawned = true; X.p.hp = 1e6;
+    X.wind = { ang: Math.PI / 2, from: Math.PI / 2, to: Math.PI / 2, bt: 99, next: 1e9 };
+    X.p.ang = -Math.PI / 2; // 바람을 정면으로 받음
+    for (let i = 0; i < 60; i++) G.Exp.step(s, 1 / 30, {});
+    assert(X.p.sails === !auto, `auto=${auto} sails=${X.p.sails}`);
+  }
+});
+
 function expState() {
   const s = G.State.create(0);
   G.Exp.start(s, 'pirate_sea');

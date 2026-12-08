@@ -68,6 +68,17 @@ G.Sim = {
     }
   },
 
+  // 마지막 저장 이후 흐른 시간(초). 기기 시계를 뒤로 돌리면 그만큼 '시간 빚'으로 남겨 다음 경과에서 깎음
+  // → 시계를 앞으로 돌려 보상 받고 되돌리는 반복이 이득이 없음 (서버 없는 MVP용 가벼운 대응)
+  elapsed(s, nowMs) {
+    if (!s.savedAt) return 0;
+    let sec = (nowMs - s.savedAt) / 1000;
+    if (sec < 0) { s.clockDebt = (s.clockDebt || 0) - sec; return 0; }
+    const pay = Math.min(sec, s.clockDebt || 0);
+    s.clockDebt = (s.clockDebt || 0) - pay;
+    return sec - pay;
+  },
+
   // 오프라인(앱을 끈 동안) 보상: 경과 시간 × 항로 평균 수익을 한 번에 지급 (최대 누적 시간 제한)
   applyOffline(s, sec) {
     const O = G.BAL.offline;

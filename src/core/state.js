@@ -19,7 +19,7 @@ G.State = {
       firstClear: {},
       settings: { autoSail: false }, // 돛 자동 전환 (기본 수동, 비교 시험용)
       quest: 0,          // 첫 세션 안내 목표 진행 (G.Quest)
-      docks: 0,
+      docks: 0, clockDebt: 0, // 시계를 뒤로 돌린 만큼의 초 (Sim.elapsed)
       demand: {},        // 항구.품목 → 수요(판매가 배율, 없으면 1). 수요 포화
       zoneLv: {},        // 위험 해역별 제압한 최고 위험도 (0 = 아직 없음)          // 누적 입항 횟수 (물자 확정 주기용)    // 위험 해역 첫 클리어 여부
       stats: { tradeProfit: 0, bounty: 0, expeditions: 0, clears: 0, routeEdits: 0 },
@@ -152,7 +152,7 @@ G.State = {
       const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : d);
       const def = this.create(0); // base는 위에서 o로 덮였으니 새 기본값
       s.gold = num(o.gold, def.gold); s.supplies = Math.floor(num(o.supplies, def.supplies));
-      s.savedAt = num(o.savedAt, 0); s.docks = Math.floor(num(o.docks, 0));
+      s.savedAt = num(o.savedAt, 0); s.docks = Math.floor(num(o.docks, 0)); s.clockDebt = num(o.clockDebt, 0);
       s.ship = Object.assign({ hull: 0, cannon: 0, sail: 0, hold: 0 }, o.ship);
       for (const k in s.ship) s.ship[k] = Math.floor(num(s.ship[k], 0));
       s.stats = Object.assign(def.stats, o.stats); // 새로 생긴 통계 항목은 0으로

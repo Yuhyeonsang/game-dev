@@ -361,5 +361,15 @@ test('깨진 숫자 저장은 기본값으로 복구', () => {
   assert(t.ship.cannon === 0 && t.savedAt === 0);
 });
 
+test('시계 되돌리기: 앞당겨 받은 시간만큼 다음 경과에서 깎임', () => {
+  const s = G.State.create(0);
+  s.savedAt = 10 * 3600e3;                                   // 시계를 앞으로 돌려 저장된 상태
+  assert(G.Sim.elapsed(s, 2 * 3600e3) === 0 && s.clockDebt === 8 * 3600); // 되돌림 → 빚 8시간
+  s.savedAt = 2 * 3600e3;
+  assert(G.Sim.elapsed(s, 7 * 3600e3) === 0 && s.clockDebt === 3 * 3600); // 5시간 지나도 0
+  s.savedAt = 7 * 3600e3;
+  assert(G.Sim.elapsed(s, 11 * 3600e3) === 3600 && s.clockDebt === 0);   // 남은 빚 3시간 뒤 1시간만
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

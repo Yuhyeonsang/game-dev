@@ -38,13 +38,13 @@ G.App = {
     G.Hud.init(this);
     new ResizeObserver(() => G.Render.resize()).observe(document.getElementById('stage'));
 
-    this.grantOffline((now - (this.s.savedAt || now)) / 1000);
+    this.grantOffline(G.Sim.elapsed(this.s, now));
     this.save();
 
     // 앱 전환·화면 꺼짐: 저장 / 복귀: 오프라인 보상 또는 밀린 시간만큼 근해 진행 (원정은 일시정지)
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { this.save(); if (this.s.exp && !this.view.paused) this.act('pause'); return; } // 앱 전환 시 원정은 멈춤 창
-      this.resume((Date.now() - this.s.savedAt) / 1000);
+      this.resume(G.Sim.elapsed(this.s, Date.now()));
     });
     window.addEventListener('pagehide', () => this.save());
     // 폰 '뒤로 가기': 앱을 나가지 않고 창 닫기 → 원정 멈춤 → 항로 편집 취소 → 시트 접기 순 (Capacitor에선 @capacitor/app backButton으로 같은 함수 연결)

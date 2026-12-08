@@ -711,6 +711,12 @@ G.Render = {
       }
       else if (fx.type === 'dash') { c.strokeStyle = `rgba(160,235,255,${1 - k})`; c.lineWidth = 2; c.beginPath(); c.arc(fx.x, fx.y, 10 + k * 24, 0, Math.PI * 2); c.stroke(); }
     }
+    if (X.fog) { // 안개: 내 배 주변만 맑음 (붉은 낙하 원은 흐리게라도 보이게 0.55까지만)
+      const cl = E.fog.clear, fg = c.createRadialGradient(P.x, P.y, cl * 0.55, P.x, P.y, cl * 1.6);
+      const wob = 0.04 * Math.sin(time * 0.7);
+      fg.addColorStop(0, 'rgba(190,205,215,0)'); fg.addColorStop(1, `rgba(190,205,215,${0.55 + wob})`);
+      c.fillStyle = fg; c.fillRect(0, 0, X.W, X.H);
+    }
     c.restore();
 
     // 위기 표시: 내구도 30% 이하면 화면 가장자리가 붉게 맥박, 맞은 직후엔 잠깐 번쩍

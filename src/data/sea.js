@@ -152,6 +152,7 @@ G.BAL = {
     clear: { gold: 300, perIdleMin: 2, supplies: 10, firstMul: 2 }, // 기함 격침 완료 보너스(× 위험도 보상 배율): 금화 = 300 + 근해 분당 수익 × 3, 물자 10. 그 위험도 첫 제압이면 ×firstMul. 기함 없이 시간만 버티면 '탈출' = 노획물만
     daily: { goldMul: 1, supplies: 5 },     // 하루 첫 기함 격침: 보상 금화 +100%·물자 +5 (기기 날짜 기준). 2026-12-09 라운드 44
     barrel: { every: [12, 20], life: 18, max: 2, r: 9, gold: 8, supplies: 1 }, // 떠다니는 보급 통: 배로 지나가면 줍기 (격침 1척보다 조금 적게)
+    fog: { minLv: 4, chance: 0.3, clear: 150 }, // 안개 원정: 내 배 주변 clear px 밖이 뿌옇게 (시야만, 수치 변화 없음)
     clearDelay: 1.0,                      // 기함 격침 후 결과창까지 (초)
     failKeep: 0.3,                        // 침몰(실패) 시 노획물 30%만 귀환
   },

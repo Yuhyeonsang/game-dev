@@ -47,6 +47,9 @@ G.Exp = {
       loot: { gold: 0, supplies: 0 }, kills: 0, done: null, hurt: 0, shake: 0,
       barrels: [], nextBarrel: E.barrel.every[0],
     };
+    // 안개 (위험도 fog.minLv+, 확률): 시야만 좁아짐 (화면 연출). 결정적 난수
+    const FG = E.fog;
+    if (lv >= FG.minLv && G.State.rand(s) < FG.chance) { s.exp.fog = true; s.exp.fx.push({ type: 'banner', text: '짙은 안개 — 가까운 적만 보여요', color: '#cfe0ee', t: 0, life: 2.4 }); }
     s.stats.expeditions++;
     return s.exp;
   },

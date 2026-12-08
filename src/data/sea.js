@@ -168,3 +168,11 @@ G.DATA.shipTiers = [
   { name: '대형 기함', at: 30, desc: '금빛 장식과 문장을 단 함대의 얼굴' },
 ];
 G.DATA.shipTier = s => { const sum = s.ship.hull + s.ship.cannon + s.ship.sail + s.ship.hold; let t = 0; G.DATA.shipTiers.forEach((x, i) => { if (sum >= x.at) t = i; }); return t; };
+
+// ── 근해 지도에서 상관 동료(상인) 한마디: 정산 때 가끔 (40~70초에 한 번) ──
+// good 큰 이익 · sat 수요가 바닥(같은 물건을 너무 많이 팜) · loss 손해 · idle 그 밖
+G.DATA.mapLines = {
+  _:      { good: '이번 항차는 짭짤합니다, 선장!', sat: '여기선 이 물건 값이 바닥입니다. 항로를 바꿔 보시죠', loss: '밑지고 팔았습니다…', idle: ['순풍입니다. 다음 항구로!', '장부 정리 끝났습니다'] },
+  jinseo: { good: '장부가 웃고 있습니다!', sat: '같은 물건만 팔면 값이 떨어져요. 추천 항로를 보세요', loss: '이번 건은 손해… 다음엔 만회하죠', idle: ['계산은 제게 맡기세요', '항구세까지 다 챙겼습니다'] },
+  aya:    { good: '단골들이 줄을 섰어요!', sat: '이 항구는 물건이 넘쳐요. 다른 데로 가요', loss: '오늘은 시세가 안 좋네요', idle: ['말라카 후추 냄새가 그립네요', '나가사키 상인들이 우릴 기다려요'] },
+};

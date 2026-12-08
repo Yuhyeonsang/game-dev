@@ -424,6 +424,8 @@ G.Render = {
       if (s.voyage.cargo && !sp.docked) this.text(c, G.DATA.goodById[s.voyage.cargo.good].icon, q.x + 14, q.y - 14, '#fff', 12);
     }
 
+    this.bubble(c, view.say, 3.2, true);
+
     // 떠오르는 글자 (정산·현상금)
     for (const f of view.fx) {
       if (f.t < 0) continue; // 지연 시작
@@ -681,17 +683,7 @@ G.Render = {
     if (ban) this.text(c, ban.text, this.w / 2, 70, ban.color || '#ff7a66', 18, 'center', true);
     if (X.t < 4) this.text(c, '드래그로 조타 · 적을 옆구리(현측)에 두면 포격 · 붉은 낙하 원을 피하기', this.w / 2, this.h - 24, '#fff', 11, 'center', true);
 
-    // 동료 한마디 (main.crewTalk)
-    if (view.say) {
-      const sy = view.say, a = Math.min(1, sy.t * 6, (2.6 - sy.t) * 3);
-      c.globalAlpha = Math.max(0, a);
-      c.font = `600 12px system-ui, 'Malgun Gothic', sans-serif`;
-      const msg = `${sy.name}: “${sy.text}”`, bw = Math.min(this.w - 24, c.measureText(msg).width + 20), by = this.h - 84;
-      c.fillStyle = 'rgba(12,24,36,.82)'; c.strokeStyle = 'rgba(255,210,122,.7)'; c.lineWidth = 1.5;
-      c.beginPath(); c.roundRect ? c.roundRect(12, by - 14, bw, 28, 9) : c.rect(12, by - 14, bw, 28); c.fill(); c.stroke();
-      this.text(c, msg, 22, by, '#ffe9b8', 12, 'left');
-      c.globalAlpha = 1;
-    }
+    this.bubble(c, view.say, 2.6); // 동료 한마디 (main.crewTalk)
 
     // 가상 스틱 (드래그 시작점)
     if (view.joy) {
@@ -700,6 +692,27 @@ G.Render = {
       c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(j.ox + j.dx * 44, j.oy + j.dy * 44, 18, 0, Math.PI * 2); c.fill();
     }
   },
+  // 동료 말풍선 (원정·근해 공용): 화면 왼쪽 아래
+  bubble(c, sy, life, top) { // top: 화면 위쪽에 (근해 지도는 아래쪽에 말라카가 있어서)
+    if (!sy) return;
+    const a = Math.min(1, sy.t * 6, (life - sy.t) * 3);
+    if (a <= 0) return;
+    c.globalAlpha = a;
+    c.font = `600 12px system-ui, 'Malgun Gothic', sans-serif`;
+    // 폭이 넘치면 가운데 가까운 띄어쓰기에서 두 줄로
+    const msg = `${sy.name}: “${sy.text}”`, maxW = this.w - 44;
+    let lines = [msg];
+    if (c.measureText(msg).width > maxW) {
+      let cut = -1; for (let i = 0; i < msg.length; i++) if (msg[i] === ' ' && (cut < 0 || Math.abs(i - msg.length / 2) < Math.abs(cut - msg.length / 2))) cut = i;
+      if (cut > 0) lines = [msg.slice(0, cut), msg.slice(cut + 1)];
+    }
+    const bw = Math.min(this.w - 24, Math.max(...lines.map(l => c.measureText(l).width)) + 20), bh = 12 + lines.length * 16, by = top ? 10 : this.h - 70 - bh;
+    c.fillStyle = 'rgba(12,24,36,.82)'; c.strokeStyle = 'rgba(255,210,122,.7)'; c.lineWidth = 1.5;
+    c.beginPath(); c.roundRect ? c.roundRect(12, by, bw, bh, 9) : c.rect(12, by, bw, bh); c.fill(); c.stroke();
+    lines.forEach((l, i) => this.text(c, l, 22, by + 14 + i * 16, '#ffe9b8', 12, 'left'));
+    c.globalAlpha = 1;
+  },
+
   windLabel(X) {
     const rel = Math.abs(G.Exp.angDiff(X.p.ang, X.wind.ang)) * 180 / Math.PI;
     return `${G.Exp.windName(X.wind.ang)} · ${rel < 45 ? '순풍' : rel < 110 ? '옆바람' : '맞바람'}`;

@@ -114,12 +114,14 @@ G.App = {
         const p = G.DATA.portById[e.port], sold = e.entry.sold;
         if (sold && sold.profit > 0 && !s.exp) G.Sfx.play('coin');
         if (sold) view.fx.push({ x: p.x, y: p.y, text: `${sold.profit >= 0 ? '+' : '−'}${G.Hud.num(Math.abs(sold.profit))}💰`, color: sold.profit >= 0 ? '#ffd27a' : '#ff8a7a', t: 0, life: 1.8 });
+        if (sold && !s.exp) this.mapTalk(s, view, e.port, sold);
         if (e.entry.supplies) view.fx.push({ x: p.x, y: p.y, dy: 16, text: `+${e.entry.supplies}📦`, color: '#bfe6ff', t: -0.35, life: 1.8 }); // 금화 뒤에 살짝 늦게
       } else if (e.type === 'pirate') {
         view.fx.push({ x: e.pos.x, y: e.pos.y, text: `해적 격퇴 +${e.gold}`, color: '#8fe0a0', t: 0, life: 1.8 });
       }
     }
     for (const f of view.fx) f.t += dt;
+    if (!s.exp && view.say && (view.say.t += dt) > 3.2) view.say = null;
     view.fx = view.fx.filter(f => f.t < f.life);
 
     if (s.exp && !view.paused) {
@@ -141,6 +143,17 @@ G.App = {
     this.slowT -= dt;
     if (this.slowT <= 0) { this.slowT = 0.25; G.Hud.slow(s, view); }
     requestAnimationFrame(tt => this.loop(tt));
+  },
+
+  // 근해 지도 상관 동료 한마디 (G.DATA.mapLines): 정산 때 40~70초에 한 번
+  mapTalk(s, view, port, sold) {
+    if ((view.mapTalkAt || 0) > performance.now()) return;
+    view.mapTalkAt = performance.now() + 40000 + Math.random() * 30000;
+    const who = s.office.filter(id => G.DATA.mapLines[id]), id = who.length ? who[Math.floor(Math.random() * who.length)] : '_';
+    const L = G.DATA.mapLines[id], dm = G.Trade.demand(s, port, sold.good);
+    const k = sold.profit < 0 ? 'loss' : dm < 0.7 ? 'sat' : sold.profit > 0 && Math.random() < 0.5 ? 'good' : 'idle';
+    const text = Array.isArray(L[k]) ? L[k][Math.floor(Math.random() * L[k].length)] : L[k];
+    view.say = { name: id === '_' ? '항해사' : G.DATA.crewById[id].name, text, t: 0 };
   },
 
   // 원정 중 동료 한마디: 상황마다 한 번씩, 승선 동료가 돌아가며 말함 (G.DATA.lines)

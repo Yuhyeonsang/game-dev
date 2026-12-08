@@ -9,6 +9,6 @@ const copy = rel => {
   fs.mkdirSync(path.dirname(to), { recursive: true });
   fs.copyFileSync(from, to);
 };
-for (const rel of ['index.html', 'src', 'manifest.webmanifest', 'icon.svg']) copy(rel);
+for (const rel of ['index.html', 'src', 'manifest.webmanifest', 'icon.svg', 'icons']) copy(rel);
 let n = 0; (function count(d) { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); fs.statSync(p).isDirectory() ? count(p) : n++; } })(out);
 console.log(`www/ 준비 완료: 파일 ${n}개`);

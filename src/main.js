@@ -2,10 +2,27 @@
 var G = globalThis.G = globalThis.G || {};
 
 // 저장 어댑터 (웹: localStorage → 앱: Capacitor Preferences 등으로 교체)
+// 저장할 때 직전 저장을 백업 키에 남겨, 본 저장이 깨지면 백업으로 불러온다.
+// 앱(Capacitor)에서 Preferences 플러그인이 있으면 그쪽에도 같이 써 두고, 시작 시 localStorage가 비어 있으면 거기서 복구
 G.Storage = {
-  KEY: 'sail-idle-mvp.save.v1',
-  load() { try { return localStorage.getItem(this.KEY); } catch (e) { return null; } },
-  save(str) { try { localStorage.setItem(this.KEY, str); } catch (e) { /* 저장 불가 환경 */ } },
+  KEY: 'sail-idle-mvp.save.v1', BAK: 'sail-idle-mvp.save.v1.bak',
+  prefs() { try { return globalThis.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Preferences; } catch (e) { return null; } },
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 저장 불가 환경 */ } },
+  load() { return this.get(this.KEY); },
+  loadBackup() { return this.get(this.BAK); },
+  save(str) {
+    const prev = this.get(this.KEY);
+    if (prev && prev !== str) this.set(this.BAK, prev);
+    this.set(this.KEY, str);
+    const P = this.prefs(); if (P) P.set({ key: this.KEY, value: str }).catch(() => {});
+  },
+  // 앱 시작 전: localStorage가 비어 있고 Preferences에 저장이 있으면 옮겨 옴 (웹뷰 저장소가 지워진 경우)
+  async restore() {
+    const P = this.prefs();
+    if (!P || this.get(this.KEY)) return;
+    try { const r = await P.get({ key: this.KEY }); if (r && r.value) this.set(this.KEY, r.value); } catch (e) { /* 무시 */ }
+  },
 };
 
 G.App = {
@@ -14,7 +31,8 @@ G.App = {
 
   boot() {
     const now = Date.now();
-    this.s = (G.Storage.load() && G.State.deserialize(G.Storage.load())) || G.State.create(now);
+    const main = G.Storage.load(), bak = G.Storage.loadBackup();
+    this.s = (main && G.State.deserialize(main)) || (bak && G.State.deserialize(bak)) || G.State.create(now);
     G.Render.setup(document.getElementById('cv'));
     G.Input.init(document.getElementById('cv'), this);
     G.Hud.init(this);
@@ -211,4 +229,4 @@ G.App = {
   },
 };
 
-window.addEventListener('DOMContentLoaded', () => G.App.boot());
+window.addEventListener('DOMContentLoaded', () => G.Storage.restore().then(() => G.App.boot()));

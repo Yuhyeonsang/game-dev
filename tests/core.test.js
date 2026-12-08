@@ -1,7 +1,7 @@
 // core 로직 헤드리스 테스트 (DOM 없이 Node로 실행): node tests/core.test.js
 // 2026-12-06 노드 맵 MVP: 항로·교역 정산·방치/오프라인·강화·동료·원정·현측 포격·비유도 포탄·바람/돛/노·저장 검사
 const path = require('path');
-for (const f of ['data/sea', 'core/routes', 'core/trade', 'core/state', 'core/sim', 'core/expedition']) {
+for (const f of ['data/sea', 'core/routes', 'core/trade', 'core/state', 'core/sim', 'core/expedition', 'core/quest']) {
   require(path.join(__dirname, '..', 'src', f + '.js'));
 }
 const G = globalThis.G;
@@ -108,6 +108,20 @@ test('원정 완료 보너스는 근해 수익에 비례 (항상 방치 N분치 
   const ga = G.Exp.clearGold(a), gb = G.Exp.clearGold(b);
   assert(gb > ga, `${gb} > ${ga}`);
   assert(ga >= G.BAL.exp.clear.perIdleMin * G.Trade.estimate(a).goldPerSec * 60, '방치 N분치 이상');
+});
+
+test('다음 목표: 순서대로 달성 → 보상 받기, 미달성은 보상 없음, 목록 끝나면 위험도 목표', () => {
+  const s = G.State.create(0);
+  let c = G.Quest.current(s);
+  assert(c.i === 0 && !c.ready && !G.Quest.claim(s).ok);
+  s.ship.hold = 1;
+  const g0 = s.gold;
+  assert(G.Quest.current(s).ready && G.Quest.claim(s).ok && s.quest === 1 && s.gold === g0 + G.Quest.list[0].reward.gold);
+  s.quest = G.Quest.list.length;
+  c = G.Quest.current(s);
+  assert(c && c.reward === null && /위험도 1/.test(c.text) && !G.Quest.claim(s).ok);
+  s.zoneLv = { pirate_sea: G.BAL.exp.threat.max };
+  assert(G.Quest.current(s) === null, '전부 제압하면 목표 없음');
 });
 
 function expState() {

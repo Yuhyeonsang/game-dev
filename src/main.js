@@ -137,6 +137,14 @@ G.App = {
       case 'promote': res(G.State.promote(s, arg)); break;
       case 'upgrade': res(G.State.upgradeShip(s, arg)); break;
       case 'modal-close': H.closeModal(); break;
+      case 'goal': { // 다음 목표 줄: 달성했으면 보상, 아니면 해당 탭 열기
+        if (s.exp) return;
+        const c = G.Quest.current(s);
+        if (!c) break;
+        if (c.ready) { const r = G.Quest.claim(s); if (r.ok) { H.toast(`목표 달성 보상 +${r.reward.gold}💰 +${r.reward.supplies}📦`); this.save(); } }
+        else { v.tab = c.tab; v.sheetOpen = true; v.edit = null; }
+        break;
+      }
     }
     H.slow(s, v);
   },

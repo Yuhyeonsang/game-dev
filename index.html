@@ -17,6 +17,17 @@
   #topbar { display: flex; gap: 12px; align-items: center; padding: 8px 12px; background: #081a2b; border-bottom: 1px solid #1d3a55; font-weight: 600; }
   #topbar .rate { margin-left: auto; font-weight: 400; color: #9fb4c6; font-size: 12px; }
 
+  /* 다음 목표 줄 (첫 세션 안내) */
+  #goal { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border: 0; border-bottom: 1px solid #1d3a55;
+    background: #0d2236; color: #e8e2cf; font: inherit; font-size: 13px; text-align: left; width: 100%; }
+  #goal .g-txt { flex: 1; min-width: 0; }
+  #goal .g-rew { color: #ffd27a; font-size: 12px; white-space: nowrap; }
+  #goal.ready { background: #4a3a12; box-shadow: 0 0 0 2px #ffd27a inset; animation: goalPulse 1.2s ease-in-out infinite; }
+  @keyframes goalPulse { 50% { background: #5e4914; } }
+  #goal.hide, #app.exp #goal { display: none; }
+  #tabs button { position: relative; }
+  #tabs button.dot::after { content: ''; position: absolute; top: 10px; right: calc(50% - 46px); width: 8px; height: 8px; border-radius: 50%; background: #ff5a4a; }
+
   /* 캔버스 */
   #stage { position: relative; flex: 1 1 auto; min-height: 200px; }
   #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
@@ -72,6 +83,7 @@
   <div id="topbar">
     <span id="t-gold">💰 0</span><span id="t-sup">📦 0</span><span class="rate" id="t-rate"></span>
   </div>
+  <button id="goal" class="hide" data-act="goal"><span class="g-txt" id="g-txt"></span><span class="g-rew" id="g-rew"></span></button>
   <div id="stage"><canvas id="cv"></canvas></div>
   <div id="actions">
     <button class="abtn" id="b-retreat"><span>귀환</span></button>
@@ -95,6 +107,7 @@
 <script src="src/core/state.js"></script>
 <script src="src/core/sim.js"></script>
 <script src="src/core/expedition.js"></script>
+<script src="src/core/quest.js"></script>
 <script src="src/ui/render.js"></script>
 <script src="src/ui/input.js"></script>
 <script src="src/ui/hud.js"></script>

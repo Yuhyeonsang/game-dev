@@ -48,11 +48,37 @@ G.Hud = {
   slow(s, view) {
     const r = G.Trade.estimate(s);
     this.$('t-rate').textContent = `근해 수익 ≈ ${Math.round(r.goldPerSec * 60)}/분`;
-    for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.arg === view.tab && view.sheetOpen);
+    const dots = this.dots(s);
+    for (const b of document.querySelectorAll('#tabs button')) {
+      b.classList.toggle('on', b.dataset.arg === view.tab && view.sheetOpen);
+      b.classList.toggle('dot', !!dots[b.dataset.arg]);
+    }
+    this.goal(s);
     const sheet = this.$('sheet');
     sheet.classList.toggle('closed', !view.sheetOpen);
     const html = view.sheetOpen ? this[view.tab](s, view) : '';
     if (html !== this.lastSheet) { sheet.innerHTML = html; this.lastSheet = html; }
+  },
+
+  // 탭 빨간 점: 지금 살 수 있는 강화·영입·승급이 있으면
+  dots(s) {
+    const U = G.BAL.upgrade, C = G.BAL.crew;
+    const ship = Object.keys(s.ship).some(k => s.ship[k] < U.maxLv && G.State.canPay(s, G.State.upgradeCost(s.ship[k])));
+    const crew = G.DATA.crew.some(c => !s.crew[c.id] && !c.special && c.cost != null && s.gold >= c.cost)
+      || Object.keys(s.crew).some(id => s.crew[id].lv < C.maxLv && G.State.canPay(s, G.State.promoteCost(s.crew[id].lv)));
+    return { ship, crew, voyage: false };
+  },
+
+  // 상단 "다음 목표" 줄
+  goal(s) {
+    const c = G.Quest.current(s), el = this.$('goal');
+    el.classList.toggle('hide', !c);
+    if (!c) return;
+    el.classList.toggle('ready', c.ready);
+    const txt = c.ready ? `✅ 탭해서 보상 받기: ${c.text}` : `🎯 ${c.i < c.n ? `목표 ${c.i + 1}/${c.n}: ` : '다음 목표: '}${c.text}`;
+    const rew = c.reward ? `+${c.reward.gold}💰 ${c.reward.supplies}📦` : '';
+    if (this.$('g-txt').textContent !== txt) this.$('g-txt').textContent = txt;
+    if (this.$('g-rew').textContent !== rew) this.$('g-rew').textContent = rew;
   },
 
   // ── [항해/원정] ──

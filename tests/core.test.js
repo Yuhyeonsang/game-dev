@@ -55,7 +55,7 @@ test('큰 dt 한 번 = 작은 dt 여러 번 (결정적)', () => {
 test('상인 동료 편성 → 정산 차익 증가', () => {
   const a = G.State.create(0), b = G.State.create(0);
   b.gold += 400; assert(G.State.recruit(b, 'jinseo').ok); b.gold = a.gold;
-  assert(b.party.includes('jinseo'));
+  assert(b.office.includes('jinseo') && !b.party.includes('jinseo'), '상인은 상관에 자동 배치');
   assert(G.Trade.estimate(b).goldPerSec > G.Trade.estimate(a).goldPerSec);
 });
 
@@ -90,7 +90,15 @@ test('동료: 영입 → 편성 해제/재편성 → 승급, 특수 동료는 �
   assert(G.State.promote(s, 'bau').ok && s.crew.bau.lv === 2);
   assert(!G.State.recruit(s, 'heuksu').ok);
   G.State.recruit(s, 'jinseo'); G.State.recruit(s, 'aya'); G.State.recruit(s, 'luis');
-  assert(s.party.length === 3 && Object.keys(s.crew).length === 4, '편성 3자리 제한, 소장은 유지');
+  assert(s.party.join() === 'bau,luis' && s.office.join() === 'jinseo,aya' && Object.keys(s.crew).length === 4, '상인은 상관, 전투원은 승선');
+  assert(!G.State.assign(s, 'bau', 'office').ok, '상관 2자리 제한');
+  assert(G.State.assign(s, 'jinseo', 'party').ok && s.party.includes('jinseo') && !s.office.includes('jinseo'), '상관→승선으로 옮기기');
+  const t0 = G.State.derived(s).tradeBonus;
+  assert(G.State.assign(s, 'bau', 'office').ok && G.State.derived(s).tradeBonus === t0, '전투원은 상관에 둬도 교역 보너스 없음');
+  // 이전 저장(한 편성) 이전: 상인은 상관으로
+  const old = JSON.parse(G.State.serialize(s)); delete old.office; old.party = ['jinseo', 'bau', 'aya'];
+  const m = G.State.deserialize(JSON.stringify(old));
+  assert(m.party.join() === 'bau' && m.office.join() === 'jinseo,aya', 'migrate ' + m.party + '/' + m.office);
 });
 
 test('밸런스(2026-12-08): 물자는 입항 4번마다 확정 +1, 오프라인 물자는 30%', () => {

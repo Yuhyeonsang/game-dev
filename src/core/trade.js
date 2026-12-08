@@ -95,7 +95,7 @@ G.Trade = {
     if (!this._est || Object.keys(this._est).length > 300) this._est = {}; // 캐시 크기 제한
     let tradePerSec = this._est[key];
     if (tradePerSec == null) {
-      const c = { ship: s.ship, crew: s.crew, party: s.party, zoneLv: s.zoneLv, gold: 1e12, supplies: 0, seed: 1, docks: 0, demand: {},
+      const c = { ship: s.ship, crew: s.crew, party: s.party, office: s.office, zoneLv: s.zoneLv, gold: 1e12, supplies: 0, seed: 1, docks: 0, demand: {},
         log: [], stats: { tradeProfit: 0, bounty: 0 }, voyage: null };
       const saveChance = V.encounterChance; V.encounterChance = 0; // 사본 항해에선 해적 조우 끔 (기대값으로 따로 더함)
       try {

@@ -334,7 +334,7 @@ G.Exp = {
         const cid = G.DATA.zoneById[X.zone].firstClearCrew;
         if (cid && !s.crew[cid]) {
           s.crew[cid] = { lv: 1 }; r.newCrew = cid;
-          if (s.party.length < G.BAL.crew.slots) s.party.push(cid);
+          G.State.autoPlace(s, cid);
         }
       }
     } else if (how === 'retreat' || how === 'escape') {

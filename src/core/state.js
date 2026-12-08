@@ -12,7 +12,8 @@ G.State = {
       gold: B.gold, supplies: B.supplies, seed: B.seed,
       ship: { hull: 0, cannon: 0, sail: 0, hold: 0 },
       crew: {},          // 소장 동료: id → { lv }
-      party: [],         // 편성(승선) 중인 동료 id
+      party: [],         // 승선(원정 전투) 편성 동료 id — 화력·내구도·포·재장전, 근해 해적 현상금
+      office: [],        // 상관(근해 교역) 편성 동료 id — 교역 차익 보너스. 한 동료는 한 곳에만 (2026-12-08)
       voyage: null,
       log: [],           // 정산 내역 (최신이 앞)
       firstClear: {},
@@ -38,9 +39,13 @@ G.State = {
   derived(s) {
     const B = G.BAL.ship;
     let trade = 0, fire = 0, hp = 0, guns = B.baseGuns, gunLv = 0;
+    for (const id of (s.office || [])) {
+      const c = G.DATA.crewById[id], lv = s.crew[id] ? s.crew[id].lv : 0;
+      trade += (c.trade || 0) * lv;
+    }
     for (const id of s.party) {
       const c = G.DATA.crewById[id], lv = s.crew[id] ? s.crew[id].lv : 0;
-      trade += (c.trade || 0) * lv; fire += (c.fire || 0) * lv; hp += (c.hp || 0) * lv;
+      fire += (c.fire || 0) * lv; hp += (c.hp || 0) * lv;
       if (c.role === 'fighter' && lv > 0) { guns += 1 + Math.floor((lv - 1) / 2); gunLv += lv; } // 전투원 수·능력치 → 포탄 수·재장전
     }
     return {
@@ -87,16 +92,33 @@ G.State = {
     if (s.crew[id]) return { ok: false, reason: '이미 영입함' };
     if (s.gold < c.cost) return { ok: false, reason: '금화 부족' };
     s.gold -= c.cost; s.crew[id] = { lv: 1 };
-    if (s.party.length < G.BAL.crew.slots) s.party.push(id); // 빈 자리가 있으면 바로 편성
+    this.autoPlace(s, id);
     return { ok: true };
   },
-  toggleParty(s, id) {
-    if (!s.crew[id]) return { ok: false, reason: '소장하지 않은 동료' };
-    const i = s.party.indexOf(id);
-    if (i >= 0) { s.party.splice(i, 1); return { ok: true, on: false }; }
-    if (s.party.length >= G.BAL.crew.slots) return { ok: false, reason: '편성 자리 없음' };
-    s.party.push(id); return { ok: true, on: true };
+  // 새 동료 자동 배치: 상인은 상관 우선, 전투원은 승선 우선 (빈 자리가 있을 때)
+  autoPlace(s, id) {
+    const C = G.BAL.crew, merchant = G.DATA.crewById[id].role === 'merchant';
+    s.office = s.office || [];
+    const order = merchant ? ['office', 'party'] : ['party', 'office'];
+    for (const k of order) {
+      if (s[k].length < (k === 'office' ? C.officeSlots : C.slots)) { s[k].push(id); return k; }
+    }
+    return null;
   },
+  // 배치 전환: where = 'party'(승선) | 'office'(상관). 이미 그곳이면 해제, 다른 곳에 있으면 옮김
+  assign(s, id, where) {
+    if (!s.crew[id]) return { ok: false, reason: '소장하지 않은 동료' };
+    if (where !== 'party' && where !== 'office') return { ok: false, reason: '알 수 없는 자리' };
+    s.office = s.office || [];
+    const list = s[where], other = s[where === 'party' ? 'office' : 'party'];
+    const i = list.indexOf(id);
+    if (i >= 0) { list.splice(i, 1); return { ok: true, on: false }; }
+    const max = where === 'office' ? G.BAL.crew.officeSlots : G.BAL.crew.slots;
+    if (list.length >= max) return { ok: false, reason: (where === 'office' ? '상관' : '승선') + ' 자리 없음' };
+    const j = other.indexOf(id); if (j >= 0) other.splice(j, 1);
+    list.push(id); return { ok: true, on: true };
+  },
+  toggleParty(s, id) { return this.assign(s, id, 'party'); },
   promoteCost(lv) { const C = G.BAL.crew; return { gold: C.promoteGold * lv * lv, supplies: C.promoteSupplies * lv }; },
   promote(s, id) {
     const m = s.crew[id];
@@ -122,6 +144,12 @@ G.State = {
       s.ship = Object.assign({ hull: 0, cannon: 0, sail: 0, hold: 0 }, o.ship);
       s.stats = Object.assign(base.stats, o.stats);
       s.party = (o.party || []).filter(id => s.crew[id] && G.DATA.crewById[id]);
+      s.office = (o.office || []).filter(id => s.crew[id] && G.DATA.crewById[id] && !s.party.includes(id));
+      if (!o.office) { // 2026-12-08 이전 저장: 한 편성에 있던 상인은 상관으로 옮김
+        for (const id of s.party.slice()) if (G.DATA.crewById[id].role === 'merchant' && s.office.length < G.BAL.crew.officeSlots) {
+          s.party.splice(s.party.indexOf(id), 1); s.office.push(id);
+        }
+      }
       return s;
     } catch (e) { return null; }
   },

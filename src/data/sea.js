@@ -112,7 +112,7 @@ G.BAL = {
     baseReload: 2.8, reloadPerLv: 0.08, minReload: 1.2,
   },
   upgrade: { goldBase: 300, goldGrowth: 2.0, suppliesBase: 2, suppliesPerLv: 2, maxLv: 10 }, // 2026-12-08: 80×1.6^lv → 300×2^lv (70분 만에 전부 최대가 되던 문제)
-  crew: { slots: 3, promoteGold: 400, promoteSupplies: 5, maxLv: 5 }, // 승급 비용 = 금화 400×Lv² · 물자 5×Lv
+  crew: { slots: 3, officeSlots: 2, promoteGold: 400, promoteSupplies: 5, maxLv: 5 }, // slots = 승선(원정) 자리, officeSlots = 상관(근해 교역) 자리 (2026-12-08). 승급 비용 = 금화 400×Lv² · 물자 5×Lv
 
   exp: {
     arenaW: 360, arenaH: 520,

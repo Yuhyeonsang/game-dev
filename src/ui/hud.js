@@ -128,9 +128,10 @@ G.Hud = {
   // ── [함대/동료] ──
   crew(s) {
     const C = G.BAL.crew, d = G.State.derived(s);
-    let h = `<div class="card"><h3>편성 ${s.party.length}/${C.slots}</h3>
-      <div class="muted">주인공 항해사 + 편성한 동료만 능력이 적용됩니다. 영입한 동료는 영구 소장 (은퇴·사망 없음)</div>
-      <div class="muted">현재: 화력 ${d.fire} · 내구도 ${d.maxHp} · 현당 포 ${d.guns}문 · 재장전 ${d.reload.toFixed(1)}초 · 교역 보너스 +${Math.round(d.tradeBonus * 100)}%</div>
+    const office = s.office || [];
+    let h = `<div class="card"><h3>🏛 상관 (근해 교역) ${office.length}/${C.officeSlots} · ⚔ 승선 (원정) ${s.party.length}/${C.slots}</h3>
+      <div class="muted">상관에 둔 동료는 교역 차익을, 승선한 동료는 원정 전투력(과 근해 해적 현상금)을 올립니다. 한 동료는 한 곳에만. 영입한 동료는 영구 소장 (은퇴·사망 없음)</div>
+      <div class="muted">교역 보너스 +${Math.round(d.tradeBonus * 100)}% (항로 안전도 +${Math.round(d.safety * 100)}% 포함) · 화력 ${d.fire} · 내구도 ${d.maxHp} · 현당 포 ${d.guns}문 · 재장전 ${d.reload.toFixed(1)}초</div>
       <div class="muted">전투원은 승선 1명마다 현당 포 +1문(Lv.3·5에 +1씩 더), 레벨이 오를수록 재장전이 빨라집니다</div></div>`;
     for (const c of G.DATA.crew) {
       const own = s.crew[c.id], lv = own ? own.lv : 1;
@@ -138,8 +139,9 @@ G.Hud = {
       const eff = c.role === 'merchant' ? `교역 차익 +${Math.round(c.trade * lv * 100)}%` : `화력 +${c.fire * lv} · 내구도 +${c.hp * lv}`;
       let btns = '';
       if (own) {
-        const inParty = s.party.includes(c.id), pc = G.State.promoteCost(own.lv), max = own.lv >= C.maxLv;
-        btns = `<button class="btn ${inParty ? 'gray' : ''}" data-act="party" data-arg="${c.id}" ${!inParty && s.party.length >= C.slots ? 'disabled' : ''}>${inParty ? '해제' : '편성'}</button>
+        const inParty = s.party.includes(c.id), inOffice = office.includes(c.id), pc = G.State.promoteCost(own.lv), max = own.lv >= C.maxLv;
+        btns = `<button class="btn ${inOffice ? 'gray' : ''}" data-act="office" data-arg="${c.id}" ${!inOffice && office.length >= C.officeSlots ? 'disabled' : ''}>${inOffice ? '상관 해제' : '🏛 상관'}</button>
+          <button class="btn ${inParty ? 'gray' : ''}" data-act="party" data-arg="${c.id}" ${!inParty && s.party.length >= C.slots ? 'disabled' : ''}>${inParty ? '승선 해제' : '⚔ 승선'}</button>
           <button class="btn gold" data-act="promote" data-arg="${c.id}" ${max || !G.State.canPay(s, pc) ? 'disabled' : ''}>${max ? '최대' : `승급 ${pc.gold}💰 ${pc.supplies}📦`}</button>`;
       } else if (c.special) {
         btns = `<span class="muted">🔒 원정 보상</span>`;
@@ -147,7 +149,7 @@ G.Hud = {
         btns = `<button class="btn gold" data-act="recruit" data-arg="${c.id}" ${s.gold < c.cost ? 'disabled' : ''}>영입 ${c.cost}💰</button>`;
       }
       h += `<div class="card" style="${own ? '' : 'opacity:.8'}"><div class="row"><div class="grow">
-        <b>${c.name}</b> <span class="tag normal">${role}</span> ${own ? `Lv.${own.lv}` : ''} ${s.party.includes(c.id) ? '<span class="tag cheap">승선</span>' : ''}
+        <b>${c.name}</b> <span class="tag normal">${role}</span> ${own ? `Lv.${own.lv}` : ''} ${s.party.includes(c.id) ? '<span class="tag cheap">⚔ 승선</span>' : ''}${office.includes(c.id) ? '<span class="tag cheap">🏛 상관</span>' : ''}
         <div class="muted">${c.desc} · ${eff}</div></div></div><div class="btns">${btns}</div></div>`;
     }
     return h;

@@ -100,7 +100,7 @@ G.App = {
     const note = { clear: '해적 기함 격침!', escape: '기함을 놓쳤지만 노획물은 모두 챙겼습니다. 기함을 격침해야 완료 보너스와 다음 위험도가 열려요', fail: `노획물의 ${Math.round(G.BAL.exp.failKeep * 100)}%만 건졌습니다. 함선을 강화하고 다시 도전하세요`, retreat: '노획물을 모두 가지고 돌아왔습니다' }[r.result];
     let html = `<h2>${title}</h2><p class="muted">${note} · ${Math.round(r.time)}초 · 격침 ${r.kills}척</p><p style="font-size:18px">💰 +${r.gold} &nbsp; 📦 +${r.supplies}</p>`;
     if (r.newSafety) html += `<p>🛡 위험도 ${r.lv} 제압 · 근해 항로 안전도 +${Math.round(G.BAL.exp.threat.safetyPerLv * 100)}% (방치 교역 수익 영구 증가)${r.unlocked ? `<br>위험도 ${r.unlocked} 개방!` : ''}</p>`;
-    if (r.newCrew) html += `<p>🎉 특수 동료 <b>${G.DATA.crewById[r.newCrew].name}</b> 영입!${this.s.party.includes(r.newCrew) ? ' (자동 편성)' : ' ([함대/동료]에서 편성)'}</p>`;
+    if (r.newCrew) html += `<p>🎉 특수 동료 <b>${G.DATA.crewById[r.newCrew].name}</b> 영입!${this.s.party.includes(r.newCrew) ? ' (승선 편성됨)' : ' ([함대/동료]에서 승선 편성)'}</p>`;
     G.Hud.modal(html);
     this.save();
   },
@@ -133,7 +133,8 @@ G.App = {
       }
       case 'retreat': if (s.exp) this.endExpedition('retreat'); break;
       case 'recruit': res(G.State.recruit(s, arg)); break;
-      case 'party': res(G.State.toggleParty(s, arg)); break;
+      case 'party': res(G.State.assign(s, arg, 'party')); break;
+      case 'office': res(G.State.assign(s, arg, 'office')); break;
       case 'promote': res(G.State.promote(s, arg)); break;
       case 'upgrade': res(G.State.upgradeShip(s, arg)); break;
       case 'modal-close': H.closeModal(); break;

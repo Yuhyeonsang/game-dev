@@ -124,6 +124,21 @@ test('다음 목표: 순서대로 달성 → 보상 받기, 미달성은 보상 
   assert(G.Quest.current(s) === null, '전부 제압하면 목표 없음');
 });
 
+test('수요 포화: 판 만큼 판매가가 떨어지고 시간이 지나면 회복, 적재량이 크면 4항구 항로가 2항구보다 유리', () => {
+  const s = G.State.create(0);
+  let n = 0; while (!s.log.some(e => e.sold) && n++ < 1000) G.Sim.tick(s, 0.5);
+  const sold = s.log.find(e => e.sold);
+  const dm = G.Trade.demand(s, sold.port, sold.sold.good);
+  assert(dm < 1 && dm >= G.BAL.market.floor, 'demand ' + dm);
+  G.Trade.recover(s, 600);
+  assert(G.Trade.demand(s, sold.port, sold.sold.good) === 1, '회복');
+  const big = G.State.create(0); big.ship.hold = 10;
+  const two = G.Trade.estimate(big, ['nagasaki', 'ningbo']).goldPerSec, four = G.Trade.estimate(big, ['nagasaki', 'quanzhou', 'malacca', 'ningbo']).goldPerSec;
+  assert(four > two * 1.15, `four ${four} two ${two}`);
+  const small = G.State.create(0);
+  assert(G.Trade.estimate(small, ['nagasaki', 'ningbo']).goldPerSec > G.Trade.estimate(small, ['nagasaki', 'quanzhou', 'malacca', 'ningbo']).goldPerSec, '초반엔 2항구가 유리');
+});
+
 function expState() {
   const s = G.State.create(0);
   G.Exp.start(s, 'pirate_sea');

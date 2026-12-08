@@ -12,11 +12,30 @@ G.Trade = {
     return m <= 0.7 ? 'cheap' : m >= 1.4 ? 'dear' : 'normal';
   },
 
-  // from에서 사서 to에서 팔 때 단위당 차익이 가장 큰 품목 (차익 > 0 일 때만)
-  bestGood(from, to) {
+  // ── 수요 포화 (2026-12-08 라운드 4) ──
+  // 한 항구에 같은 품목을 팔 때마다 그 항구의 수요(판매가 배율)가 떨어지고, 시간이 지나면 천천히 회복된다.
+  // → 적재량이 커질수록 같은 두 항구만 오가는 항로는 손해, 여러 항구를 도는 항로가 유리 (항로 편집이 의미 있는 선택)
+  demand(s, portId, goodId) {
+    const d = s && s.demand && s.demand[portId + '.' + goodId];
+    return d == null ? 1 : d;
+  },
+  // 판매 단가 (수요 반영)
+  sellPrice(s, portId, goodId) { return this.price(portId, goodId) * this.demand(s, portId, goodId); },
+  // 수요 회복: 남은 부족분이 회복 속도로 지수적으로 줄어듦 (dt를 나눠 적용해도 결과가 같음)
+  recover(s, dt) {
+    if (!s.demand) return;
+    const k = 1 - Math.exp(-G.BAL.market.recover * dt);
+    for (const key in s.demand) {
+      const d = s.demand[key] + (1 - s.demand[key]) * k;
+      if (d > 0.995) delete s.demand[key]; else s.demand[key] = d;
+    }
+  },
+
+  // from에서 사서 to에서 팔 때 단위당 차익이 가장 큰 품목 (차익 > 0 일 때만). s를 주면 to의 현재 수요 반영
+  bestGood(from, to, s) {
     let best = null;
     for (const g of G.DATA.goods) {
-      const margin = this.price(to, g.id) - this.price(from, g.id);
+      const margin = Math.round(this.sellPrice(s, to, g.id)) - this.price(from, g.id);
       if (margin > 0 && (!best || margin > best.margin)) best = { good: g.id, margin };
     }
     return best;
@@ -30,7 +49,10 @@ G.Trade = {
 
     if (V.cargo) {
       const c = V.cargo;
-      const revenue = c.qty * this.price(portId, c.good);
+      const M = G.BAL.market, key = portId + '.' + c.good;
+      const revenue = Math.round(c.qty * this.sellPrice(s, portId, c.good));
+      s.demand = s.demand || {};
+      s.demand[key] = Math.max(M.floor, this.demand(s, portId, c.good) - c.qty * M.drop); // 판 만큼 수요 감소
       let profit = revenue - c.cost;
       if (profit > 0) profit = Math.round(profit * (1 + d.tradeBonus)); // 상인 동료 보너스
       const got = c.cost + profit;
@@ -45,7 +67,7 @@ G.Trade = {
     const sup = s.docks % G.BAL.voyage.suppliesEvery === 0 ? 1 : 0; // 입항 N번마다 물자 +1
     s.supplies += sup; entry.supplies = sup;
 
-    const best = nextId ? this.bestGood(portId, nextId) : null;
+    const best = nextId ? this.bestGood(portId, nextId, s) : null;
     if (best) {
       const p = this.price(portId, best.good);
       const qty = Math.min(d.capacity, Math.floor(s.gold / p));
@@ -61,17 +83,31 @@ G.Trade = {
     return entry;
   },
 
-  // 현재 항로를 한 바퀴 돌 때의 평균 수익(초당) — 오프라인 보상·화면 표시용 (금화 부족은 무시)
-  estimate(s) {
-    const d = G.State.derived(s), V = G.BAL.voyage, route = s.voyage.route;
-    let gold = 0, sec = 0;
-    for (let i = 0; i < route.length; i++) {
-      const a = route[i], b = route[(i + 1) % route.length];
-      const best = this.bestGood(a, b);
-      if (best) gold += best.margin * d.capacity * (1 + d.tradeBonus);
-      gold += V.encounterChance * (V.bountyBase + V.bountyPerFire * d.fire);
-      sec += G.Routes.path(a, b).days / d.daysPerSec + V.dockSec;
+  // 현재 항로(또는 route)를 계속 돌 때의 평균 수익(초당) — 오프라인 보상·화면 표시·항로 비교용
+  // 수요 포화·품목 자동 선택까지 정확히 반영하려고 상태 사본으로 실제 항해를 돌려 본다 (금화 부족은 무시).
+  // 빈 수요에서 warm바퀴 돈 뒤 meas바퀴의 교역 차익을 잰다. 해적 현상금·물자는 기대값으로 더함. 같은 조건이면 캐시
+  estimate(s, route) {
+    const d = G.State.derived(s), V = G.BAL.voyage;
+    route = route || s.voyage.route;
+    let loop = 0;
+    for (let i = 0; i < route.length; i++) loop += G.Routes.path(route[i], route[(i + 1) % route.length]).days / d.daysPerSec + V.dockSec;
+    const key = [route.join('>'), d.capacity, d.tradeBonus.toFixed(4), d.daysPerSec.toFixed(4), d.fire].join('|');
+    if (!this._est || Object.keys(this._est).length > 300) this._est = {}; // 캐시 크기 제한
+    let tradePerSec = this._est[key];
+    if (tradePerSec == null) {
+      const c = { ship: s.ship, crew: s.crew, party: s.party, zoneLv: s.zoneLv, gold: 1e12, supplies: 0, seed: 1, docks: 0, demand: {},
+        log: [], stats: { tradeProfit: 0, bounty: 0 }, voyage: null };
+      const saveChance = V.encounterChance; V.encounterChance = 0; // 사본 항해에선 해적 조우 끔 (기대값으로 따로 더함)
+      try {
+        G.Sim.setRoute(c, route);
+        G.Sim.tick(c, loop * 3);
+        const p0 = c.stats.tradeProfit;
+        G.Sim.tick(c, loop * 4);
+        tradePerSec = (c.stats.tradeProfit - p0) / (loop * 4);
+      } finally { V.encounterChance = saveChance; }
+      this._est[key] = tradePerSec;
     }
-    return { goldPerSec: gold / sec, suppliesPerSec: route.length / V.suppliesEvery / sec, loopSec: sec };
+    const bounty = V.encounterChance * (V.bountyBase + V.bountyPerFire * d.fire) * route.length / loop;
+    return { goldPerSec: tradePerSec + bounty, suppliesPerSec: route.length / V.suppliesEvery / loop, loopSec: loop };
   },
 };

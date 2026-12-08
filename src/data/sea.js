@@ -96,6 +96,9 @@ G.BAL = {
     bountyBase: 10, bountyPerFire: 2, // 격퇴 현상금 = base + 화력 × perFire
   },
 
+  // 수요 포화 (2026-12-08): 한 항구에 판 단위마다 그 품목 판매가 배율 −drop (최소 floor), 초당 남은 부족분의 recover 비율씩 회복
+  market: { drop: 0.015, floor: 0.4, recover: 0.025 },
+
   offline: { maxHours: 8, efficiency: 0.5, suppliesEff: 0.3, minSec: 60 }, // 오프라인 보상: 최대 8시간, 금화 50% · 물자 30%
 
   ship: {

@@ -88,15 +88,16 @@ G.Hud = {
     if (view.edit) {
       const names = view.edit.map(id => this.port(id)).join(' → ') || '(지도에서 항구를 탭)';
       const ok = G.Routes.validRoute(view.edit);
-      h += `<div class="card"><h3>항로 편집</h3><div>${names}${view.edit.length ? ' → (처음으로)' : ''}</div>
-        <div class="muted">항구를 순서대로 탭하면 배가 그 순서대로 돌며 자동 매매합니다. 연결되지 않은 항구는 최단 항로로 경유.</div>
+      const cmp = ok ? `<div class="muted">예상 근해 수익 ≈ <b>${Math.round(G.Trade.estimate(s, view.edit).goldPerSec * 60)}/분</b> (지금 항로 ${Math.round(G.Trade.estimate(s).goldPerSec * 60)}/분)</div>` : '';
+      h += `<div class="card"><h3>항로 편집</h3><div>${names}${view.edit.length ? ' → (처음으로)' : ''}</div>${cmp}
+        <div class="muted">항구를 순서대로 탭하면 배가 그 순서대로 돌며 자동 매매합니다. 연결되지 않은 항구는 최단 항로로 경유. 한 항구에 같은 품목을 자주 팔면 값이 떨어지니(수요 포화), 적재량이 커지면 여러 항구를 도는 항로가 유리해요.</div>
         <div class="btns"><button class="btn gold" data-act="route-save" ${ok ? '' : 'disabled'}>저장</button>
         <button class="btn gray" data-act="route-undo" ${view.edit.length ? '' : 'disabled'}>되돌리기</button>
         <button class="btn gray" data-act="route-cancel">취소</button></div></div>`;
     } else {
       const status = V.sailing ? `${this.port(V.route[V.leg])} → ${this.port(G.Sim.nextStop(s))} 항해 중` : `${this.port(V.route[V.leg])} 정박·정산 중`;
       const legs = V.route.map((id, i) => {
-        const nx = V.route[(i + 1) % V.route.length], b = G.Trade.bestGood(id, nx);
+        const nx = V.route[(i + 1) % V.route.length], b = G.Trade.bestGood(id, nx, s);
         return `<div class="muted">${this.port(id)} → ${this.port(nx)} : ${b ? `${this.good(b.good)} (단위당 +${b.margin})` : '실을 품목 없음'}</div>`;
       }).join('');
       h += `<div class="card"><div class="row"><div class="grow"><h3>근해 자동 항해</h3>
@@ -165,11 +166,12 @@ G.Hud = {
     h += `</div><div class="card"><h3>특산품 시세</h3><table><tr><th></th>${G.DATA.goods.map(g => `<th>${g.icon}${g.name}</th>`).join('')}</tr>`;
     for (const p of G.DATA.ports) {
       h += `<tr><th style="text-align:left">${p.name}</th>${G.DATA.goods.map(g => {
-        const t = G.Trade.tag(p.id, g.id);
-        return `<td>${G.Trade.price(p.id, g.id)} <span class="tag ${t}">${t === 'cheap' ? '싼 곳' : t === 'dear' ? '비쌈' : '보통'}</span></td>`;
+        const t = G.Trade.tag(p.id, g.id), dm = G.Trade.demand(s, p.id, g.id);
+        const sat = dm < 0.97 ? `<div class="neg" style="font-size:11px">판매 ${Math.round(G.Trade.sellPrice(s, p.id, g.id))} (수요 ${Math.round(dm * 100)}%)</div>` : '';
+        return `<td>${G.Trade.price(p.id, g.id)} <span class="tag ${t}">${t === 'cheap' ? '싼 곳' : t === 'dear' ? '비쌈' : '보통'}</span>${sat}</td>`;
       }).join('')}</tr>`;
     }
-    h += `</table></div><div class="card log"><h3>정산 내역</h3>`;
+    h += `</table><div class="muted" style="margin-top:6px">같은 항구에 같은 품목을 팔수록 수요가 줄어 판매가가 떨어지고(최저 ${Math.round(G.BAL.market.floor * 100)}%), 시간이 지나면 회복됩니다.</div></div><div class="card log"><h3>정산 내역</h3>`;
     h += s.log.slice(0, 8).map(e => {
       const sold = e.sold ? `${this.good(e.sold.good)} ${e.sold.qty}개 판매 <span class="${e.sold.profit >= 0 ? 'pos' : 'neg'}">${e.sold.profit >= 0 ? '+' : ''}${e.sold.profit}</span>` : '';
       const bought = e.bought ? `${this.good(e.bought.good)} ${e.bought.qty}개 매입(@${e.bought.price})` : '';

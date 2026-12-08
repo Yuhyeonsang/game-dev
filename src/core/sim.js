@@ -28,13 +28,13 @@ G.Sim = {
     while (dt > 1e-9 && guard++ < 200) {
       if (!V.sailing) {
         const use = Math.min(dt, V.dock);
-        V.dock -= use; dt -= use;
+        V.dock -= use; dt -= use; G.Trade.recover(s, use);
         if (V.dock <= 1e-9) this.depart(s);
         continue;
       }
       const dps = G.State.derived(s).daysPerSec;
       const use = Math.min(dt, (V.path.days - V.prog) / dps);
-      V.prog += use * dps; dt -= use;
+      V.prog += use * dps; dt -= use; G.Trade.recover(s, use);
       if (V.enc != null && V.prog >= V.enc * V.path.days) {
         const bounty = B.bountyBase + B.bountyPerFire * G.State.derived(s).fire;
         s.gold += bounty; s.stats.bounty += bounty;

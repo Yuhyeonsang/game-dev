@@ -64,8 +64,9 @@ G.State = {
 
   // 항로 안전도: 제압한 위험도 단계 합 × safetyPerLv (근해 교역 차익 보너스)
   safety(s) {
-    let n = 0; for (const k in (s.zoneLv || {})) n += s.zoneLv[k];
-    return n * G.BAL.exp.threat.safetyPerLv;
+    const T = G.BAL.exp.threat, base = T.hp.length; let v = 0;
+    for (const k in (s.zoneLv || {})) { const n = s.zoneLv[k]; v += Math.min(n, base) * T.safetyPerLv + Math.max(0, n - base) * T.safetyPerLvAfter; }
+    return v;
   },
 
   // 선단 전투력: √(초당 화력 × 내구도) × 10 — 원정 위험도 권장치와 비교하는 한 숫자

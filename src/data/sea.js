@@ -111,7 +111,7 @@ G.BAL = {
     // 재장전(초) = baseReload / (1 + reloadPerLv × 편성 전투원 Lv 합), 최소 minReload
     baseReload: 2.8, reloadPerLv: 0.08, minReload: 1.2,
   },
-  upgrade: { goldBase: 300, goldGrowth: 2.0, suppliesBase: 2, suppliesPerLv: 2, maxLv: 10 }, // 2026-12-08: 80×1.6^lv → 300×2^lv (70분 만에 전부 최대가 되던 문제)
+  upgrade: { goldBase: 300, goldGrowth: 2.0, suppliesBase: 2, suppliesPerLv: 2, maxLv: 20 }, // 2026-12-09 상한 10 → 20 (11부터는 비용이 매우 커서 끝없는 위험도용 긴 꼬리) // 2026-12-08: 80×1.6^lv → 300×2^lv (70분 만에 전부 최대가 되던 문제)
   crew: { slots: 3, officeSlots: 2, promoteGold: 500, promoteGrowth: 3, promoteSupplies: 8, maxLv: 5 }, // slots = 승선(원정) 자리, officeSlots = 상관(근해 교역) 자리 (2026-12-08). 승급 비용 = 금화 500×3^(Lv−1) · 물자 8×Lv (2026-12-08 여정 시뮬: 동료 승급이 너무 싸서 30분 만에 위험도 9)
 
   exp: {
@@ -122,7 +122,8 @@ G.BAL = {
     noWavesWithFlag: true,   // 기함 등장 후엔 소형 해적선 증원 없음 (2026-12-08)
     // 위험도 (2026-12-08): 기함을 격침해 완료하면 다음 단계 개방. 적 내구도·피해 배율은 단계별 표(내 화력 성장 곡선에 맞춤:
     // 초반엔 강화·동료로 화력이 빨리 커지고 후반엔 완만해지므로 지수 대신 표), 보상 +15%/단계. 처음 제압한 단계마다 근해 '항로 안전도' +5%
-    threat: { max: 10, hp: [1, 2.5, 6, 12, 18, 24, 29, 34, 40, 48], dmg: [1, 1.4, 1.9, 2.5, 3.1, 3.8, 4.5, 5.2, 6, 7], rewardPerLv: 0.15,
+    // 2026-12-09 끝없는 위험도: 표(1~10) 다음부터는 grow 배율로 이어짐 (11 이상은 안전도 +2%씩). max는 사실상 끝 없음
+    threat: { max: 99, grow: { hp: 1.10, dmg: 1.05, rec: 1.05 }, safetyPerLvAfter: 0.02, hp: [1, 2.5, 6, 12, 18, 24, 29, 34, 40, 48], dmg: [1, 1.4, 1.9, 2.5, 3.1, 3.8, 4.5, 5.2, 6, 7], rewardPerLv: 0.15,
       // 권장 전투력 (G.State.power): 원정 봇(숙련 0.8)이 70% 넘게 이기는 전투력 근처 (최대 강화 ≈ 6,275). 사람 플레이로 다시 맞출 것
       recPower: [500, 950, 1400, 2100, 2900, 3800, 4500, 5000, 5500, 6000], safetyPerLv: 0.05 },
     shipR: 11,

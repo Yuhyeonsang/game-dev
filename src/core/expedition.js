@@ -8,15 +8,19 @@
 var G = globalThis.G = globalThis.G || {};
 
 G.Exp = {
-  recPower(lv) { const R = G.BAL.exp.threat.recPower; return R[Math.max(0, Math.min(R.length - 1, (lv || 1) - 1))]; },
+  recPower(lv) {
+    const T = G.BAL.exp.threat, R = T.recPower, k = (lv || 1) - 1;
+    if (k < R.length) return R[Math.max(0, k)];
+    return Math.round(R[R.length - 1] * Math.pow(T.grow.rec, k - R.length + 1) / 50) * 50; // 표 다음은 단계마다 ×1.05
+  },
 
   // 고를 수 있는 위험도: 1 ~ (제압한 최고 + 1), 최대 threat.max
   maxLv(s, zoneId) { return Math.min(G.BAL.exp.threat.max, ((s.zoneLv || {})[zoneId] || 0) + 1); },
   // 위험도 배율: 적 내구도, 적 피해, 보상
   lvMul(lv) {
     const T = G.BAL.exp.threat, k = (lv || 1) - 1;
-    const i = Math.max(0, Math.min(T.hp.length - 1, k));
-    return { hp: T.hp[i], dmg: T.dmg[i], reward: 1 + T.rewardPerLv * k };
+    const i = Math.max(0, Math.min(T.hp.length - 1, k)), over = Math.max(0, k - (T.hp.length - 1)); // 표를 넘은 단계 수
+    return { hp: T.hp[i] * Math.pow(T.grow.hp, over), dmg: T.dmg[i] * Math.pow(T.grow.dmg, over), reward: 1 + T.rewardPerLv * k };
   },
 
   start(s, zoneId, lv) {

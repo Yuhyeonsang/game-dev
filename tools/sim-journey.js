@@ -8,7 +8,7 @@ const RT=[['ningbo','nagasaki'],['nagasaki','quanzhou','ningbo'],['nagasaki','qu
 function buy(){const q=G.Quest.current(s);if(q&&q.ready&&q.reward){G.Quest.claim(s);say('QUEST done: '+q.text);return true;}
  // quest-directed
  if(q){if(q.text.includes('화물칸')&&G.State.upgradeShip(s,'hold').ok)return true;if(q.text.includes('전투원')&&G.State.recruit(s,'bau').ok)return true;if(q.text.includes('대포')&&G.State.upgradeShip(s,'cannon').ok)return true;}
- const opts=[];for(const k of ['hold','cannon','hull','sail'])if(s.ship[k]<10)opts.push(['up',k,G.State.upgradeCost(s.ship[k]).gold]);
+ const opts=[];for(const k of ['hold','cannon','hull','sail'])if(s.ship[k]<G.BAL.upgrade.maxLv)opts.push(['up',k,G.State.upgradeCost(s.ship[k]).gold]);
  for(const c of G.DATA.crew)if(!c.special&&!s.crew[c.id])opts.push(['rec',c.id,c.cost]);
  for(const id in s.crew)if(s.crew[id].lv<5)opts.push(['pro',id,G.State.promoteCost(s.crew[id].lv).gold]);
  opts.sort((a,b)=>a[2]-b[2]);const o=opts[0];if(!o)return false;

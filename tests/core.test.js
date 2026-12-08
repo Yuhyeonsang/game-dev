@@ -380,5 +380,24 @@ test('배 급수: 강화 합 0/8/18/30에서 개장, 함선 탭에 다음 개장
   const h = G.Hud.ship(s, {}); assert(h.includes('브리그 강화') && h.includes('갤리언') && h.includes('12/18'), 'tier ui');
 });
 
+test('돌격선: 예고 후 일직선 돌진, 들이받으면 피해 주고 부서짐(노획 없음)·회피 중이면 스침', () => {
+  for (const dodge of [false, true]) {
+    const s = G.State.create(0); s.zoneLv = { pirate_sea: 4 };
+    G.Exp.start(s, 'pirate_sea', 5); const X = s.exp; X.nextWave = 1e9; X.flagSpawned = true;
+    X.reefs = []; X.currents = []; X.swells = [];
+    const P = X.p; P.x = 300; P.y = 400; P.vx = P.vy = 0;
+    const e = G.Exp.spawn(s, 'raider', 300, 250); e.ang = Math.PI / 2;
+    const hp0 = P.hp, loot0 = X.loot.gold; let sawWindup = false;
+    for (let i = 0; i < 120 && e.hp > 0 && !(dodge && e.st === 'rest'); i++) {
+      if (dodge && e.st === 'charge') P.dashT = 1;
+      G.Exp.step(s, 1 / 30, {}); P.x = 300; P.y = 400; P.vx = P.vy = 0;
+      if (e.st === 'windup') sawWindup = true;
+    }
+    assert(sawWindup, 'windup');
+    if (!dodge) assert(P.hp < hp0 && e.rammed && !X.enemies.includes(e) && X.loot.gold === loot0, 'rammed');
+    else assert(P.hp === hp0 && !e.rammed, 'dodged');
+  }
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

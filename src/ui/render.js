@@ -589,6 +589,20 @@ G.Render = {
         c.globalAlpha = 1;
       } else {
         const e = it.e, big = e.kind === 'flagship';
+        if (e.kind === 'raider') { // 돌격선: 돛 없이 노 젓는 낮은 갤리 + 돌진 예고
+          if (e.st === 'windup' || e.st === 'charge') {
+            const L = e.st === 'windup' ? 150 : 60, k = e.st === 'windup' ? Math.min(1, e.stT / 0.9) : 1;
+            c.strokeStyle = `rgba(255,70,50,${0.35 + 0.45 * k})`; c.lineWidth = 3; c.setLineDash([8, 6]);
+            c.beginPath(); c.moveTo(e.x, e.y); c.lineTo(e.x + Math.cos(e.ang) * L, e.y + Math.sin(e.ang) * L); c.stroke(); c.setLineDash([]);
+            if (e.st === 'windup') this.text(c, '!', e.x, e.y - 26, '#ff5a3c', 20, 'center', true);
+          }
+          this.ship(c, 'e' + e.id, e.x, e.y, e.ang, 13, e.flash > 0 ? '#ffffff' : '#3a2418', '#2a2724', time,
+            { ref: 60, wind: Wd.ang, guns: 1, masts: 1, sails: 0, oars: 1, oarN: 5, len: 1.15, flag: '#c22', trim: '#c22' });
+          const bw = e.r * 2, top = e.y - e.r * 2.1;
+          c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(e.x - bw / 2, top, bw, 4);
+          c.fillStyle = '#ff6b5a'; c.fillRect(e.x - bw / 2, top, bw * Math.max(0, e.hp / e.maxHp), 4);
+          continue;
+        }
         this.ship(c, 'e' + e.id, e.x, e.y, e.ang, big ? 23 : 14, e.flash > 0 ? '#ffffff' : (big ? '#4a1c1c' : '#5a3a26'), big ? '#b52a2a' : '#2a2724', time,
           { ref: 40, wind: Wd.ang, guns: big ? 4 : 2, masts: big ? 3 : 1, flag: '#111' });
         const bw = e.r * 2, top = e.y - e.r * 2.3;

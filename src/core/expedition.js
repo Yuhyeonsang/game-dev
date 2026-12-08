@@ -106,6 +106,37 @@ G.Exp = {
     return e;
   },
 
+  // 돌격선: approach(다가감) → windup(멈칫, 예고선) → charge(일직선 돌진, 선회 없음) → rest(쉼) 반복
+  raider(s, e, T, dt) {
+    const X = s.exp, P = X.p, E = G.BAL.exp;
+    e.st = e.st || 'approach'; e.stT = (e.stT || 0) + dt;
+    e.flash = Math.max(0, (e.flash || 0) - dt);
+    const dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy), bear = Math.atan2(dy, dx);
+    if (e.st === 'approach') {
+      e.ang = this.turnTo(e.ang, bear, T.turn * dt); e.spd = T.speed;
+      if (d < T.chargeDist && Math.abs(this.angDiff(bear, e.ang)) < 0.35 && e.y > 10) { e.st = 'windup'; e.stT = 0; }
+    } else if (e.st === 'windup') {
+      e.ang = this.turnTo(e.ang, bear, T.turn * 0.6 * dt); e.spd = T.speed * 0.15;
+      if (e.stT >= T.windup) { e.st = 'charge'; e.stT = 0; }
+    } else if (e.st === 'charge') {
+      e.spd = T.ramSpeed;
+      if (e.stT >= T.ramTime) { e.st = 'rest'; e.stT = 0; }
+    } else { e.spd = T.speed * 0.3; if (e.stT >= T.rest) { e.st = 'approach'; e.stT = 0; } }
+    e.x += Math.cos(e.ang) * e.spd * dt; e.y += Math.sin(e.ang) * e.spd * dt;
+    if (this.pushOutOfReefs(e, e.r, X.reefs) && e.st === 'charge') { e.st = 'rest'; e.stT = 0; } // 암초에 막히면 돌진 끝
+    e.x = Math.max(-30, Math.min(X.W + 30, e.x)); e.y = Math.max(-40, Math.min(X.H + 30, e.y));
+    if (e.st === 'charge' && d < e.r + E.shipR + 2) {
+      if (P.dashT <= 0) {
+        const dmg = T.dmg * X.mul.dmg;
+        P.hp -= dmg; X.shake = 0.45; X.hurt = (X.hurt || 0) + 1;
+        P.vx += Math.cos(e.ang) * 60; P.vy += Math.sin(e.ang) * 60;
+        X.fx.push({ type: 'hit', x: P.x, y: P.y, t: 0, life: 0.5 });
+        X.fx.push({ type: 'dmg', id: 'p', x: P.x, y: P.y - 14, n: Math.round(dmg), mine: true, t: 0, life: 0.9 });
+        e.hp = 0; e.rammed = true;
+      } else { e.st = 'rest'; e.stT = 0; } // 회피(무적) 중이면 스쳐 지나감
+    }
+  },
+
   damage(s, e, dmg) { e.hp -= dmg; e.flash = 0.12; },
 
   // 포탄 발사 (비유도): (x0,y0) → 목표 지점. 중간에 암초·연안이 있으면 거기 떨어짐
@@ -241,6 +272,7 @@ G.Exp = {
     // ── 적선: 측면을 내 쪽으로 돌려 현측 포격 ──
     for (const e of X.enemies) {
       const T = E[e.kind];
+      if (T.ram) { this.raider(s, e, T, dt); continue; }
       const tx = Math.max(30, Math.min(X.W - 30, P.x + e.side * e.keepX));
       const ty = Math.max(30, Math.min(X.H - 30, P.y - e.keepY));
       const dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy);
@@ -304,6 +336,7 @@ G.Exp = {
     for (const e of X.enemies) {
       if (e.hp > 0) continue;
       const T = E[e.kind];
+      if (e.rammed) { X.fx.push({ type: 'sink', x: e.x, y: e.y, gold: 0, t: 0, life: 0.9 }); continue; } // 들이받고 부서짐: 노획 없음
       X.loot.gold += Math.round(T.gold * X.mul.reward); X.loot.supplies += Math.round(T.supplies * X.mul.reward); X.kills++;
       if (e.kind === 'flagship') X.flagDown = true;
       X.fx.push({ type: 'sink', x: e.x, y: e.y, big: e.kind === 'flagship', gold: T.gold, t: 0, life: 0.9 });
@@ -313,7 +346,8 @@ G.Exp = {
     // ── 적 등장 ──
     if (X.t >= X.nextWave && X.t < E.duration - 10 && !(X.flagSpawned && E.noWavesWithFlag)) { // 기함이 나오면 증원 중단 (보스전 집중)
       const want = Math.min(E.maxAlive - X.enemies.length, 1 + Math.floor(X.t / E.waveGrowSec));
-      for (let i = 0; i < want; i++) this.spawn(s, 'sloop', 40 + R() * (X.W - 80), -20);
+      const RD = E.raider;
+      for (let i = 0; i < want; i++) this.spawn(s, X.lv >= RD.minLv && R() < RD.chance ? 'raider' : 'sloop', 40 + R() * (X.W - 80), -20);
       X.nextWave = X.t + E.waveEvery;
     }
     if (!X.flagSpawned && (X.t >= E.flagshipAt || X.kills >= E.flagshipKills)) {

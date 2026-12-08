@@ -114,7 +114,11 @@ G.BAL = {
   exp: {
     arenaW: 360, arenaH: 520,
     duration: 100,           // 최대 원정 시간(초). 기함 격침 시 조기 완료 → 실제 1~1.5분
-    flagshipAt: 55,          // 해적 기함 등장 시각
+    flagshipAt: 55,          // 해적 기함 등장 시각 (또는 flagshipKills척 격침 시 더 일찍)
+    flagshipKills: 8,
+    // 위험도 (2026-12-08): 기함을 격침해 완료하면 다음 단계 개방. 적 내구도 ×1.45^(단계-1), 적 피해 ×1.2^(단계-1)
+    // (내 화력이 강화·전투원으로 곱절로 크므로 지수), 보상 +20%/단계. 처음 제압한 단계마다 근해 '항로 안전도' +5% (교역 차익 보너스)
+    threat: { max: 10, hpGrowth: 1.45, dmgGrowth: 1.2, rewardPerLv: 0.2, safetyPerLv: 0.05 },
     shipR: 11,
     turnRate: 1.7,           // 선회 속도(rad/s) — 범선다운 느린 선회
     accel: 1.1, decel: 0.6,  // 가속·감속 반응(초당). 작을수록 묵직
@@ -128,8 +132,8 @@ G.BAL = {
     waveEvery: 7, waveGrowSec: 30, maxAlive: 5,
     // 적: 측면을 내 쪽으로 돌려 현측 포격. 포탄은 쏘는 순간 내 위치로 날아가 떨어짐 (flight초 동안 낙하 원 예고)
     sloop:    { hp: 30,  r: 12, speed: 40, turn: 1.4, keepX: 120, keepY: 70,  shotEvery: 3.4, flight: 1.4, dmg: 12, blast: 18, range: 300, halfArcDeg: 55, balls: 1, gold: 20, supplies: 2 },
-    flagship: { hp: 260, r: 20, speed: 28, turn: 0.9, keepX: 150, keepY: 110, shotEvery: 3.8, flight: 1.5, dmg: 16, blast: 20, range: 340, halfArcDeg: 60, balls: 3, spreadPx: 36, gold: 150, supplies: 12 },
-    clear: { gold: 500, perIdleMin: 10, supplies: 40 }, // 원정 완료 보너스: 금화 = 500 + 근해 분당 수익 × 10 (항상 방치 10분치 이상), 물자 40
+    flagship: { hp: 260, r: 20, speed: 28, turn: 0.9, keepX: 150, keepY: 110, shotEvery: 3.8, flight: 1.5, dmg: 16, blast: 20, range: 340, halfArcDeg: 60, balls: 3, spreadPx: 36, gold: 150, supplies: 10 },
+    clear: { gold: 500, perIdleMin: 6, supplies: 30 }, // 기함 격침 완료 보너스(× 위험도 보상 배율): 금화 = 500 + 근해 분당 수익 × 6, 물자 30. 기함 없이 시간만 버티면 '탈출' = 노획물만
     failKeep: 0.3,                        // 침몰(실패) 시 노획물 30%만 귀환
   },
 };

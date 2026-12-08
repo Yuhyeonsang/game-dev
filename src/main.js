@@ -10,7 +10,7 @@ G.Storage = {
 
 G.App = {
   s: null,
-  view: { tab: 'voyage', sheetOpen: true, selected: null, edit: null, fx: [], joy: null },
+  view: { tab: 'voyage', sheetOpen: true, selected: null, edit: null, fx: [], joy: null, expLv: {} },
 
   boot() {
     const now = Date.now();
@@ -96,9 +96,10 @@ G.App = {
   endExpedition(how) {
     const r = G.Exp.finish(this.s, how);
     this.view.joy = G.Input.joy = null;
-    const title = { clear: '🏆 원정 성공!', fail: '💥 침몰… 원정 실패', retreat: '⚓ 귀환' }[r.result];
-    const note = { clear: r.flagDown ? '해적 기함 격침!' : '해역을 버텨 냈습니다', fail: `노획물의 ${Math.round(G.BAL.exp.failKeep * 100)}%만 건졌습니다. 함선을 강화하고 다시 도전하세요`, retreat: '노획물을 모두 가지고 돌아왔습니다' }[r.result];
+    const title = { clear: `🏆 위험도 ${r.lv} 원정 성공!`, escape: '⛵ 탈출', fail: '💥 침몰… 원정 실패', retreat: '⚓ 귀환' }[r.result];
+    const note = { clear: '해적 기함 격침!', escape: '기함을 놓쳤지만 노획물은 모두 챙겼습니다. 기함을 격침해야 완료 보너스와 다음 위험도가 열려요', fail: `노획물의 ${Math.round(G.BAL.exp.failKeep * 100)}%만 건졌습니다. 함선을 강화하고 다시 도전하세요`, retreat: '노획물을 모두 가지고 돌아왔습니다' }[r.result];
     let html = `<h2>${title}</h2><p class="muted">${note} · ${Math.round(r.time)}초 · 격침 ${r.kills}척</p><p style="font-size:18px">💰 +${r.gold} &nbsp; 📦 +${r.supplies}</p>`;
+    if (r.newSafety) html += `<p>🛡 위험도 ${r.lv} 제압 · 근해 항로 안전도 +${Math.round(G.BAL.exp.threat.safetyPerLv * 100)}% (방치 교역 수익 영구 증가)${r.unlocked ? `<br>위험도 ${r.unlocked} 개방!` : ''}</p>`;
     if (r.newCrew) html += `<p>🎉 특수 동료 <b>${G.DATA.crewById[r.newCrew].name}</b> 영입!${this.s.party.includes(r.newCrew) ? ' (자동 편성)' : ' ([함대/동료]에서 편성)'}</p>`;
     G.Hud.modal(html);
     this.save();
@@ -119,10 +120,17 @@ G.App = {
         if (G.Sim.setRoute(s, v.edit)) { v.edit = null; H.toast('새 항로로 출항합니다'); this.save(); }
         else H.toast('항구를 2곳 이상, 같은 항구가 연달아 오지 않게');
         break;
-      case 'exp-start':
-        v.edit = null; v.selected = null; G.Input.joy = null;
-        G.Exp.start(s, arg);
+      case 'exp-lv': { // 위험도 고르기 (arg = 'zone:±1')
+        const [z, dl] = arg.split(':'), max = G.Exp.maxLv(s, z);
+        v.expLv[z] = Math.max(1, Math.min(max, (v.expLv[z] || max) + Number(dl)));
         break;
+      }
+      case 'exp-start': {
+        const [z, lv] = arg.split(':');
+        v.edit = null; v.selected = null; G.Input.joy = null;
+        G.Exp.start(s, z, Number(lv));
+        break;
+      }
       case 'retreat': if (s.exp) this.endExpedition('retreat'); break;
       case 'recruit': res(G.State.recruit(s, arg)); break;
       case 'party': res(G.State.toggleParty(s, arg)); break;

@@ -8,12 +8,21 @@
 var G = globalThis.G = globalThis.G || {};
 
 G.Exp = {
-  start(s, zoneId) {
+  // 고를 수 있는 위험도: 1 ~ (제압한 최고 + 1), 최대 threat.max
+  maxLv(s, zoneId) { return Math.min(G.BAL.exp.threat.max, ((s.zoneLv || {})[zoneId] || 0) + 1); },
+  // 위험도 배율: 적 내구도, 적 피해, 보상
+  lvMul(lv) {
+    const T = G.BAL.exp.threat, k = (lv || 1) - 1;
+    return { hp: Math.pow(T.hpGrowth, k), dmg: Math.pow(T.dmgGrowth, k), reward: 1 + T.rewardPerLv * k };
+  },
+
+  start(s, zoneId, lv) {
     const Z = G.DATA.zoneById[zoneId], E = G.BAL.exp, d = G.State.derived(s);
     if (!Z || s.exp) return null;
+    lv = Math.max(1, Math.min(this.maxLv(s, zoneId), Math.floor(lv) || this.maxLv(s, zoneId)));
     const A = Z.arena, w0 = A.wind ? A.wind.ang : -Math.PI / 2;
     s.exp = {
-      zone: zoneId, t: 0, W: E.arenaW, H: E.arenaH,
+      zone: zoneId, lv, mul: this.lvMul(lv), t: 0, W: E.arenaW, H: E.arenaH,
       p: {
         x: E.arenaW / 2, y: E.arenaH - 50, vx: 0, vy: 0, ang: -Math.PI / 2,
         hp: d.maxHp, maxHp: d.maxHp, fire: d.fire, speed: d.speed, guns: d.guns, reload: d.reload,
@@ -86,7 +95,7 @@ G.Exp = {
   spawn(s, kind, x, y) {
     const X = s.exp, T = G.BAL.exp[kind], R = () => G.State.rand(s);
     const e = {
-      id: X.nextId++, kind, x, y, hp: T.hp, maxHp: T.hp, r: T.r, ang: Math.PI / 2, spd: 0,
+      id: X.nextId++, kind, x, y, hp: T.hp * X.mul.hp, maxHp: T.hp * X.mul.hp, r: T.r, ang: Math.PI / 2, spd: 0,
       side: R() < 0.5 ? -1 : 1, keepX: T.keepX * (0.7 + 0.6 * R()), keepY: T.keepY * (0.3 + 0.9 * R()),
       cd: T.shotEvery * (0.6 + 0.5 * R()),
     };
@@ -244,7 +253,7 @@ G.Exp = {
         const n2 = T.balls || 1, px = -Math.sin(bear), py = Math.cos(bear);
         for (let i = 0; i < n2; i++) {
           const off = (i - (n2 - 1) / 2) * (T.spreadPx || 0);
-          this.shoot(X, 'e', e.x, e.y, P.x + px * off, P.y + py * off, T.flight, T.dmg, T.blast); // 지금 내 위치로 (비유도)
+          this.shoot(X, 'e', e.x, e.y, P.x + px * off, P.y + py * off, T.flight, T.dmg * X.mul.dmg, T.blast); // 지금 내 위치로 (비유도)
         }
         X.fx.push({ type: 'muzzle', x: e.x, y: e.y, ang: bear, n: n2, t: 0, life: 0.3 });
       }
@@ -272,7 +281,7 @@ G.Exp = {
     for (const e of X.enemies) {
       if (e.hp > 0) continue;
       const T = E[e.kind];
-      X.loot.gold += T.gold; X.loot.supplies += T.supplies; X.kills++;
+      X.loot.gold += Math.round(T.gold * X.mul.reward); X.loot.supplies += Math.round(T.supplies * X.mul.reward); X.kills++;
       if (e.kind === 'flagship') X.flagDown = true;
       X.fx.push({ type: 'sink', x: e.x, y: e.y, big: e.kind === 'flagship', gold: T.gold, t: 0, life: 0.9 });
     }
@@ -284,7 +293,7 @@ G.Exp = {
       for (let i = 0; i < want; i++) this.spawn(s, 'sloop', 40 + R() * (X.W - 80), -20);
       X.nextWave = X.t + E.waveEvery;
     }
-    if (!X.flagSpawned && X.t >= E.flagshipAt) {
+    if (!X.flagSpawned && (X.t >= E.flagshipAt || X.kills >= E.flagshipKills)) {
       X.flagSpawned = true;
       this.spawn(s, 'flagship', X.W / 2, -40);
       X.fx.push({ type: 'banner', text: '해적 기함 출현!', t: 0, life: 2 });
@@ -295,24 +304,31 @@ G.Exp = {
 
     // ── 종료 ──
     if (P.hp <= 0) { P.hp = 0; X.done = 'fail'; }
-    else if (X.flagDown || X.t >= E.duration) X.done = 'clear';
+    else if (X.flagDown) X.done = 'clear';
+    else if (X.t >= E.duration) X.done = 'escape'; // 기함을 못 잡고 시간만 버팀: 노획물만
   },
 
   // 완료 보너스 금화: 기본 + 근해 분당 수익 × perIdleMin (방치 수익이 커져도 원정이 늘 의미 있게)
-  clearGold(s) {
+  clearGold(s, lv) {
     const C = G.BAL.exp.clear;
-    return Math.round(C.gold + C.perIdleMin * G.Trade.estimate(s).goldPerSec * 60);
+    return Math.round((C.gold + C.perIdleMin * G.Trade.estimate(s).goldPerSec * 60) * this.lvMul(lv).reward);
   },
+  clearSupplies(lv) { return Math.round(G.BAL.exp.clear.supplies * this.lvMul(lv).reward); },
 
   // 원정 종료 정산: 'clear' | 'fail' | 'retreat'. 보상을 상태에 반영하고 요약을 돌려준다.
   finish(s, how) {
     const X = s.exp, E = G.BAL.exp;
     if (!X) return null;
     how = how || X.done || 'retreat';
-    const r = { result: how, gold: 0, supplies: 0, kills: X.kills, time: X.t, newCrew: null, flagDown: X.flagDown };
+    const r = { result: how, lv: X.lv, gold: 0, supplies: 0, kills: X.kills, time: X.t, newCrew: null, flagDown: X.flagDown, unlocked: 0 };
     if (how === 'clear') {
-      r.gold = X.loot.gold + this.clearGold(s); r.supplies = X.loot.supplies + E.clear.supplies;
+      r.gold = X.loot.gold + this.clearGold(s, X.lv); r.supplies = X.loot.supplies + this.clearSupplies(X.lv);
       s.stats.clears++;
+      s.zoneLv = s.zoneLv || {};
+      if (X.lv > (s.zoneLv[X.zone] || 0)) { // 새 위험도 제압 → 다음 단계 개방 + 항로 안전도
+        s.zoneLv[X.zone] = X.lv;
+        r.unlocked = X.lv < E.threat.max ? X.lv + 1 : 0; r.newSafety = true;
+      }
       if (!s.firstClear[X.zone]) {
         s.firstClear[X.zone] = true;
         const cid = G.DATA.zoneById[X.zone].firstClearCrew;
@@ -321,7 +337,7 @@ G.Exp = {
           if (s.party.length < G.BAL.crew.slots) s.party.push(cid);
         }
       }
-    } else if (how === 'retreat') {
+    } else if (how === 'retreat' || how === 'escape') {
       r.gold = X.loot.gold; r.supplies = X.loot.supplies;
     } else {
       r.gold = Math.floor(X.loot.gold * E.failKeep); r.supplies = Math.floor(X.loot.supplies * E.failKeep);

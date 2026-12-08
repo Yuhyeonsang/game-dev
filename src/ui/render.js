@@ -510,7 +510,15 @@ G.Render = {
     c.fillStyle = '#331414'; c.fillRect(14, 14, 120, 10);
     c.fillStyle = P.hp / P.maxHp > 0.3 ? '#5ad17a' : '#ff6b5a'; c.fillRect(14, 14, 120 * P.hp / P.maxHp, 10);
     this.text(c, `내구도 ${Math.ceil(P.hp)}/${P.maxHp}`, 14, 31, '#fff', 10, 'left');
-    this.text(c, `⏱ ${Math.ceil(remain)}초`, this.w / 2 + 10, 23, '#fff', 13, 'center', true);
+    this.text(c, `⏱ ${Math.ceil(remain)}초 · 위험도 ${X.lv || 1}`, this.w / 2 + 10, 23, '#fff', 13, 'center', true);
+    // 기함 등장 전: 남은 조건(시간 또는 격침 수) / 등장 후: 기함 내구도 막대
+    const flag = X.enemies.find(e => e.kind === 'flagship');
+    if (!X.flagSpawned) this.text(c, `기함 출현까지 ${Math.ceil(Math.max(0, E.flagshipAt - X.t))}초 또는 격침 ${Math.max(0, E.flagshipKills - X.kills)}척`, this.w / 2, 50, 'rgba(255,220,180,.85)', 11, 'center', true);
+    else if (flag) {
+      c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(this.w / 2 - 80, 44, 160, 12);
+      c.fillStyle = '#d24a3a'; c.fillRect(this.w / 2 - 78, 46, 156 * flag.hp / flag.maxHp, 8);
+      this.text(c, '☠ 해적 기함', this.w / 2, 68, '#ffb3a6', 11, 'center', true);
+    }
     this.text(c, `💰 +${X.loot.gold}  ☠ ${X.kills}`, this.w - 14, 23, '#ffd27a', 12, 'right', true);
     // 풍향계: 화살표 = 바람이 불어 가는 방향, 아래 = 지금 속도 배율
     const cx = this.w - 32, cy = 68;

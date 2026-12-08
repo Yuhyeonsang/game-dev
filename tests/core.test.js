@@ -200,20 +200,49 @@ test('암초가 포탄 궤적을 막음 (엄폐)', () => {
   assert(G.Exp.rayLen(0, 0, 0, 500, reefs) === 500);
 });
 
-test('원정 1회: 시간 경과로 완료 → 보상 + 첫 클리어 특수 동료 영입·편성', () => {
+test('원정: 기함 없이 시간만 버티면 탈출(노획물만, 보너스·동료·단계 개방 없음)', () => {
   const s = G.State.create(0);
   G.Exp.start(s, 'pirate_sea');
-  s.exp.p.hp = s.exp.p.maxHp = 1e6; // 생존 보장 (시간·보상 흐름만 검사)
-  const g0 = s.gold;
+  s.exp.p.hp = s.exp.p.maxHp = 1e6; s.exp.p.fire = 0; // 생존 보장, 격침 없음
   let t = 0;
   while (!s.exp.done && t < 200) { G.Exp.step(s, 1 / 30, {}); t += 1 / 30; }
-  assert(s.exp.done === 'clear', 'done=' + s.exp.done + ' t=' + t.toFixed(1));
-  assert(t >= 55 && t <= 101, '1~2분 분량 t=' + t.toFixed(1));
+  assert(s.exp.done === 'escape' && t >= 99 && t <= 101, 'done=' + s.exp.done + ' t=' + t.toFixed(1));
   const r = G.Exp.finish(s);
-  assert(r.result === 'clear' && r.newCrew === 'heuksu' && s.crew.heuksu && s.party.includes('heuksu'));
+  assert(r.gold === 0 && r.newCrew === null && !s.zoneLv.pirate_sea && !s.crew.heuksu);
+});
+
+test('원정: 기함 격침 = 완료 → 보너스 + 첫 돌파 특수 동료 + 위험도 2 개방 + 항로 안전도', () => {
+  const s = G.State.create(0);
+  const tb0 = G.State.derived(s).tradeBonus;
+  assert(G.Exp.maxLv(s, 'pirate_sea') === 1);
+  G.Exp.start(s, 'pirate_sea', 5); // 개방 안 된 단계는 최고 개방 단계로 제한
+  assert(s.exp.lv === 1);
+  s.exp.p.hp = s.exp.p.maxHp = 1e6;
+  for (let i = 0; i < 8; i++) s.exp.enemies.push({ hp: 0, kind: 'sloop', x: 0, y: 0, r: 10 }); // 8척 격침 → 기함 조기 등장
+  G.Exp.step(s, 1 / 30, {});
+  assert(s.exp.kills === 8 && s.exp.flagSpawned && s.exp.t < 1, '격침 수로 기함 조기 등장');
+  const g0 = s.gold;
+  s.exp.enemies.find(e => e.kind === 'flagship').hp = 0;
+  G.Exp.step(s, 1 / 30, {});
+  assert(s.exp.done === 'clear');
+  const r = G.Exp.finish(s);
+  assert(r.newCrew === 'heuksu' && s.crew.heuksu && s.party.includes('heuksu'));
+  assert(r.unlocked === 2 && s.zoneLv.pirate_sea === 1 && G.Exp.maxLv(s, 'pirate_sea') === 2);
   assert(s.gold >= g0 + G.BAL.exp.clear.gold && r.supplies >= G.BAL.exp.clear.supplies && s.exp === null);
-  s.exp = null; G.Exp.start(s, 'pirate_sea'); s.exp.done = 'clear';
-  assert(G.Exp.finish(s).newCrew === null, '두 번째 클리어엔 동료 없음');
+  assert(Math.abs(G.State.derived(s).tradeBonus - tb0 - G.BAL.exp.threat.safetyPerLv) < 1e-9, '항로 안전도 +5%');
+  G.Exp.start(s, 'pirate_sea', 1); s.exp.done = 'clear';
+  const r2 = G.Exp.finish(s);
+  assert(r2.newCrew === null && r2.unlocked === 0 && s.zoneLv.pirate_sea === 1, '낮은 단계 재완료는 개방·동료 없음');
+});
+
+test('위험도: 단계가 오르면 적 내구도·피해와 보상이 함께 커짐', () => {
+  const s = G.State.create(0); s.zoneLv = { pirate_sea: 4 };
+  G.Exp.start(s, 'pirate_sea', 5);
+  const e5 = G.Exp.spawn(s, 'sloop', 100, 100), X5 = s.exp; s.exp = null;
+  G.Exp.start(s, 'pirate_sea', 1);
+  const e1 = G.Exp.spawn(s, 'sloop', 100, 100);
+  assert(X5.lv === 5 && e5.maxHp > e1.maxHp * 2, `${e5.maxHp} vs ${e1.maxHp}`);
+  assert(G.Exp.clearSupplies(5) > G.Exp.clearSupplies(1) && G.Exp.clearGold(s, 5) > G.Exp.clearGold(s, 1));
 });
 
 test('원정 실패: 노획물 30%만 귀환, 근해 진행은 유지', () => {

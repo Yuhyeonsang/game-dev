@@ -16,7 +16,8 @@ G.State = {
       voyage: null,
       log: [],           // 정산 내역 (최신이 앞)
       firstClear: {},
-      docks: 0,          // 누적 입항 횟수 (물자 확정 주기용)    // 위험 해역 첫 클리어 여부
+      docks: 0,
+      zoneLv: {},        // 위험 해역별 제압한 최고 위험도 (0 = 아직 없음)          // 누적 입항 횟수 (물자 확정 주기용)    // 위험 해역 첫 클리어 여부
       stats: { tradeProfit: 0, bounty: 0, expeditions: 0, clears: 0 },
       savedAt: nowMs || 0,
       exp: null,
@@ -48,8 +49,15 @@ G.State = {
       guns: Math.min(B.maxGuns, guns),                                            // 현당 동시 발사 포탄 수
       reload: Math.max(B.minReload, B.baseReload / (1 + B.reloadPerLv * gunLv)),  // 현측 포 재장전(초)
       daysPerSec: G.BAL.voyage.daysPerSec * (1 + G.BAL.voyage.sailSpeedPerLv * s.ship.sail),
-      tradeBonus: trade,
+      tradeBonus: trade + this.safety(s),
+      safety: this.safety(s),
     };
+  },
+
+  // 항로 안전도: 제압한 위험도 단계 합 × safetyPerLv (근해 교역 차익 보너스)
+  safety(s) {
+    let n = 0; for (const k in (s.zoneLv || {})) n += s.zoneLv[k];
+    return n * G.BAL.exp.threat.safetyPerLv;
   },
 
   canPay(s, c) { return s.gold >= c.gold && s.supplies >= c.supplies; },

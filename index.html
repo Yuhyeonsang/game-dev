@@ -46,7 +46,8 @@
   #b-dash { flex: 1; background: #2f7d9a; }
   #b-sail { flex: 1.4; background: #4f6b3a; font-size: 16px; }
   #b-sail.oar { background: #7a5a2e; }
-  .abtn.ready { box-shadow: 0 0 0 2px #ffd27a inset; }
+  .abtn.ready { box-shadow: 0 0 0 2px #ffd27a inset; animation: readyPulse 0.9s ease-in-out infinite; }
+  @keyframes readyPulse { 50% { box-shadow: 0 0 0 3px #ffd27a inset, 0 0 12px #ffd27a; } }
 
   /* 탭 시트 */
   #sheet { flex: 0 0 auto; max-height: 42vh; overflow-y: auto; touch-action: pan-y; background: #0f2a42; border-top: 1px solid #1d3a55; padding: 10px 12px 14px; }

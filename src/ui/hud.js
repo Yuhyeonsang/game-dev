@@ -47,7 +47,10 @@ G.Hud = {
       const want = G.Exp.bestMode(s.exp) === 'sail';
       $('b-sail').classList.toggle('oar', !P.sails);
       $('b-sail').classList.toggle('ready', want !== P.sails);
-      const lbl = P.sails ? (P.sailK < 1 ? '⛵ 돛 펴는 중' : '⛵ 돛 펴짐') : (P.sailK > 0 ? '🚣 돛 접는 중' : '🚣 노 젓기');
+      // 지금 모드와 속도 배율, 그리고 바꾸는 게 나으면 '탭: 노/돛'
+      const rel = Math.abs(G.Exp.angDiff(P.ang, s.exp.wind.ang)) * 180 / Math.PI, wn = rel < 45 ? '순풍' : rel < 110 ? '옆바람' : '맞바람';
+      const lbl = (P.sails ? (P.sailK < 1 ? '⛵ 돛 펴는 중' : `⛵ 돛 ×${P.eff.toFixed(1)} ${wn}`) : (P.sailK > 0 ? '🚣 돛 접는 중' : `🚣 노 ×${P.eff.toFixed(1)}`))
+        + (want !== P.sails ? (P.sails ? ' · 탭: 노' : ' · 탭: 돛') : '');
       if ($('sail-label').textContent !== lbl) $('sail-label').textContent = lbl;
     }
   },

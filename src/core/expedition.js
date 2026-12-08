@@ -179,7 +179,7 @@ G.Exp = {
     // ── 조타: 스틱 방향으로 선회, 뱃머리 방향으로만 전진 ──
     let mx = inp.mx || 0, my = inp.my || 0;
     const m = Math.min(1, Math.hypot(mx, my));
-    if (m > 0.2) P.ang = this.turnTo(P.ang, Math.atan2(my, mx), E.turnRate * dt);
+    if (m > 0.2) P.ang = this.turnTo(P.ang, Math.atan2(my, mx), E.turnRate * (1 + ((E.sail.oarTurn || 1) - 1) * (1 - P.sailK)) * dt); // 노를 저으면 더 빨리 돎
     if (inp.sail) { P.sails = !P.sails; P.autoHold = 3; } // 수동으로 바꾸면 자동 전환은 3초 쉼
     // 돛 자동 전환(설정, 비교용 — SPEC 10장 미결): 반대 모드가 10% 넘게 빠른 상태가 0.6초 이어지면 전환
     P.autoHold = Math.max(0, (P.autoHold || 0) - dt);

@@ -140,16 +140,20 @@ G.Render = {
   // 배 한 척: 항적 → 그림자 → 노(먼 쪽) → 선체(옆면·포문·갑판·선실) → 돛대·돛(바람 쪽으로 돌아감)·깃발 → 뱃머리 물보라
   // key: 항적 구분용. o: { spd 0~1 | ref, noWake, sails 0~1(펼친 정도), oars 0~1, wind(바람 방향), guns(현당 포문),
   //                       masts 1~3, swell 0~1(롤 증폭), flag(깃발 색) }
-  // 내 배 외형: 강화가 눈에 보이게 (충돌 크기는 그대로, 그림만)
-  // 선체 Lv → 선체 색이 짙어짐 · 돛 Lv 5+ → 돛대 3개 · 화물칸 Lv → 조금 커짐 · 강화 합 20+ → 금빛 깃발
+  // 내 배 외형: 강화 합(선체+대포+돛+화물칸, 0~40)으로 4단계 — 쌍돛 범선 → 브리그 → 갤리언 → 대형 기함
+  // 단계마다 선체가 길어지고, 도장 띠·윗돛·높은 고물 성채·장식기·문장·고물 등불·노 수가 늘어남 (충돌 크기는 그대로)
   myLook(s) {
-    const L = s.ship, k = Math.min(1, L.hull / 10);
-    const mix = (a, b) => Math.round(a + (b - a) * k);
+    const L = s.ship, sum = L.hull + L.cannon + L.sail + L.hold;
+    const tier = sum >= 30 ? 3 : sum >= 18 ? 2 : sum >= 8 ? 1 : 0;
     return {
-      hull: `rgb(${mix(138, 92)},${mix(90, 50)},${mix(43, 28)})`,
-      masts: L.sail >= 5 ? 3 : 2,
-      grow: Math.min(10, L.hold) * 0.2,
-      flag: L.hull + L.cannon + L.sail + L.hold >= 20 ? '#e0b030' : '#2b6cd6',
+      tier, name: ['쌍돛 범선', '브리그', '갤리언', '대형 기함'][tier],
+      hull: ['#8a5a2b', '#93602f', '#7a4424', '#6a3520'][tier],
+      sail: ['#f5f0e0', '#f7f2e4', '#fbf6ea', '#fffaf0'][tier],
+      trim: [null, '#2f8f9f', '#b8322d', '#e0b030'][tier],
+      masts: tier >= 2 ? 3 : 2, top: tier >= 1, castle: tier >= 2, pennant: tier >= 2, emblem: tier >= 3, lamp: tier >= 3,
+      len: 1 + tier * 0.13, oarN: 4 + tier,
+      grow: tier * 1.6 + Math.min(10, L.hold) * 0.12,
+      flag: tier >= 3 ? '#e0b030' : '#2b6cd6',
     };
   },
 
@@ -171,7 +175,8 @@ G.Render = {
       return [x + (ca * u2 - sa * v2) * s, by + (sa * u2 + ca * v2) * s * K - z2 * s * ZK];
     };
     const flat = (u, v, ox, oy) => [x + (ca * u - sa * v) * s + ox, y + (sa * u + ca * v) * s * K + oy];
-    const H = this.HULL, sails = o.sails != null ? o.sails : 1, oars = o.oars || 0;
+    const len = o.len || 1, sails = o.sails != null ? o.sails : 1, oars = o.oars || 0;
+    const H = len === 1 ? this.HULL : this.HULL.map(p => [p[0] * len, p[1]]);
 
     // 그림자 (빛은 좌상단) + 흘수선 거품
     c.fillStyle = 'rgba(0,10,20,.3)';
@@ -184,8 +189,9 @@ G.Render = {
     if (oars > 0.05) {
       c.strokeStyle = `rgba(90,60,30,${oars})`; c.lineWidth = Math.max(1, s * 0.07); c.lineCap = 'round';
       c.beginPath();
-      for (const sd of [-1, 1]) for (let i = 0; i < 4; i++) {
-        const u = 0.45 - i * 0.3, sweep = Math.sin(time * 4.5 + i * 0.5) * 0.2 * oars;
+      const on = o.oarN || 4;
+      for (const sd of [-1, 1]) for (let i = 0; i < on; i++) {
+        const u = (0.5 - i * (1.2 / (on - 1))) * len, sweep = Math.sin(time * 4.5 + i * 0.5) * 0.2 * oars;
         const a = pr(u, sd * 0.32, 0.2), b = pr(u - 0.05 + sweep, sd * (0.34 + 0.45 * oars), 0.02);
         c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]);
       }
@@ -198,14 +204,14 @@ G.Render = {
       c.strokeStyle = `rgba(255,255,255,${0.3 + spd * 0.45})`; c.lineWidth = Math.max(1, s * 0.09); c.lineCap = 'round';
       c.beginPath();
       for (const sd of [-1, 1]) {
-        const a = pr(1.06, 0, 0), m = pr(0.85, sd * 0.3, 0), b = pr(0.55 - L * 0.4, sd * (0.42 + L * 0.5 * (sd > 0 ? fl : 1.7 - fl)), 0);
+        const a = pr(1.06 * len, 0, 0), m = pr(0.85 * len, sd * 0.3, 0), b = pr(0.55 * len - L * 0.4, sd * (0.42 + L * 0.5 * (sd > 0 ? fl : 1.7 - fl)), 0);
         c.moveTo(a[0], a[1]); c.quadraticCurveTo(m[0], m[1], b[0], b[1]);
       }
       c.stroke(); c.lineCap = 'butt';
       const ga = c.globalAlpha;
       c.fillStyle = '#fff';
       for (let i = 0; i < 4; i++) {
-        const k = ((time * 2.5 + i * 0.25 + ph) % 1), sd = i % 2 ? 1 : -1, p = pr(0.85 - k * 0.5, sd * (0.32 + k * L), k * (1 - k) * 0.6);
+        const k = ((time * 2.5 + i * 0.25 + ph) % 1), sd = i % 2 ? 1 : -1, p = pr(0.85 * len - k * 0.5, sd * (0.32 + k * L), k * (1 - k) * 0.6);
         c.globalAlpha = ga * (1 - k) * (0.4 + 0.5 * spd);
         c.beginPath(); c.arc(p[0], p[1], Math.max(0.8, s * 0.06), 0, Math.PI * 2); c.fill();
       }
@@ -222,21 +228,48 @@ G.Render = {
     for (const sd of [-1, 1]) {
       if (ca * sd < 0.08) continue; // 그 현의 바깥쪽 법선(지면 y)이 카메라를 향할 때만
       for (let i = 0; i < guns; i++) {
-        const u = guns === 1 ? 0.05 : 0.5 - i * (1.0 / (guns - 1)), p = pr(u, sd * 0.36, 0.17);
+        const u = (guns === 1 ? 0.05 : 0.5 - i * (1.0 / (guns - 1))) * len, p = pr(u, sd * 0.36, 0.17);
         c.fillRect(p[0] - gs / 2, p[1] - gs / 2, gs, gs);
+      }
+    }
+    // 도장 띠 (2단계 이상): 보이는 현에 색 띠
+    if (o.trim) {
+      c.strokeStyle = o.trim; c.lineWidth = Math.max(1.5, s * 0.07);
+      for (let i = 0; i < H.length; i++) {
+        const p0 = H[i], p1 = H[(i + 1) % H.length], nu = p1[1] - p0[1], nv = -(p1[0] - p0[0]);
+        if ((sa * nu + ca * nv) / (Math.hypot(nu, nv) || 1) < 0.02) continue;
+        const q1 = pr(p0[0], p0[1], 0.27), q2 = pr(p1[0], p1[1], 0.27);
+        c.beginPath(); c.moveTo(q1[0], q1[1]); c.lineTo(q2[0], q2[1]); c.stroke();
       }
     }
     // 갑판 테두리(뱃전)
     c.strokeStyle = 'rgba(255,235,200,.55)'; c.lineWidth = Math.max(1, s * 0.06);
     c.beginPath(); H.forEach((p, i) => { const q = pr(p[0], p[1], 0.34); i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]); }); c.closePath(); c.stroke();
-    this.prism(c, pr, ca, sa, this.CABIN, 0.34, 0.56, 1, hull, this.shade(hull, 1.15), 0);
+    const CAB = len === 1 ? this.CABIN : this.CABIN.map(p => [p[0] * len, p[1]]), cz = o.castle ? 0.78 : 0.56;
+    this.prism(c, pr, ca, sa, CAB, 0.34, cz, 1, hull, this.shade(hull, 1.15), o.castle ? 0.56 : 0);
+    if (o.castle) { // 고물 성채: 난간(장식 색)과 창문
+      c.strokeStyle = o.trim || 'rgba(255,235,200,.6)'; c.lineWidth = Math.max(1, s * 0.05);
+      c.beginPath(); CAB.forEach((p, i) => { const q = pr(p[0], p[1], cz + 0.05); i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]); }); c.closePath(); c.stroke();
+      c.fillStyle = o.lamp ? '#ffd98a' : 'rgba(30,20,10,.8)';
+      const ws = Math.max(1.2, s * 0.07);
+      for (const sd of [-1, 1]) {
+        if (ca * sd < 0.08) continue;
+        for (const u of [-0.5, -0.65]) { const q = pr(u * len, sd * 0.29, 0.66); c.fillRect(q[0] - ws / 2, q[1] - ws / 2, ws, ws); }
+      }
+    }
+    if (o.lamp) { // 고물 등불
+      const q = pr(-0.84 * len, 0, cz + 0.25), gl = 0.75 + 0.25 * Math.sin(time * 5 + ph);
+      const lg = c.createRadialGradient(q[0], q[1], 0, q[0], q[1], s * 0.5);
+      lg.addColorStop(0, `rgba(255,220,130,${0.8 * gl})`); lg.addColorStop(1, 'rgba(255,220,130,0)');
+      c.fillStyle = lg; c.fillRect(q[0] - s * 0.5, q[1] - s * 0.5, s, s);
+    }
     // 뱃머리 기움 돛대
     c.strokeStyle = 'rgba(45,28,12,.95)'; c.lineWidth = Math.max(1, s * 0.07);
-    let a = pr(0.9, 0, 0.36), b = pr(1.45, 0, 0.62);
+    let a = pr(0.9 * len, 0, 0.36), b = pr(1.45 * len, 0, 0.62);
     c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
 
     // 돛대 + 돛: 뒤쪽(화면 위쪽) 돛대부터
-    const nm = o.masts || 1, mu = nm === 1 ? [0.05] : nm === 2 ? [0.38, -0.22] : [0.52, 0.05, -0.4];
+    const nm = o.masts || 1, mu = (nm === 1 ? [0.05] : nm === 2 ? [0.38, -0.22] : [0.52, 0.05, -0.4]).map(u => u * len);
     const order = mu.map((u, i) => ({ u, i, d: sa * u })).sort((p, q) => p.d - q.d);
     const rel = o.wind != null ? this.angDelta(o.wind, ang) : 0;
     const brace = Math.max(-0.7, Math.min(0.7, rel * 0.45));        // 활대를 바람 쪽으로 돌림
@@ -244,11 +277,11 @@ G.Render = {
     const seeFront = sa * fu + ca * fv > 0;                         // 돛 앞(부푼 쪽)이 카메라를 향하나
     const bulge = (0.06 + 0.2 * spd) * sails;
     for (const m of order) {
-      const top = nm === 3 && m.i === 1 ? 1.85 : 1.6, w = (m.i === 1 && nm === 3 ? 0.56 : 0.5);
+      const top = (nm === 3 && m.i === 1 ? 1.85 : 1.6) + (o.top ? 0.45 : 0), w = (m.i === 1 && nm === 3 ? 0.56 : 0.5) * (o.top ? 1.08 : 1);
       a = pr(m.u, 0, 0.34); b = pr(m.u, 0, top + 0.12);
       c.strokeStyle = 'rgba(45,28,12,.95)'; c.lineWidth = Math.max(1, s * 0.08);
       c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
-      const zt = top - 0.12, zb = zt - (zt - 0.66) * sails;
+      const zt = (o.top ? top - 0.55 : top - 0.12), zb = zt - (zt - 0.66) * sails;
       const TL = pr(m.u - yu * w, -yv * w, zt), TR = pr(m.u + yu * w, yv * w, zt);
       if (sails < 0.15) { // 접은 돛: 활대에 말린 묶음
         c.strokeStyle = sail; c.lineWidth = Math.max(1.5, s * 0.13); c.lineCap = 'round';
@@ -260,6 +293,31 @@ G.Render = {
         c.beginPath(); c.moveTo(TL[0], TL[1]); c.quadraticCurveTo(CT[0], CT[1], TR[0], TR[1]);
         c.lineTo(BR[0], BR[1]); c.quadraticCurveTo(CB[0], CB[1], BL[0], BL[1]); c.closePath(); c.fill();
         c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = 1; c.stroke();
+        if (o.emblem && m.i === (nm === 3 ? 1 : 0) && seeFront && sails > 0.6) { // 큰 돛 문장
+          const ce = pr(m.u + fu * bulge * 1.4, fv * bulge * 1.4, (zt + zb) / 2);
+          c.fillStyle = o.trim; c.beginPath(); c.arc(ce[0], ce[1], s * 0.16, 0, Math.PI * 2); c.fill();
+          c.strokeStyle = '#7a1f1a'; c.lineWidth = Math.max(1, s * 0.05); c.beginPath();
+          c.moveTo(ce[0], ce[1] - s * 0.1); c.lineTo(ce[0], ce[1] + s * 0.1); c.moveTo(ce[0] - s * 0.1, ce[1]); c.lineTo(ce[0] + s * 0.1, ce[1]); c.stroke();
+        }
+      }
+      if (o.top) { // 윗돛: 큰 돛 위에 작은 돛 하나 더 (돛을 접으면 같이 접힘)
+        const tw = w * 0.72, t2 = top - 0.04, b2 = zt + 0.06, z2 = t2 - (t2 - b2) * sails;
+        const UL = pr(m.u - yu * tw, -yv * tw, t2), UR = pr(m.u + yu * tw, yv * tw, t2);
+        if (sails < 0.15) { c.strokeStyle = sail; c.lineWidth = Math.max(1.2, s * 0.1); c.lineCap = 'round'; c.beginPath(); c.moveTo(UL[0], UL[1]); c.lineTo(UR[0], UR[1]); c.stroke(); c.lineCap = 'butt'; }
+        else {
+          const LL = pr(m.u - yu * tw * 0.9, -yv * tw * 0.9, z2), LR = pr(m.u + yu * tw * 0.9, yv * tw * 0.9, z2), CU = pr(m.u + fu * bulge * 1.6, fv * bulge * 1.6, z2 - 0.03);
+          c.fillStyle = seeFront ? sail : this.shade(sail, 0.8);
+          c.beginPath(); c.moveTo(UL[0], UL[1]); c.lineTo(UR[0], UR[1]); c.lineTo(LR[0], LR[1]); c.quadraticCurveTo(CU[0], CU[1], LL[0], LL[1]); c.closePath(); c.fill();
+          c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = 1; c.stroke();
+        }
+        c.strokeStyle = 'rgba(45,28,12,.9)'; c.lineWidth = Math.max(1, s * 0.04);
+        c.beginPath(); c.moveTo(UL[0], UL[1]); c.lineTo(UR[0], UR[1]); c.stroke();
+      }
+      if (o.pennant && m.i !== (nm === 3 ? 1 : 0)) { // 장식기: 길고 가는 삼각기
+        const fa = o.wind != null ? o.wind : ang + Math.PI, fl = Math.sin(time * 11 + ph + m.i) * 0.3, L2 = s * 0.6;
+        const fx = Math.cos(fa), fy = Math.sin(fa) * K;
+        c.fillStyle = o.trim || '#c33';
+        c.beginPath(); c.moveTo(b[0], b[1]); c.lineTo(b[0] + fx * L2 - fy * L2 * fl, b[1] + fy * L2 + fx * L2 * fl + s * 0.03); c.lineTo(b[0], b[1] + s * 0.08); c.closePath(); c.fill();
       }
       c.strokeStyle = 'rgba(45,28,12,.9)'; c.lineWidth = Math.max(1, s * 0.05); // 활대
       c.beginPath(); c.moveTo(TL[0], TL[1]); c.lineTo(TR[0], TR[1]); c.stroke();
@@ -362,8 +420,8 @@ G.Render = {
       const ang = sp.docked ? -Math.PI / 2 : Math.atan2(Math.sin(sp.ang) * (this.h - 80), Math.cos(sp.ang) * (this.w - 88));
       // 정박 위치(+20,+8)로 순간이동하면 항적이 자동으로 끊김. 정박 중엔 속력 0, 항해 중엔 일정 속력
       const lk = this.myLook(s);
-      this.ship(c, 'map', q.x + (sp.docked ? 20 : 0), q.y + bob + (sp.docked ? 8 : 0), ang, 13 + lk.grow * 0.7, lk.hull, '#f5f0e0', time,
-        { spd: sp.docked ? 0 : 0.75, noWake: sp.docked, masts: lk.masts, sails: sp.docked ? 0 : 1, flag: lk.flag });
+      this.ship(c, 'map', q.x + (sp.docked ? 20 : 0), q.y + bob + (sp.docked ? 8 : 0), ang, 13 + lk.grow * 0.7, lk.hull, lk.sail, time,
+        Object.assign({}, lk, { spd: sp.docked ? 0 : 0.75, noWake: sp.docked, sails: sp.docked ? 0 : 1, oars: 0 }));
       if (s.voyage.cargo && !sp.docked) this.text(c, G.DATA.goodById[s.voyage.cargo.good].icon, q.x + 14, q.y - 14, '#fff', 12);
     }
 
@@ -500,11 +558,22 @@ G.Render = {
     const ships = X.enemies.map(e => ({ y: e.y, e })); ships.push({ y: P.y, me: true }); ships.sort((a, b) => a.y - b.y);
     for (const it of ships) {
       if (it.me) {
+        if (P.sailK > 0.9 && P.eff >= 1.2) { // 순풍 가속: 배 주위로 바람 줄기가 앞질러 감
+          const wx = Math.cos(P.ang), wy = Math.sin(P.ang), k = Math.min(1, (P.eff - 1.2) / 0.2 + 0.4);
+          c.strokeStyle = `rgba(220,245,255,${0.45 * k})`; c.lineWidth = 1.6; c.lineCap = 'round';
+          c.beginPath();
+          for (let i = 0; i < 5; i++) {
+            const ph2 = (time * 1.8 + i * 0.37) % 1, side = (i - 2) * 9, d = -30 + ph2 * 70;
+            const px = P.x + wx * d - wy * side, py = P.y + wy * d + wx * side;
+            c.moveTo(px, py); c.lineTo(px - wx * 14, py - wy * 14);
+          }
+          c.stroke(); c.lineCap = 'butt';
+        }
         const blink = P.dashT > 0 || (P.hitCd > 0 && Math.floor(time * 20) % 2 === 0);
         c.globalAlpha = blink ? 0.55 : 1;
         const lk = this.myLook(s);
-        this.ship(c, 'me', P.x, P.y, P.ang, 17 + lk.grow, lk.hull, '#f5f0e0', time,
-          { ref: P.speed, sails: P.sailK, oars: 1 - P.sailK, wind: Wd.ang, guns: P.guns, masts: lk.masts, swell: P.swell, flag: lk.flag });
+        this.ship(c, 'me', P.x, P.y, P.ang, 17 + lk.grow, lk.hull, lk.sail, time,
+          Object.assign({}, lk, { ref: P.speed, sails: P.sailK, oars: 1 - P.sailK, wind: Wd.ang, guns: P.guns, swell: P.swell }));
         c.globalAlpha = 1;
       } else {
         const e = it.e, big = e.kind === 'flagship';
@@ -596,7 +665,8 @@ G.Render = {
     this.text(c, this.windLabel(X), cx, cy + 30, '#bfe6ff', 10, 'center', true);
     const best = G.Exp.bestMode(X), mode = P.sails ? 'sail' : 'oar';
     this.text(c, `${P.sails ? '⛵ 돛' : '🚣 노'} ×${P.eff.toFixed(2)}`, cx, cy + 44, mode === best ? '#fff' : '#ffb36b', 11, 'center', true);
-    if (mode !== best && X.t > 1) this.text(c, P.sails ? '역풍! 돛을 접고 노로' : '바람을 받을 수 있어요: 돛을 펴세요', this.w / 2, this.h - 46, '#ffb36b', 12, 'center', true);
+    const se = G.Exp.sailEff(G.Exp.angDiff(P.ang, Wd.ang));
+    if (mode !== best && X.t > 1) this.text(c, P.sails ? '맞바람! 돛을 접고 노로 (노는 선회도 빨라요)' : `바람을 받을 수 있어요: 돛을 펴면 ×${se.toFixed(1)}`, this.w / 2, this.h - 46, '#ffb36b', 12, 'center', true);
     const ban = X.fx.find(fx => fx.type === 'banner');
     if (ban) this.text(c, ban.text, this.w / 2, 70, ban.color || '#ff7a66', 18, 'center', true);
     if (X.t < 4) this.text(c, '드래그로 조타 · 적을 옆구리(현측)에 두면 포격 · 붉은 낙하 원을 피하기', this.w / 2, this.h - 24, '#fff', 11, 'center', true);
@@ -622,6 +692,6 @@ G.Render = {
   },
   windLabel(X) {
     const rel = Math.abs(G.Exp.angDiff(X.p.ang, X.wind.ang)) * 180 / Math.PI;
-    return `${G.Exp.windName(X.wind.ang)} · ${rel < 60 ? '순풍' : rel < 115 ? '옆바람' : '역풍'}`;
+    return `${G.Exp.windName(X.wind.ang)} · ${rel < 45 ? '순풍' : rel < 110 ? '옆바람' : '맞바람'}`;
   },
 };

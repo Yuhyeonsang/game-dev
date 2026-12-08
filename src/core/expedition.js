@@ -410,7 +410,7 @@ G.Exp = {
     const X = s.exp, E = G.BAL.exp;
     if (!X) return null;
     how = how || X.done || 'retreat';
-    const r = { result: how, zone: X.zone, lv: X.lv, gold: 0, supplies: 0, kills: X.kills, time: X.t, newCrew: null, flagDown: X.flagDown, unlocked: 0 };
+    const r = { result: how, zone: X.zone, lv: X.lv, gold: 0, supplies: 0, kills: X.kills, barrels: X.barrelsGot || 0, time: X.t, newCrew: null, flagDown: X.flagDown, unlocked: 0 };
     s.stats.sunk = (s.stats.sunk || 0) + X.kills; // 항해 일지: 원정에서 격침한 배 누적
     if (how === 'clear') {
       const first = this.isFirst(s, X.zone, X.lv);

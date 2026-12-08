@@ -17,7 +17,7 @@ G.State = {
       voyage: null,
       log: [],           // 정산 내역 (최신이 앞)
       firstClear: {},
-      settings: { autoSail: false }, // 돛 자동 전환 (기본 수동, 비교 시험용)
+      settings: { autoSail: false, vibrate: true }, // 돛 자동 전환 (기본 수동, 비교 시험용)
       quest: 0,          // 첫 세션 안내 목표 진행 (G.Quest)
       docks: 0, clockDebt: 0, // 시계를 뒤로 돌린 만큼의 초 (Sim.elapsed)
       demand: {},        // 항구.품목 → 수요(판매가 배율, 없으면 1). 수요 포화
@@ -156,6 +156,7 @@ G.State = {
       s.ship = Object.assign({ hull: 0, cannon: 0, sail: 0, hold: 0 }, o.ship);
       for (const k in s.ship) s.ship[k] = Math.floor(num(s.ship[k], 0));
       s.stats = Object.assign(def.stats, o.stats); // 새로 생긴 통계 항목은 0으로
+      s.settings = Object.assign(def.settings, o.settings);
       s.party = (o.party || []).filter(id => s.crew[id] && G.DATA.crewById[id]);
       s.office = (o.office || []).filter(id => s.crew[id] && G.DATA.crewById[id] && !s.party.includes(id));
       if (!o.office) { // 2026-12-08 이전 저장: 한 편성에 있던 상인은 상관으로 옮김

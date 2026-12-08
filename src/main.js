@@ -120,7 +120,7 @@ G.App = {
     if (s.exp && !view.paused) {
       G.Exp.step(s, dt, G.Input.read());
       if (s.exp.hurt !== view.hurt) { // 피격 진동 (지원하는 폰만)
-        if (view.hurt != null && navigator.vibrate) try { navigator.vibrate(50); } catch (e) { /* 무시 */ }
+        if (view.hurt != null && navigator.vibrate && !(s.settings && s.settings.vibrate === false)) try { navigator.vibrate(50); } catch (e) { /* 무시 */ }
         view.hurt = s.exp.hurt;
       }
       view.joy = G.Input.joy;
@@ -218,6 +218,7 @@ G.App = {
         H.closeModal(); this.s = G.State.create(Date.now()); v.edit = null; v.expLv = {}; v.tab = 'voyage'; v.sheetOpen = true;
         this.save(); H.toast('새 항해를 시작합니다');
         break;
+      case 'vibrate': s.settings = s.settings || {}; s.settings.vibrate = s.settings.vibrate === false; this.save(); break;
       case 'auto-sail': s.settings = s.settings || {}; s.settings.autoSail = !s.settings.autoSail; this.save(); break;
       case 'modal-close':
         H.closeModal(); v.paused = false; this.last = performance.now();

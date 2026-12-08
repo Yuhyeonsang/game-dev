@@ -21,12 +21,12 @@
 - **현재 단계:** **로드맵 1단계 MVP 1차 구현 완료 (플레이 가능)**. 기준 문서 `SPEC.md` (2D 방치형 + 하이브리드 탐험 RPG, 세로 한 손 모바일, Capacitor로 Google Play 우선 출시)
 - **작업 폴더:** `game-dev` 그대로 사용
 - **실행:** `index.html`을 브라우저로 열기 (모듈 없이 `<script>` 순서 로드라 file:// 로도 동작). 폰: `python -m http.server 8000` → 같은 와이파이에서 `http://<PC IP>:8000`. **어디서든 폰 테스트: GitHub Pages** `https://yuhyeonsang.github.io/game-dev/` (`main` push 후 1~2분 뒤 반영, 설정법은 `SPEC.md` 6장)
-- **코드 구조:** `src/data/sea.js`(항구·특산품·항로·위험 해역·동료·밸런스 **임시값 전부 여기**) → `src/core/`(routes·trade·state·sim·expedition, DOM 없음) → `src/ui/`(render·input·hud) → `src/main.js`. 테스트 `node tests/core.test.js` (30개 통과, HUD 시트 HTML 생성 포함), 무작위 검사 `node tools/fuzz-core.js`
+- **코드 구조:** `src/data/sea.js`(항구·특산품·항로·위험 해역·동료·밸런스 **임시값 전부 여기**) → `src/core/`(routes·trade·state·sim·expedition, DOM 없음) → `src/ui/`(render·input·hud) → `src/main.js`. 테스트 `node tests/core.test.js` (32개 통과, HUD 시트 HTML 생성 포함), 무작위 검사 `node tools/fuzz-core.js`
 - **구현된 것:** 세로 레이아웃(상단 바·캔버스·원정 버튼·탭 시트·하단 탭 3개), 노드 맵(항구 4·점선 항로·위험 해역 1), 근해 자동 항로 순환 + 자동 매매 정산 + 근해 해적 자동 격퇴 현상금, 항로 편집(지도 탭), 오프라인 보상(최대 8시간), 함선 강화 4종, 동료 영입·편성(3자리)·승급, **위험 해역 원정 = 범선 해전 규칙**(쿼터뷰 범선, 현측 포격·양현 동시, 비유도 포탄·낙하 원 예고, 전투원→포탄 수·재장전, 느린 조타, 풍향 변화·돛/노 수동 전환, 암초·연안·해류·너울, 해적 기함), 원정 정산(성공/실패/귀환, 첫 돌파 특수 동료), localStorage 자동 저장
 - **구 세계지도 파일 삭제 완료 (2026-12-06, 사용자 요청):** `src/core/config.js`·`util.js`·`geo.js`, `src/data/world.js`·`scenario.js`, `tools/build-world-data.js`. 필요하면 git `113abea`/`c2cd0dd`에서 복구
 - **SPEC 3.4 범선 해전 규칙 구현 완료 (2026-12-07):** 일제 포격은 코드에서도 제거됨. 첫 액티브 스킬 자리는 미결(버튼 없음). 원정 버튼 영역 = [귀환][💨 회피][⛵ 돛/🚣 노]. 수치는 전부 `src/data/sea.js` `BAL.ship`·`BAL.exp` 임시값
-- **2026-12-08 자율 개선 루프 (브랜치 `claude/project-thread-odcmjl`, main 미병합):** 사용자 요청으로 Claude가 Gemini와 토론 → 구현 → 테스트를 라운드 15까지 반복. 경제 재조정·원정 위험도 1~10·다음 목표 안내·교역 수요 포화·편성 2곳(상관/승선)·보스전·타격감·멈춤 창·전투력/권장 전투력·돛 자동 시험 설정·첫 원정 안내·적 리드 조준·처음부터. 라운드별 내용은 인수인계 로그 맨 위 항목
-- **다음 우선 작업:** ① 사용자가 브랜치를 폰/PC에서 플레이해 보고 main 병합 여부 결정 ② 사람 플레이로 밸런스 재조정(현재 숙련 봇 기준, `BAL.exp.threat.hp`·`recPower`, `tools/sim-*.js`) ③ `SPEC.md` 10장 사용자 결정 항목(첫 액티브 스킬, 돛 자동/수동, 동료 획득 방식, 항구·특산품 확정) ④ 2단계(Capacitor 빌드)
+- **2026-12-08 자율 개선 루프 (브랜치 `claude/project-thread-odcmjl`, main 미병합):** 사용자 요청으로 Claude가 Gemini와 토론 → 구현 → 테스트를 라운드 23까지 반복. 경제 재조정·원정 위험도 1~10·다음 목표 안내·교역 수요 포화·편성 2곳(상관/승선)·보스전·타격감·멈춤 창·전투력/권장 전투력·돛 자동 시험 설정·첫 원정 안내·적 리드 조준·처음부터·Capacitor/PWA 준비·폰 뒤로 가기·저장 백업·위기 연출·깨진 저장 복구·시계 조작 대응·진동 끄기. 라운드별 내용은 인수인계 로그 맨 위 항목
+- **다음 우선 작업:** ① 사용자가 브랜치를 폰/PC에서 플레이해 보고 main 병합 여부 결정 ② 사람 플레이로 밸런스 재조정(현재 숙련 봇 기준, `BAL.exp.threat.hp`·`recPower`, `tools/sim-*.js`) ③ `SPEC.md` 10장 사용자 결정 항목(첫 액티브 스킬, 돛 자동/수동, 동료 획득 방식, 항구·특산품 확정) ④ Capacitor 빌드(`docs/CAPACITOR.md`: appId 확정·npm 설치·`cap add android`·PNG 아이콘은 사용자 몫) ⑤ 사운드(SPEC 5장 TBD)
 - **현재 담당:** -
 - **블로커:** 없음
 

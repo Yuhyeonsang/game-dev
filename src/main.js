@@ -235,7 +235,17 @@ G.App = {
       case 'party': res(G.State.assign(s, arg, 'party')); break;
       case 'office': res(G.State.assign(s, arg, 'office')); break;
       case 'promote': { const r = G.State.promote(s, arg); res(r); if (r && r.ok) { G.Sfx.play('up'); H.toast(`${G.DATA.crewById[arg].name} Lv.${s.crew[arg].lv} 승급!`); } break; }
-      case 'upgrade': { const r = G.State.upgradeShip(s, arg); res(r); if (r && r.ok) { G.Sfx.play('up'); H.toast(`${G.DATA.upgrades.find(u => u.id === arg).name} ${s.ship[arg]}단계!`); } break; }
+      case 'upgrade': {
+        const t0 = G.DATA.shipTier(s), r = G.State.upgradeShip(s, arg); res(r);
+        if (r && r.ok) {
+          const t1 = G.DATA.shipTier(s), T = G.DATA.shipTiers[t1];
+          if (t1 > t0) { // 개장: 배 급수가 오르면 축하 창
+            G.Sfx.play('win');
+            H.modal(`<h2>⚓ ${T.name}(으)로 개장!</h2><p>${T.desc}</p><p class="muted">근해 지도와 원정에서 배 모습이 바뀌었어요${G.DATA.shipTiers[t1 + 1] ? ` · 다음: ${G.DATA.shipTiers[t1 + 1].name} (강화 합 ${G.DATA.shipTiers[t1 + 1].at})` : ''}</p>`);
+          } else { G.Sfx.play('up'); H.toast(`${G.DATA.upgrades.find(u => u.id === arg).name} ${s.ship[arg]}단계!`); }
+        }
+        break;
+      }
       case 'reset':
         H.modal(`<h2>처음부터 다시?</h2><p class="muted">금화·동료·강화·위험도 기록이 모두 지워지고 되돌릴 수 없어요.</p>
           <div class="btns" style="justify-content:center"><button class="btn red" data-act="reset-yes">지우고 새로 시작</button></div>`, '취소');

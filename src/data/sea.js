@@ -159,3 +159,12 @@ G.DATA.lines = {
   luis:   { start: '바람이 좋군. 칼이 근질거려.', flag: '대장이 납셨군. 정중히 모시지.', low: '선장, 잠시 물러서!', kill3: '셋. 아직 몸풀기야.', flagdown: '깔끔한 승부였다.' },
   heuksu: { start: '이 바다는 내 손바닥 안이다.', flag: '옛 두목의 배로군… 침몰시켜 주지.', low: '암초 뒤로 숨어!', kill3: '해적질도 이젠 끝이다.', flagdown: '이걸로 빚은 갚았다.' },
 };
+
+// ── 내 배 급수: 함선 강화 합(선체+대포+돛+화물칸)으로 개장. 외형은 G.Render.myLook ──
+G.DATA.shipTiers = [
+  { name: '쌍돛 범선', at: 0,  desc: '작고 빠른 연안 상선' },
+  { name: '브리그',    at: 8,  desc: '윗돛을 단 쌍돛 전투 상선 · 노 5쌍' },
+  { name: '갤리언',    at: 18, desc: '돛대 셋에 높은 고물 성채를 올린 대형 범선' },
+  { name: '대형 기함', at: 30, desc: '금빛 장식과 문장을 단 함대의 얼굴' },
+];
+G.DATA.shipTier = s => { const sum = s.ship.hull + s.ship.cannon + s.ship.sail + s.ship.hold; let t = 0; G.DATA.shipTiers.forEach((x, i) => { if (sum >= x.at) t = i; }); return t; };

@@ -371,5 +371,14 @@ test('시계 되돌리기: 앞당겨 받은 시간만큼 다음 경과에서 깎
   assert(G.Sim.elapsed(s, 11 * 3600e3) === 3600 && s.clockDebt === 0);   // 남은 빚 3시간 뒤 1시간만
 });
 
+test('배 급수: 강화 합 0/8/18/30에서 개장, 함선 탭에 다음 개장 표시', () => {
+  const s = G.State.create(0);
+  const set = n => { s.ship = { hull: n, cannon: 0, sail: 0, hold: 0 }; return G.DATA.shipTier(s); };
+  assert(set(0) === 0 && set(7) === 0 && set(8) === 1 && set(17) === 1 && set(18) === 2);
+  s.ship = { hull: 10, cannon: 10, sail: 10, hold: 0 }; assert(G.DATA.shipTier(s) === 3);
+  s.ship = { hull: 3, cannon: 3, sail: 3, hold: 3 };
+  const h = G.Hud.ship(s, {}); assert(h.includes('브리그 강화') && h.includes('갤리언') && h.includes('12/18'), 'tier ui');
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

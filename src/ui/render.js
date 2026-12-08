@@ -143,10 +143,9 @@ G.Render = {
   // 내 배 외형: 강화 합(선체+대포+돛+화물칸, 0~40)으로 4단계 — 쌍돛 범선 → 브리그 → 갤리언 → 대형 기함
   // 단계마다 선체가 길어지고, 도장 띠·윗돛·높은 고물 성채·장식기·문장·고물 등불·노 수가 늘어남 (충돌 크기는 그대로)
   myLook(s) {
-    const L = s.ship, sum = L.hull + L.cannon + L.sail + L.hold;
-    const tier = sum >= 30 ? 3 : sum >= 18 ? 2 : sum >= 8 ? 1 : 0;
+    const L = s.ship, tier = G.DATA.shipTier(s);
     return {
-      tier, name: ['쌍돛 범선', '브리그', '갤리언', '대형 기함'][tier],
+      tier, name: G.DATA.shipTiers[tier].name,
       hull: ['#8a5a2b', '#93602f', '#7a4424', '#6a3520'][tier],
       sail: ['#f5f0e0', '#f7f2e4', '#fbf6ea', '#fffaf0'][tier],
       trim: [null, '#2f8f9f', '#b8322d', '#e0b030'][tier],

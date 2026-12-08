@@ -173,7 +173,8 @@ G.Hud = {
   ship(s, view) {
     const d = G.State.derived(s), U = G.BAL.upgrade;
     const val = { hull: `내구도 ${d.maxHp}`, cannon: `화력 ${d.fire}`, sail: `속도 ${d.speed} · 항해 ×${(d.daysPerSec / G.BAL.voyage.daysPerSec).toFixed(1)}`, hold: `적재량 ${d.capacity}` };
-    let h = `<div class="card"><h3>소형 범선 강화</h3>`;
+    const T = G.DATA.shipTiers, ti = G.DATA.shipTier(s), sum = s.ship.hull + s.ship.cannon + s.ship.sail + s.ship.hold, nx = T[ti + 1];
+    let h = `<div class="card"><h3>⛵ ${T[ti].name} 강화</h3><div class="muted">${T[ti].desc}${nx ? ` · 다음 개장 <b>${nx.name}</b>: 강화 합 ${sum}/${nx.at}` : ' · 최고 급수'}</div>`;
     for (const u of G.DATA.upgrades) {
       const lv = s.ship[u.id], c = G.State.upgradeCost(lv), max = lv >= U.maxLv;
       h += `<div class="row" style="margin:6px 0"><div class="grow"><b>${u.name}</b> Lv.${lv}<div class="muted">${val[u.id]}</div></div>

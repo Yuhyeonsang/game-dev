@@ -41,7 +41,8 @@ G.Trade = {
       V.cargo = null;
     }
 
-    const sup = G.BAL.voyage.suppliesPerPort;
+    s.docks = (s.docks || 0) + 1;
+    const sup = s.docks % G.BAL.voyage.suppliesEvery === 0 ? 1 : 0; // 입항 N번마다 물자 +1
     s.supplies += sup; entry.supplies = sup;
 
     const best = nextId ? this.bestGood(portId, nextId) : null;
@@ -71,6 +72,6 @@ G.Trade = {
       gold += V.encounterChance * (V.bountyBase + V.bountyPerFire * d.fire);
       sec += G.Routes.path(a, b).days / d.daysPerSec + V.dockSec;
     }
-    return { goldPerSec: gold / sec, suppliesPerSec: route.length * V.suppliesPerPort / sec, loopSec: sec };
+    return { goldPerSec: gold / sec, suppliesPerSec: route.length / V.suppliesEvery / sec, loopSec: sec };
   },
 };

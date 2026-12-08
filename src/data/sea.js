@@ -65,10 +65,10 @@ G.DATA = {
   // ── 동료 (TEMP 이름·수치) ── 영구 소장 원칙: 영입한 동료는 사라지지 않음 ──
   // trade = 레벨당 교역 차익 보너스, fire = 레벨당 화력, hp = 레벨당 내구도
   crew: [
-    { id: 'jinseo',  name: '진서',   role: 'merchant', cost: 120, trade: 0.10, desc: '꼼꼼한 장부 담당' },
-    { id: 'bau',     name: '바우',   role: 'fighter',  cost: 180, fire: 3, hp: 15, desc: '힘센 포수' },
-    { id: 'aya',     name: '아야',   role: 'merchant', cost: 400, trade: 0.15, desc: '항구마다 단골이 있는 상인' },
-    { id: 'luis',    name: '루이스', role: 'fighter',  cost: 450, fire: 5, hp: 20, desc: '노련한 검객' },
+    { id: 'jinseo',  name: '진서',   role: 'merchant', cost: 400, trade: 0.10, desc: '꼼꼼한 장부 담당' },
+    { id: 'bau',     name: '바우',   role: 'fighter',  cost: 600, fire: 3, hp: 15, desc: '힘센 포수' },
+    { id: 'aya',     name: '아야',   role: 'merchant', cost: 1800, trade: 0.15, desc: '항구마다 단골이 있는 상인' },
+    { id: 'luis',    name: '루이스', role: 'fighter',  cost: 2400, fire: 5, hp: 20, desc: '노련한 검객' },
     { id: 'heuksu',  name: '흑수',   role: 'fighter',  cost: null, special: true, fire: 7, hp: 30, desc: '해적 해역 첫 돌파 보상 (특수 동료)' },
   ],
 
@@ -85,18 +85,18 @@ G.DATA = {
 
 // ── 밸런스 수치 (전부 TEMP) ──────────────────────────────────────────
 G.BAL = {
-  start: { gold: 150, supplies: 0, seed: 20261206, route: ['ningbo', 'nagasaki'] },
+  start: { gold: 150, supplies: 6, seed: 20261206, route: ['ningbo', 'nagasaki'] },
 
   voyage: {
     daysPerSec: 0.4,        // 기본 항해 속도: 항해일 4일 = 10초
     sailSpeedPerLv: 0.10,   // 돛 강화 1단계당 +10%
     dockSec: 1.5,           // 항구 정박(매매) 시간
-    suppliesPerPort: 1,     // 입항할 때마다 물자 +1
+    suppliesEvery: 4,       // 입항 4번마다 물자 +1 (확률 아님, 확정 주기). 물자는 원정이 주 공급원 (2026-12-08 밸런스)
     encounterChance: 0.25,  // 근해 해적 조우 확률(항해 1회당) → 자동 전투로 격퇴
     bountyBase: 10, bountyPerFire: 2, // 격퇴 현상금 = base + 화력 × perFire
   },
 
-  offline: { maxHours: 8, efficiency: 1.0, minSec: 60 }, // 오프라인 보상: 최대 8시간, 근해 수익 100%
+  offline: { maxHours: 8, efficiency: 0.5, suppliesEff: 0.3, minSec: 60 }, // 오프라인 보상: 최대 8시간, 금화 50% · 물자 30%
 
   ship: {
     baseCapacity: 5, capacityPerLv: 2,   // 적재량(특산품 단위)
@@ -108,8 +108,8 @@ G.BAL = {
     // 재장전(초) = baseReload / (1 + reloadPerLv × 편성 전투원 Lv 합), 최소 minReload
     baseReload: 2.8, reloadPerLv: 0.08, minReload: 1.2,
   },
-  upgrade: { goldBase: 80, goldGrowth: 1.6, suppliesBase: 2, suppliesPerLv: 2, maxLv: 10 },
-  crew: { slots: 3, promoteGold: 100, promoteSupplies: 4, maxLv: 5 },
+  upgrade: { goldBase: 300, goldGrowth: 2.0, suppliesBase: 2, suppliesPerLv: 2, maxLv: 10 }, // 2026-12-08: 80×1.6^lv → 300×2^lv (70분 만에 전부 최대가 되던 문제)
+  crew: { slots: 3, promoteGold: 400, promoteSupplies: 5, maxLv: 5 }, // 승급 비용 = 금화 400×Lv² · 물자 5×Lv
 
   exp: {
     arenaW: 360, arenaH: 520,
@@ -127,9 +127,9 @@ G.BAL = {
     reefDmg: 6, bounce: 0.4,                               // 암초·연안 충돌: 피해, 튕김 후 남는 속도 비율
     waveEvery: 7, waveGrowSec: 30, maxAlive: 5,
     // 적: 측면을 내 쪽으로 돌려 현측 포격. 포탄은 쏘는 순간 내 위치로 날아가 떨어짐 (flight초 동안 낙하 원 예고)
-    sloop:    { hp: 30,  r: 12, speed: 40, turn: 1.4, keepX: 120, keepY: 70,  shotEvery: 3.4, flight: 1.4, dmg: 12, blast: 18, range: 300, halfArcDeg: 55, balls: 1, gold: 20, supplies: 1 },
-    flagship: { hp: 260, r: 20, speed: 28, turn: 0.9, keepX: 150, keepY: 110, shotEvery: 3.8, flight: 1.5, dmg: 16, blast: 20, range: 340, halfArcDeg: 60, balls: 3, spreadPx: 36, gold: 150, supplies: 8 },
-    clear: { gold: 250, supplies: 15 },   // 원정 완료 보너스
+    sloop:    { hp: 30,  r: 12, speed: 40, turn: 1.4, keepX: 120, keepY: 70,  shotEvery: 3.4, flight: 1.4, dmg: 12, blast: 18, range: 300, halfArcDeg: 55, balls: 1, gold: 20, supplies: 2 },
+    flagship: { hp: 260, r: 20, speed: 28, turn: 0.9, keepX: 150, keepY: 110, shotEvery: 3.8, flight: 1.5, dmg: 16, blast: 20, range: 340, halfArcDeg: 60, balls: 3, spreadPx: 36, gold: 150, supplies: 12 },
+    clear: { gold: 500, perIdleMin: 10, supplies: 40 }, // 원정 완료 보너스: 금화 = 500 + 근해 분당 수익 × 10 (항상 방치 10분치 이상), 물자 40
     failKeep: 0.3,                        // 침몰(실패) 시 노획물 30%만 귀환
   },
 };

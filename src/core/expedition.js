@@ -298,6 +298,12 @@ G.Exp = {
     else if (X.flagDown || X.t >= E.duration) X.done = 'clear';
   },
 
+  // 완료 보너스 금화: 기본 + 근해 분당 수익 × perIdleMin (방치 수익이 커져도 원정이 늘 의미 있게)
+  clearGold(s) {
+    const C = G.BAL.exp.clear;
+    return Math.round(C.gold + C.perIdleMin * G.Trade.estimate(s).goldPerSec * 60);
+  },
+
   // 원정 종료 정산: 'clear' | 'fail' | 'retreat'. 보상을 상태에 반영하고 요약을 돌려준다.
   finish(s, how) {
     const X = s.exp, E = G.BAL.exp;
@@ -305,7 +311,7 @@ G.Exp = {
     how = how || X.done || 'retreat';
     const r = { result: how, gold: 0, supplies: 0, kills: X.kills, time: X.t, newCrew: null, flagDown: X.flagDown };
     if (how === 'clear') {
-      r.gold = X.loot.gold + E.clear.gold; r.supplies = X.loot.supplies + E.clear.supplies;
+      r.gold = X.loot.gold + this.clearGold(s); r.supplies = X.loot.supplies + E.clear.supplies;
       s.stats.clears++;
       if (!s.firstClear[X.zone]) {
         s.firstClear[X.zone] = true;

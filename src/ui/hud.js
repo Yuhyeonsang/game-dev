@@ -76,7 +76,7 @@ G.Hud = {
       h += `<div class="card"><div class="row"><div class="grow"><h3>근해 자동 항해</h3>
         <div>${V.route.map(id => this.port(id)).join(' → ')} → (반복)</div><div class="muted">${status}</div></div>
         <button class="btn" data-act="route-edit">항로 편집</button></div>${legs}
-        <div class="muted" style="margin-top:6px">적재량 ${d.capacity} · 상인 보너스 +${Math.round(d.tradeBonus * 100)}% · 앱을 꺼도 최대 ${G.BAL.offline.maxHours}시간 수익이 쌓여요</div></div>`;
+        <div class="muted" style="margin-top:6px">적재량 ${d.capacity} · 상인 보너스 +${Math.round(d.tradeBonus * 100)}% · 물자는 입항 ${G.BAL.voyage.suppliesEvery}번마다 +1 (원정이 주 공급원) · 앱을 꺼도 최대 ${G.BAL.offline.maxHours}시간 수익이 쌓여요 (금화 ${Math.round(G.BAL.offline.efficiency * 100)}%)</div></div>`;
     }
     for (const z of G.DATA.zones) {
       const sel = view.selected === z.id;
@@ -85,7 +85,7 @@ G.Hud = {
         <h3>☠ ${z.name}</h3>
         <div class="muted">1~1.5분 직접 원정 · 배를 돌려 적을 옆구리(좌·우 현)에 두면 그쪽 포가 자동 발사. 붉은 낙하 원을 피하고 암초·섬 뒤에 숨으세요. 순풍엔 돛, 역풍엔 노. 해적 기함을 격침하면 즉시 완료.</div>
         <div class="muted">내 함선: 내구도 ${d.maxHp} · 화력 ${d.fire} · 속도 ${d.speed} · 현당 포 ${d.guns}문 · 재장전 ${d.reload.toFixed(1)}초</div>
-        <div class="muted">보상: 격침 금화·물자 + 완료 보너스 ${G.BAL.exp.clear.gold}💰 ${G.BAL.exp.clear.supplies}📦${s.firstClear[z.id] ? '' : ` + <b>첫 돌파: 특수 동료 ${crew.name}</b>`}</div>
+        <div class="muted">보상: 격침 금화·물자 + 완료 보너스 ${G.Exp.clearGold(s)}💰 ${G.BAL.exp.clear.supplies}📦${s.firstClear[z.id] ? '' : ` + <b>첫 돌파: 특수 동료 ${crew.name}</b>`}</div>
         </div></div><div class="btns"><button class="btn red" data-act="exp-start" data-arg="${z.id}" style="flex:1">원정 출발</button></div></div>`;
     }
     return h;

@@ -15,7 +15,8 @@ G.State = {
       party: [],         // 편성(승선) 중인 동료 id
       voyage: null,
       log: [],           // 정산 내역 (최신이 앞)
-      firstClear: {},    // 위험 해역 첫 클리어 여부
+      firstClear: {},
+      docks: 0,          // 누적 입항 횟수 (물자 확정 주기용)    // 위험 해역 첫 클리어 여부
       stats: { tradeProfit: 0, bounty: 0, expeditions: 0, clears: 0 },
       savedAt: nowMs || 0,
       exp: null,
@@ -86,7 +87,7 @@ G.State = {
     if (s.party.length >= G.BAL.crew.slots) return { ok: false, reason: '편성 자리 없음' };
     s.party.push(id); return { ok: true, on: true };
   },
-  promoteCost(lv) { const C = G.BAL.crew; return { gold: C.promoteGold * lv, supplies: C.promoteSupplies * lv }; },
+  promoteCost(lv) { const C = G.BAL.crew; return { gold: C.promoteGold * lv * lv, supplies: C.promoteSupplies * lv }; },
   promote(s, id) {
     const m = s.crew[id];
     if (!m) return { ok: false, reason: '소장하지 않은 동료' };

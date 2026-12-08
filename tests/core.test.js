@@ -54,7 +54,7 @@ test('큰 dt 한 번 = 작은 dt 여러 번 (결정적)', () => {
 
 test('상인 동료 편성 → 정산 차익 증가', () => {
   const a = G.State.create(0), b = G.State.create(0);
-  b.gold += 120; assert(G.State.recruit(b, 'jinseo').ok); b.gold = a.gold;
+  b.gold += 400; assert(G.State.recruit(b, 'jinseo').ok); b.gold = a.gold;
   assert(b.party.includes('jinseo'));
   assert(G.Trade.estimate(b).goldPerSec > G.Trade.estimate(a).goldPerSec);
 });
@@ -74,14 +74,14 @@ test('함선 강화: 비용 지불, 적재량 증가, 부족하면 실패', () =
   s.gold = 1000; s.supplies = 10;
   const cap0 = G.State.derived(s).capacity;
   assert(G.State.upgradeShip(s, 'hold').ok);
-  assert(G.State.derived(s).capacity === cap0 + 2 && s.gold === 920 && s.supplies === 8);
+  assert(G.State.derived(s).capacity === cap0 + 2 && s.gold === 700 && s.supplies === 8);
   s.gold = 0;
   assert(!G.State.upgradeShip(s, 'hull').ok);
 });
 
 test('동료: 영입 → 편성 해제/재편성 → 승급, 특수 동료는 영입 불가', () => {
   const s = G.State.create(0);
-  s.gold = 5000; s.supplies = 100;
+  s.gold = 20000; s.supplies = 100;
   assert(G.State.recruit(s, 'bau').ok && s.party.includes('bau'));
   const f1 = G.State.derived(s).fire;
   assert(G.State.toggleParty(s, 'bau').ok && !s.party.includes('bau'));
@@ -91,6 +91,23 @@ test('동료: 영입 → 편성 해제/재편성 → 승급, 특수 동료는 �
   assert(!G.State.recruit(s, 'heuksu').ok);
   G.State.recruit(s, 'jinseo'); G.State.recruit(s, 'aya'); G.State.recruit(s, 'luis');
   assert(s.party.length === 3 && Object.keys(s.crew).length === 4, '편성 3자리 제한, 소장은 유지');
+});
+
+test('밸런스(2026-12-08): 물자는 입항 4번마다 확정 +1, 오프라인 물자는 30%', () => {
+  const s = G.State.create(0), sup0 = s.supplies, d0 = s.docks;
+  let n = 0; while (s.docks - d0 < 8 && n++ < 10000) G.Sim.tick(s, 0.5);
+  assert(s.supplies - sup0 === Math.floor(s.docks / 4) - Math.floor(d0 / 4), `sup ${s.supplies - sup0}, docks ${s.docks}`);
+  const r = G.Sim.applyOffline(G.State.create(0), 3600), est = G.Trade.estimate(G.State.create(0));
+  assert(r.supplies === Math.floor(est.suppliesPerSec * 3600 * G.BAL.offline.suppliesEff), 'offline supplies');
+  assert(r.gold === Math.floor(est.goldPerSec * 3600 * G.BAL.offline.efficiency), 'offline gold');
+});
+
+test('원정 완료 보너스는 근해 수익에 비례 (항상 방치 N분치 이상)', () => {
+  const a = G.State.create(0), b = G.State.create(0);
+  b.ship.hold = 5;
+  const ga = G.Exp.clearGold(a), gb = G.Exp.clearGold(b);
+  assert(gb > ga, `${gb} > ${ga}`);
+  assert(ga >= G.BAL.exp.clear.perIdleMin * G.Trade.estimate(a).goldPerSec * 60, '방치 N분치 이상');
 });
 
 function expState() {
@@ -194,7 +211,7 @@ test('원정 1회: 시간 경과로 완료 → 보상 + 첫 클리어 특수 동
   assert(t >= 55 && t <= 101, '1~2분 분량 t=' + t.toFixed(1));
   const r = G.Exp.finish(s);
   assert(r.result === 'clear' && r.newCrew === 'heuksu' && s.crew.heuksu && s.party.includes('heuksu'));
-  assert(s.gold >= g0 + G.BAL.exp.clear.gold && s.exp === null);
+  assert(s.gold >= g0 + G.BAL.exp.clear.gold && r.supplies >= G.BAL.exp.clear.supplies && s.exp === null);
   s.exp = null; G.Exp.start(s, 'pirate_sea'); s.exp.done = 'clear';
   assert(G.Exp.finish(s).newCrew === null, '두 번째 클리어엔 동료 없음');
 });

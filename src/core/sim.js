@@ -37,7 +37,7 @@ G.Sim = {
       V.prog += use * dps; dt -= use;
       if (V.enc != null && V.prog >= V.enc * V.path.days) {
         const bounty = B.bountyBase + B.bountyPerFire * G.State.derived(s).fire;
-        s.gold += bounty; s.supplies += 1; s.stats.bounty += bounty;
+        s.gold += bounty; s.stats.bounty += bounty;
         ev.push({ type: 'pirate', gold: bounty, pos: this.shipPos(s) });
         V.enc = null;
       }
@@ -74,7 +74,7 @@ G.Sim = {
     const capped = Math.min(sec, O.maxHours * 3600);
     const r = G.Trade.estimate(s);
     const gold = Math.floor(r.goldPerSec * capped * O.efficiency);
-    const supplies = Math.floor(r.suppliesPerSec * capped);
+    const supplies = Math.floor(r.suppliesPerSec * capped * O.suppliesEff);
     s.gold += gold; s.supplies += supplies;
     return { sec, capped: capped < sec, gold, supplies };
   },

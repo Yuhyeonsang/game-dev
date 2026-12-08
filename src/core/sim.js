@@ -77,6 +77,6 @@ G.Sim = {
     const gold = Math.floor(r.goldPerSec * capped * O.efficiency);
     const supplies = Math.floor(r.suppliesPerSec * capped * O.suppliesEff);
     s.gold += gold; s.supplies += supplies;
-    return { sec, capped: capped < sec, gold, supplies };
+    return { sec, capped: capped < sec, gold, supplies, loops: Math.floor(capped / r.loopSec), route: s.voyage.route.slice() };
   },
 };

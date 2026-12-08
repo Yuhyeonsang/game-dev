@@ -41,8 +41,19 @@ G.App = {
   grantOffline(sec) {
     const r = G.Sim.applyOffline(this.s, sec);
     if (r) G.Hud.modal(`<h2>⛵ 근해 방치 보상</h2><p>자리를 비운 ${G.Hud.fmtTime(r.sec)} 동안${r.capped ? ` (최대 ${G.BAL.offline.maxHours}시간)` : ''}</p>
-      <p style="font-size:18px">💰 +${r.gold.toLocaleString()} &nbsp; 📦 +${r.supplies}</p>`);
+      <p style="font-size:18px">💰 +${r.gold.toLocaleString()} &nbsp; 📦 +${r.supplies}</p>
+      <p class="muted">${r.route.map(id => G.DATA.portById[id].name).join(' → ')} 항로를 약 ${r.loops.toLocaleString()}바퀴 돌며 ${this.offlineGoods(r.route)}을(를) 실어 날랐어요</p>
+      <p class="muted">오프라인 효율: 금화 ${Math.round(G.BAL.offline.efficiency * 100)}% · 물자 ${Math.round(G.BAL.offline.suppliesEff * 100)}% · 최대 ${G.BAL.offline.maxHours}시간</p>`);
     return r;
+  },
+  // 오프라인 요약용: 항로에서 실어 나르는 품목 이름들
+  offlineGoods(route) {
+    const set = [];
+    for (let i = 0; i < route.length; i++) {
+      const b = G.Trade.bestGood(route[i], route[(i + 1) % route.length]);
+      if (b && !set.includes(b.good)) set.push(b.good);
+    }
+    return set.map(id => G.DATA.goodById[id].icon + G.DATA.goodById[id].name).join('·') || '화물';
   },
   resume(sec) {
     if (sec >= G.BAL.offline.minSec) this.grantOffline(sec);
@@ -71,6 +82,10 @@ G.App = {
 
     if (s.exp) {
       G.Exp.step(s, dt, G.Input.read());
+      if (s.exp.hurt !== view.hurt) { // 피격 진동 (지원하는 폰만)
+        if (view.hurt != null && navigator.vibrate) try { navigator.vibrate(50); } catch (e) { /* 무시 */ }
+        view.hurt = s.exp.hurt;
+      }
       view.joy = G.Input.joy;
       if (s.exp.done) this.endExpedition(s.exp.done);
     }
@@ -95,6 +110,7 @@ G.App = {
 
   endExpedition(how) {
     const r = G.Exp.finish(this.s, how);
+    this.view.hurt = null;
     this.view.joy = G.Input.joy = null;
     const title = { clear: `🏆 위험도 ${r.lv} 원정 성공!`, escape: '⛵ 탈출', fail: '💥 침몰… 원정 실패', retreat: '⚓ 귀환' }[r.result];
     const note = { clear: '해적 기함 격침!', escape: '기함을 놓쳤지만 노획물은 모두 챙겼습니다. 기함을 격침해야 완료 보너스와 다음 위험도가 열려요', fail: `노획물의 ${Math.round(G.BAL.exp.failKeep * 100)}%만 건졌습니다. 함선을 강화하고 다시 도전하세요`, retreat: '노획물을 모두 가지고 돌아왔습니다' }[r.result];

@@ -37,7 +37,7 @@ G.Exp = {
       currents: A.currents.map(c => Object.assign({}, c)),
       swells: (A.swells || []).map(c => Object.assign({}, c)),
       nextWave: 2, flagSpawned: false, flagDown: false, nextId: 1,
-      loot: { gold: 0, supplies: 0 }, kills: 0, done: null,
+      loot: { gold: 0, supplies: 0 }, kills: 0, done: null, hurt: 0, shake: 0,
     };
     s.stats.expeditions++;
     return s.exp;
@@ -157,6 +157,7 @@ G.Exp = {
     inp = inp || {};
     const E = G.BAL.exp, P = X.p, Wd = X.wind, R = () => G.State.rand(s);
     X.t += dt;
+    X.shake = Math.max(0, (X.shake || 0) - dt);
     P.dashCd = Math.max(0, P.dashCd - dt); P.hitCd = Math.max(0, P.hitCd - dt); P.dashT = Math.max(0, P.dashT - dt);
 
     // ── 바람: 주기적으로 풍향 변화 (blend초 동안 부드럽게 회전) ──
@@ -269,10 +270,17 @@ G.Exp = {
       else if (b.own === 'e') {
         if (P.dashT <= 0 && Math.hypot(P.x - b.tx, P.y - b.ty) < b.r + E.shipR) {
           P.hp -= b.dmg; hit = true;
+          X.shake = 0.35; X.hurt = (X.hurt || 0) + 1; // 화면 흔들림·진동 (UI)
           X.fx.push({ type: 'hit', x: P.x, y: P.y, t: 0, life: 0.5 });
+          X.fx.push({ type: 'dmg', id: 'p', x: P.x, y: P.y - 14, n: Math.round(b.dmg), mine: true, t: 0, life: 0.9 });
         }
       } else {
-        for (const e of X.enemies) if (e.hp > 0 && Math.hypot(e.x - b.tx, e.y - b.ty) < b.r + e.r * 0.6) { this.damage(s, e, b.dmg); hit = true; }
+        for (const e of X.enemies) if (e.hp > 0 && Math.hypot(e.x - b.tx, e.y - b.ty) < b.r + e.r * 0.6) {
+          this.damage(s, e, b.dmg); hit = true;
+          // 피해 숫자: 같은 적에게 한 번의 일제사로 들어간 피해는 하나로 합쳐 표시
+          const f = X.fx.find(q => q.type === 'dmg' && q.id === e.id && q.t < 0.25);
+          if (f) { f.n += Math.round(b.dmg); f.x = e.x; f.y = e.y - e.r; } else X.fx.push({ type: 'dmg', id: e.id, x: e.x, y: e.y - e.r, n: Math.round(b.dmg), t: 0, life: 0.8 });
+        }
       }
       X.fx.push({ type: 'splash', x: b.tx, y: b.ty, hit, rock: b.blocked, t: 0, life: 0.5 });
     }

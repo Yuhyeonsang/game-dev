@@ -367,7 +367,9 @@ G.Render = {
   drawExp(c, s, view, time) {
     const X = s.exp, P = X.p, E = G.BAL.exp, f = this.arenaFit(X), Wd = X.wind;
     c.fillStyle = '#05101a'; c.fillRect(0, 0, this.w, this.h);
-    c.save(); c.translate(f.ox, f.oy); c.scale(f.sc, f.sc);
+    c.save();
+    if (X.shake > 0) { const a = X.shake * 14; c.translate(Math.sin(time * 97) * a, Math.cos(time * 83) * a * 0.7); } // 피격 화면 흔들림
+    c.translate(f.ox, f.oy); c.scale(f.sc, f.sc);
     c.beginPath(); c.rect(0, 0, X.W, X.H); c.clip();
     const g = c.createLinearGradient(0, 0, 0, X.H); g.addColorStop(0, '#0b2c44'); g.addColorStop(1, '#16506d');
     c.fillStyle = g; c.fillRect(0, 0, X.W, X.H);
@@ -484,7 +486,14 @@ G.Render = {
     for (const fx of X.fx) {
       const k = fx.t / fx.life;
       if (fx.type === 'splash') {
-        if (fx.hit) { c.fillStyle = `rgba(255,150,60,${1 - k})`; c.beginPath(); c.arc(fx.x, fx.y, 6 + k * 12, 0, Math.PI * 2); c.fill(); }
+        if (fx.hit) {
+          c.fillStyle = `rgba(255,150,60,${1 - k})`; c.beginPath(); c.arc(fx.x, fx.y, 6 + k * 12, 0, Math.PI * 2); c.fill();
+          c.fillStyle = `rgba(120,78,40,${1 - k})`; // 나무 파편
+          for (let i = 0; i < 5; i++) {
+            const a = i * 1.257 + fx.x * 0.1, d = 4 + k * (14 + i * 3);
+            c.save(); c.translate(fx.x + Math.cos(a) * d, fx.y + Math.sin(a) * d - 10 * Math.sin(k * Math.PI)); c.rotate(a + k * 6); c.fillRect(-2.5, -1, 5, 2); c.restore();
+          }
+        }
         c.strokeStyle = fx.rock ? `rgba(200,190,170,${1 - k})` : `rgba(235,250,255,${1 - k})`; c.lineWidth = 2;
         c.beginPath(); c.ellipse(fx.x, fx.y, 4 + k * 12, (4 + k * 12) * 0.6, 0, 0, Math.PI * 2); c.stroke();
         if (!fx.hit && !fx.rock) { c.fillStyle = `rgba(235,250,255,${0.8 * (1 - k)})`; c.fillRect(fx.x - 1.5, fx.y - 14 * Math.sin(k * Math.PI), 3, 14 * Math.sin(k * Math.PI)); }
@@ -500,6 +509,10 @@ G.Render = {
         this.text(c, '+' + fx.gold, fx.x, fx.y - 18 - k * 20, '#ffd27a', 12, 'center', true);
       }
       else if (fx.type === 'hit' || fx.type === 'bump') { c.strokeStyle = `rgba(255,80,60,${1 - k})`; c.lineWidth = 3; c.beginPath(); c.arc(fx.x, fx.y, 14 + k * 16, 0, Math.PI * 2); c.stroke(); }
+      else if (fx.type === 'dmg') { // 피해 숫자 (내 배가 맞으면 빨강)
+        const sz = fx.mine ? 13 : Math.min(18, 10 + fx.n / 25);
+        this.text(c, (fx.mine ? '−' : '') + fx.n, fx.x, fx.y - k * 18, fx.mine ? `rgba(255,110,90,${1 - k * 0.6})` : `rgba(255,240,200,${1 - k * 0.6})`, sz, 'center', true);
+      }
       else if (fx.type === 'dash') { c.strokeStyle = `rgba(160,235,255,${1 - k})`; c.lineWidth = 2; c.beginPath(); c.arc(fx.x, fx.y, 10 + k * 24, 0, Math.PI * 2); c.stroke(); }
     }
     c.restore();

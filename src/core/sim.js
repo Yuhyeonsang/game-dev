@@ -7,6 +7,7 @@ G.Sim = {
   setRoute(s, route) {
     if (!G.Routes.validRoute(route)) return false;
     const cargo = s.voyage ? s.voyage.cargo : null;
+    if (s.voyage && s.stats) s.stats.routeEdits = (s.stats.routeEdits || 0) + 1; // 처음 항로 지정(새 게임)은 세지 않음
     s.voyage = { route: route.slice(), leg: 0, sailing: false, path: null, prog: 0, dock: G.BAL.voyage.dockSec, cargo, enc: null };
     G.Trade.settle(s, route[0], route[1]);
     return true;

@@ -20,7 +20,7 @@ G.State = {
       docks: 0,
       demand: {},        // 항구.품목 → 수요(판매가 배율, 없으면 1). 수요 포화
       zoneLv: {},        // 위험 해역별 제압한 최고 위험도 (0 = 아직 없음)          // 누적 입항 횟수 (물자 확정 주기용)    // 위험 해역 첫 클리어 여부
-      stats: { tradeProfit: 0, bounty: 0, expeditions: 0, clears: 0 },
+      stats: { tradeProfit: 0, bounty: 0, expeditions: 0, clears: 0, routeEdits: 0 },
       savedAt: nowMs || 0,
       exp: null,
     };

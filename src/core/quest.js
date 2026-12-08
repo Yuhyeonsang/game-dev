@@ -10,7 +10,7 @@ G.Quest = {
     { id: 'cannon1', text: '대포 증설 1단계',                    tab: 'ship',   reward: { gold: 200, supplies: 3 }, done: s => s.ship.cannon >= 1 },
     { id: 'tryexp',  text: '해적 해역 원정 도전 (결과 무관)',  tab: 'voyage', reward: { gold: 150, supplies: 3 }, done: s => s.stats.expeditions >= 1 },
     { id: 'clear1',  text: '위험도 1에서 해적 기함 격침',        tab: 'voyage', reward: { gold: 500, supplies: 5 }, done: s => ((s.zoneLv || {}).pirate_sea || 0) >= 1 },
-    { id: 'route3',  text: '항구 3곳 이상을 도는 항로 만들기', tab: 'voyage', reward: { gold: 300, supplies: 5 }, done: s => s.voyage.route.length >= 3 },
+    { id: 'route',   text: '항로 편집: 예상 수익을 비교해 새 항로 저장', tab: 'voyage', reward: { gold: 300, supplies: 5 }, done: s => (s.stats.routeEdits || 0) >= 1 },
     { id: 'promote', text: '동료 1명 승급 (Lv.2)',               tab: 'crew',   reward: { gold: 800, supplies: 5 }, done: s => Object.values(s.crew).some(m => m.lv >= 2) },
   ],
 

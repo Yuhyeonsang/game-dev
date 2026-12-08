@@ -9,6 +9,7 @@ G.Hud = {
     // 탭·시트·모달 버튼: data-act / data-arg 위임
     document.getElementById('app').addEventListener('click', e => {
       const b = e.target.closest('[data-act]');
+      if (b) G.Sfx.play('tap');
       if (b && !b.disabled) app.act(b.dataset.act, b.dataset.arg);
     });
     // 원정 버튼은 누르는 즉시 반응 (pointerdown)
@@ -190,7 +191,8 @@ G.Hud = {
       return `<div><b>${this.port(e.port)}</b> ${[sold, bought].filter(Boolean).join(' · ') || '거래 없음'}</div>`;
     }).join('') || '<div class="muted">아직 없음</div>';
     h += `<div class="muted" style="margin-top:6px">누적 교역 차익 ${s.stats.tradeProfit} · 근해 해적 현상금 ${s.stats.bounty}</div></div>`;
-    const vib = !(s.settings && s.settings.vibrate === false);
+    const vib = !(s.settings && s.settings.vibrate === false), snd = !(s.settings && s.settings.sound === false);
+    h += `<div class="card"><div class="row"><div class="grow muted">🔊 효과음</div><button class="btn ${snd ? 'gold' : 'gray'}" data-act="sound">${snd ? '켬' : '끔'}</button></div></div>`;
     h += `<div class="card"><div class="row"><div class="grow muted">📳 원정 피격 진동</div><button class="btn ${vib ? 'gold' : 'gray'}" data-act="vibrate">${vib ? '켬' : '끔'}</button></div></div>`;
     h += `<div class="card"><div class="row"><div class="grow muted">테스트용: 저장을 지우고 처음부터 (되돌릴 수 없음)</div><button class="btn gray" data-act="reset">처음부터</button></div></div>`;
     return h;

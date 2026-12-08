@@ -271,7 +271,7 @@ G.Exp = {
           const off = (i - (n2 - 1) / 2) * (T.spreadPx || 0);
           this.shoot(X, 'e', e.x, e.y, ax + px * off, ay + py * off, T.flight, T.dmg * X.mul.dmg, T.blast);
         }
-        X.fx.push({ type: 'muzzle', x: e.x, y: e.y, ang: bear, n: n2, t: 0, life: 0.3 });
+        X.fx.push({ type: 'muzzle', enemy: true, x: e.x, y: e.y, ang: bear, n: n2, t: 0, life: 0.3 });
       }
     }
 
@@ -319,7 +319,7 @@ G.Exp = {
     if (!X.flagSpawned && (X.t >= E.flagshipAt || X.kills >= E.flagshipKills)) {
       X.flagSpawned = true;
       this.spawn(s, 'flagship', X.W / 2, -40);
-      X.fx.push({ type: 'banner', text: '해적 기함 출현!', t: 0, life: 2 });
+      X.fx.push({ type: 'banner', horn: true, text: '해적 기함 출현!', t: 0, life: 2 });
     }
 
     for (const f of X.fx) f.t += dt;

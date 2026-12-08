@@ -36,6 +36,9 @@ G.App = {
     G.Render.setup(document.getElementById('cv'));
     G.Input.init(document.getElementById('cv'), this);
     G.Hud.init(this);
+    G.Sfx.on = !(this.s.settings && this.s.settings.sound === false);
+    // 브라우저는 사용자가 한 번 터치한 뒤에야 소리를 허용 → 터치할 때마다 깨움
+    window.addEventListener('pointerdown', () => G.Sfx.unlock(), true);
     new ResizeObserver(() => G.Render.resize()).observe(document.getElementById('stage'));
 
     this.grantOffline(G.Sim.elapsed(this.s, now));
@@ -108,6 +111,7 @@ G.App = {
     for (const e of G.Sim.tick(s, dt)) {
       if (e.type === 'trade') {
         const p = G.DATA.portById[e.port], sold = e.entry.sold;
+        if (sold && sold.profit > 0 && !s.exp) G.Sfx.play('coin');
         if (sold) view.fx.push({ x: p.x, y: p.y, text: `${sold.profit >= 0 ? '+' : '−'}${G.Hud.num(Math.abs(sold.profit))}💰`, color: sold.profit >= 0 ? '#ffd27a' : '#ff8a7a', t: 0, life: 1.8 });
         if (e.entry.supplies) view.fx.push({ x: p.x, y: p.y, dy: 16, text: `+${e.entry.supplies}📦`, color: '#bfe6ff', t: -0.35, life: 1.8 }); // 금화 뒤에 살짝 늦게
       } else if (e.type === 'pirate') {
@@ -120,9 +124,11 @@ G.App = {
     if (s.exp && !view.paused) {
       G.Exp.step(s, dt, G.Input.read());
       if (s.exp.hurt !== view.hurt) { // 피격 진동 (지원하는 폰만)
+        if (view.hurt != null) G.Sfx.play('hurt');
         if (view.hurt != null && navigator.vibrate && !(s.settings && s.settings.vibrate === false)) try { navigator.vibrate(50); } catch (e) { /* 무시 */ }
         view.hurt = s.exp.hurt;
       }
+      G.Sfx.expFx(s.exp);
       view.joy = G.Input.joy;
       if (s.exp.done) this.endExpedition(s.exp.done);
     }
@@ -149,6 +155,7 @@ G.App = {
     const r = G.Exp.finish(this.s, how);
     this.view.hurt = null;
     this.view.joy = G.Input.joy = null;
+    G.Sfx.play(r.result === 'clear' ? 'win' : r.result === 'fail' ? 'lose' : 'tap');
     const title = { clear: `🏆 위험도 ${r.lv} 원정 성공!`, escape: '⛵ 탈출', fail: '💥 침몰… 원정 실패', retreat: '⚓ 귀환' }[r.result];
     const note = { clear: '해적 기함 격침!', escape: '기함을 놓쳤지만 노획물은 모두 챙겼습니다. 기함을 격침해야 완료 보너스와 다음 위험도가 열려요', fail: `노획물의 ${Math.round(G.BAL.exp.failKeep * 100)}%만 건졌습니다. 전투력 ${G.State.power(this.s).toLocaleString()} / 권장 ${G.Exp.recPower(r.lv).toLocaleString()} — 대포·선체 강화나 전투원 승급 후 다시 도전하세요`, retreat: '노획물을 모두 가지고 돌아왔습니다' }[r.result];
     let html = `<h2>${title}</h2><p class="muted">${note} · ${Math.round(r.time)}초 · 격침 ${r.kills}척</p><p style="font-size:18px">💰 +${r.gold} &nbsp; 📦 +${r.supplies}</p>`;
@@ -218,6 +225,7 @@ G.App = {
         H.closeModal(); this.s = G.State.create(Date.now()); v.edit = null; v.expLv = {}; v.tab = 'voyage'; v.sheetOpen = true;
         this.save(); H.toast('새 항해를 시작합니다');
         break;
+      case 'sound': s.settings = s.settings || {}; s.settings.sound = s.settings.sound === false; G.Sfx.on = s.settings.sound; this.save(); break;
       case 'vibrate': s.settings = s.settings || {}; s.settings.vibrate = s.settings.vibrate === false; this.save(); break;
       case 'auto-sail': s.settings = s.settings || {}; s.settings.autoSail = !s.settings.autoSail; this.save(); break;
       case 'modal-close':

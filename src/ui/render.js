@@ -340,9 +340,10 @@ G.Render = {
 
     // 떠오르는 글자 (정산·현상금)
     for (const f of view.fx) {
+      if (f.t < 0) continue; // 지연 시작
       const q = this.mapXY(f), k = f.t / f.life;
       c.globalAlpha = 1 - k * k;
-      this.text(c, f.text, q.x, q.y - 30 - k * 26, f.color, 13, 'center', true);
+      this.text(c, f.text, q.x, q.y - 30 + (f.dy || 0) - k * 26, f.color, 13, 'center', true);
       c.globalAlpha = 1;
     }
 

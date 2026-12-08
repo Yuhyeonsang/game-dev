@@ -106,9 +106,10 @@ G.App = {
 
     // 근해 방치는 원정 중에도 계속 진행
     for (const e of G.Sim.tick(s, dt)) {
-      if (e.type === 'trade' && e.entry.sold) {
-        const p = G.DATA.portById[e.port];
-        view.fx.push({ x: p.x, y: p.y, text: `${e.entry.sold.profit >= 0 ? '+' : ''}${e.entry.sold.profit}💰`, color: '#ffd27a', t: 0, life: 1.8 });
+      if (e.type === 'trade') {
+        const p = G.DATA.portById[e.port], sold = e.entry.sold;
+        if (sold) view.fx.push({ x: p.x, y: p.y, text: `${sold.profit >= 0 ? '+' : '−'}${G.Hud.num(Math.abs(sold.profit))}💰`, color: sold.profit >= 0 ? '#ffd27a' : '#ff8a7a', t: 0, life: 1.8 });
+        if (e.entry.supplies) view.fx.push({ x: p.x, y: p.y, dy: 16, text: `+${e.entry.supplies}📦`, color: '#bfe6ff', t: -0.35, life: 1.8 }); // 금화 뒤에 살짝 늦게
       } else if (e.type === 'pirate') {
         view.fx.push({ x: e.pos.x, y: e.pos.y, text: `해적 격퇴 +${e.gold}`, color: '#8fe0a0', t: 0, life: 1.8 });
       }

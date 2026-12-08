@@ -20,7 +20,7 @@ G.Quest = {
     if (i < n) { const q = this.list[i]; return { i, n, text: q.text, tab: q.tab, reward: q.reward, ready: q.done(s) }; }
     const lv = G.Exp.maxLv(s, 'pirate_sea'), cleared = (s.zoneLv || {}).pirate_sea || 0;
     if (cleared >= G.BAL.exp.threat.max) return null; // 전부 제압
-    return { i, n, text: `위험도 ${lv} 제압 (근해 항로 안전도 +${Math.round(G.BAL.exp.threat.safetyPerLv * 100)}%)`, tab: 'voyage', reward: null, ready: false };
+    return { i, n, text: `위험도 ${lv} 제압 (근해 항로 안전도 +${Math.round(G.State.safetyGain(lv) * 100)}%)`, tab: 'voyage', reward: null, ready: false };
   },
 
   // 보상 받기: 달성한 목록 목표만

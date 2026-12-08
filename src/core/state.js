@@ -69,6 +69,9 @@ G.State = {
     return v;
   },
 
+  // 위험도 lv를 처음 제압할 때 늘어나는 안전도 (10단계까지 5%, 이후 2%)
+  safetyGain(lv) { const T = G.BAL.exp.threat; return lv <= T.hp.length ? T.safetyPerLv : T.safetyPerLvAfter; },
+
   // 선단 전투력: √(초당 화력 × 내구도) × 10 — 원정 위험도 권장치와 비교하는 한 숫자
   power(s) {
     const d = this.derived(s);

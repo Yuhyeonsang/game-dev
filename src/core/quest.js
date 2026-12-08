@@ -12,6 +12,8 @@ G.Quest = {
     { id: 'clear1',  text: '위험도 1에서 해적 기함 격침',        tab: 'voyage', reward: { gold: 500, supplies: 5 }, done: s => ((s.zoneLv || {}).pirate_sea || 0) >= 1 },
     { id: 'route',   text: '항로 편집: 예상 수익을 비교해 새 항로 저장', tab: 'voyage', reward: { gold: 300, supplies: 5 }, done: s => (s.stats.routeEdits || 0) >= 1 },
     { id: 'promote', text: '동료 1명 승급 (Lv.2)',               tab: 'crew',   reward: { gold: 800, supplies: 5 }, done: s => Object.values(s.crew).some(m => m.lv >= 2) },
+    // 2026-12-09: 새 요소 알려 주기 (목록 끝에 붙여 기존 저장의 진행 번호가 밀리지 않게)
+    { id: 'flot',    text: '지도에 떠다니는 화물 상자를 탭해서 줍기', tab: null, reward: { gold: 300, supplies: 3 }, done: s => (s.stats.flotsam || 0) >= 1 },
   ],
 
   // 지금 보여 줄 목표: { i, n, text, tab, reward|null, ready }

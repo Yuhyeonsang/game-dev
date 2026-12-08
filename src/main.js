@@ -200,7 +200,7 @@ G.App = {
       const q = G.Render.mapXY(v.flot);
       if (Math.hypot(q.x - x, q.y - y) < 30) {
         const r = G.Trade.flotsam(this.s), f = v.flot;
-        this.s.gold += r.gold; this.s.supplies += r.supplies; v.flot = null;
+        this.s.gold += r.gold; this.s.supplies += r.supplies; v.flot = null; this.s.stats.flotsam = (this.s.stats.flotsam || 0) + 1;
         v.fx.push({ x: f.x, y: f.y, text: `+${G.Hud.num(r.gold)}💰${r.supplies ? ` +${r.supplies}📦` : ""}`, color: "#ffe9a8", t: 0, life: 1.8 });
         G.Sfx.play("coin"); this.save();
         return;
@@ -314,7 +314,8 @@ G.App = {
         const c = G.Quest.current(s);
         if (!c) break;
         if (c.ready) { const r = G.Quest.claim(s); if (r.ok) { G.Sfx.play('up'); H.toast(`목표 달성 보상 +${r.reward.gold}💰 +${r.reward.supplies}📦`); this.save(); } }
-        else { v.tab = c.tab; v.sheetOpen = true; v.edit = null; }
+        else if (c.tab) { v.tab = c.tab; v.sheetOpen = true; v.edit = null; }
+        else { v.sheetOpen = false; v.edit = null; if (!v.flot) v.flotIn = Math.min(v.flotIn == null ? 3 : v.flotIn, 3); } // 지도 목표: 시트를 닫고 상자를 곧 띄움
         break;
       }
     }

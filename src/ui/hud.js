@@ -65,9 +65,8 @@ G.Hud = {
       b.classList.toggle('dot', !!dots[b.dataset.arg]);
     }
     this.goal(s);
-    const ti = G.DATA.title(s); // 새 칭호 알림 (처음 한 번)
-    if (s.titleSeen == null) s.titleSeen = ti;
-    else if (ti > s.titleSeen) { s.titleSeen = ti; this.toast(`🎖 새 칭호: ${G.DATA.titles[ti].name}`); G.Sfx.play('win'); }
+    const tc = G.Quest.titleCheck(s); // 새 칭호: 알림 + 보상
+    if (tc) { this.toast(`🎖 새 칭호: ${tc.name} (+${this.num(tc.reward.gold)}💰 +${tc.reward.supplies}📦)`); G.Sfx.play('win'); }
     const sheet = this.$('sheet');
     sheet.classList.toggle('closed', !view.sheetOpen);
     const html = view.sheetOpen ? this[view.tab](s, view) : '';

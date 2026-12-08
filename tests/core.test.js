@@ -486,5 +486,14 @@ test("해적 도감: 돌격선을 처음 만나면 안내 한 번, 다음엔 없
   assert(G.State.deserialize(G.State.serialize(s)).seen.raider === true);
 });
 
+test("칭호 보상: 처음 확인은 보상 없음, 오르면 한 번만 금화·물자", () => {
+  const s = G.State.create(0);
+  assert(G.Quest.titleCheck(s) === null && s.titleSeen === 0);
+  s.stats.tradeProfit = 6000; const g0 = s.gold, s0 = s.supplies;
+  const r = G.Quest.titleCheck(s);
+  assert(r && r.ti === 1 && s.gold === g0 + r.reward.gold && s.supplies === s0 + 3 && r.reward.gold > 0);
+  assert(G.Quest.titleCheck(s) === null);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

@@ -32,4 +32,16 @@ G.Quest = {
     s.gold += c.reward.gold; s.supplies += c.reward.supplies; s.quest = c.i + 1;
     return { ok: true, reward: c.reward };
   },
+
+  // 명성 칭호가 올랐는지 (G.DATA.titles). 처음 보는 저장은 지금 칭호를 본 것으로 (보상 없음)
+  // 오르면 보상: 근해 수익 2분치 금화 + 물자 (칭호 단계 × 3)
+  titleCheck(s) {
+    const ti = G.DATA.title(s);
+    if (s.titleSeen == null) { s.titleSeen = ti; return null; }
+    if (ti <= s.titleSeen) return null;
+    s.titleSeen = ti;
+    const reward = { gold: Math.round(G.Trade.estimate(s).goldPerSec * 120), supplies: ti * 3 };
+    s.gold += reward.gold; s.supplies += reward.supplies;
+    return { ti, name: G.DATA.titles[ti].name, reward };
+  },
 };

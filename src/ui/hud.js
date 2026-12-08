@@ -190,6 +190,7 @@ G.Hud = {
       return `<div><b>${this.port(e.port)}</b> ${[sold, bought].filter(Boolean).join(' · ') || '거래 없음'}</div>`;
     }).join('') || '<div class="muted">아직 없음</div>';
     h += `<div class="muted" style="margin-top:6px">누적 교역 차익 ${s.stats.tradeProfit} · 근해 해적 현상금 ${s.stats.bounty}</div></div>`;
+    h += `<div class="card"><div class="row"><div class="grow muted">테스트용: 저장을 지우고 처음부터 (되돌릴 수 없음)</div><button class="btn gray" data-act="reset">처음부터</button></div></div>`;
     return h;
   },
 

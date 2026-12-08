@@ -174,6 +174,14 @@ G.App = {
       case 'office': res(G.State.assign(s, arg, 'office')); break;
       case 'promote': res(G.State.promote(s, arg)); break;
       case 'upgrade': res(G.State.upgradeShip(s, arg)); break;
+      case 'reset':
+        H.modal(`<h2>처음부터 다시?</h2><p class="muted">금화·동료·강화·위험도 기록이 모두 지워지고 되돌릴 수 없어요.</p>
+          <div class="btns" style="justify-content:center"><button class="btn red" data-act="reset-yes">지우고 새로 시작</button></div>`, '취소');
+        break;
+      case 'reset-yes':
+        H.closeModal(); this.s = G.State.create(Date.now()); v.edit = null; v.expLv = {}; v.tab = 'voyage'; v.sheetOpen = true;
+        this.save(); H.toast('새 항해를 시작합니다');
+        break;
       case 'auto-sail': s.settings = s.settings || {}; s.settings.autoSail = !s.settings.autoSail; this.save(); break;
       case 'modal-close':
         H.closeModal(); v.paused = false; this.last = performance.now();

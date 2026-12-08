@@ -51,6 +51,7 @@ G.Sfx = {
       case 'horn': if (this.ok(kind, 1)) { this.tone(147, 0.9, 'sawtooth', 0.12, 1); this.tone(220, 0.9, 'triangle', 0.1, 1, 0.05); } break;
       case 'wind': if (this.ok(kind, 1)) this.hiss(1.2, 'bandpass', 700, 0.25); break;
       case 'up': if (this.ok(kind, 0.1)) [660, 880, 1320].forEach((f, i) => this.tone(f, 0.16, 'triangle', 0.12, 1, i * 0.06)); break;
+      case 'chime': if (this.ok(kind, 1)) [1175, 1568].forEach((f, i) => this.tone(f, 0.35, 'sine', 0.06, 1, i * 0.12)); break; // 떠다니는 화물 등장 (작게)
       case 'tap': if (this.ok(kind, 0.04)) this.tone(660, 0.05, 'triangle', 0.08); break;
       case 'win': if (this.ok(kind, 0)) [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.25, 'triangle', 0.18, 1, i * 0.11)); break;
       case 'lose': if (this.ok(kind, 0)) [330, 262, 196].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.15, 1, i * 0.16)); break;

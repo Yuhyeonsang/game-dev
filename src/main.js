@@ -185,6 +185,7 @@ G.App = {
     view.flotIn = F.every[0] + Math.random() * (F.every[1] - F.every[0]);
     const L = G.DATA.lanes[Math.floor(Math.random() * G.DATA.lanes.length)];
     const a = G.DATA.portById[L.a], b = G.DATA.portById[L.b], k = 0.3 + Math.random() * 0.4;
+    G.Sfx.play('chime');
     view.flot = { x: a.x + (b.x - a.x) * k + (Math.random() - 0.5) * 0.08, y: a.y + (b.y - a.y) * k + (Math.random() - 0.5) * 0.05, t: 0, life: F.life };
   },
 

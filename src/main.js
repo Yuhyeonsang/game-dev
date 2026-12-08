@@ -256,6 +256,19 @@ G.App = {
       case 'route-undo': v.edit.pop(); break;
       case 'route-best': v.edit = G.Trade.bestRoute(s).slice(); H.toast('지금 함선·동료 기준 예상 수익이 가장 큰 항로예요'); break;
       case 'route-cancel': v.edit = null; break;
+      case 'route-news': { // 소문 항구를 지금 항로에 끼워 넣은 안을 편집란에 (항해일 합이 가장 짧은 자리). 저장은 플레이어가
+        const n = s.news, R = s.voyage.route;
+        if (!n || R.includes(n.port)) break;
+        let best = null, bd = 1e9;
+        for (let i = 1; i <= R.length; i++) {
+          const r = R.slice(0, i).concat(n.port, R.slice(i));
+          if (!G.Routes.validRoute(r)) continue;
+          let d = 0; for (let j = 0; j < r.length; j++) d += G.Routes.path(r[j], r[(j + 1) % r.length]).days;
+          if (d < bd) { bd = d; best = r; }
+        }
+        if (best) { v.edit = best; v.tab = 'voyage'; v.sheetOpen = true; }
+        break;
+      }
       case 'route-save':
         if (G.Sim.setRoute(s, v.edit)) { v.edit = null; H.toast('새 항로로 출항합니다'); this.save(); }
         else H.toast('항구를 2곳 이상, 같은 항구가 연달아 오지 않게');

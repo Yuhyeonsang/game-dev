@@ -102,7 +102,7 @@ G.Hud = {
     if (view.edit) {
       const names = view.edit.map(id => this.port(id)).join(' → ') || '(지도에서 항구를 탭)';
       const ok = G.Routes.validRoute(view.edit);
-      const cmp = ok ? `<div class="muted">예상 근해 수익 ≈ <b>${Math.round(G.Trade.estimate(s, view.edit).goldPerSec * 60)}/분</b> (지금 항로 ${Math.round(G.Trade.estimate(s).goldPerSec * 60)}/분)</div>` : '';
+      const cmp = ok ? `<div class="muted">예상 근해 수익 ≈ <b>${Math.round(G.Trade.estimate(s, view.edit).goldPerSec * 60)}/분</b> (지금 항로 ${Math.round(G.Trade.estimate(s).goldPerSec * 60)}/분)${s.news && view.edit.includes(s.news.port) ? ' · 📜 소문 값은 예상에 안 들어가요 (잠깐 동안 덤)' : ''}</div>` : '';
       h += `<div class="card"><h3>항로 편집</h3><div>${names}${view.edit.length ? ' → (처음으로)' : ''}</div>${cmp}
         <div class="muted">항구를 순서대로 탭하면 배가 그 순서대로 돌며 자동 매매합니다. 연결되지 않은 항구는 최단 항로로 경유. 한 항구에 같은 품목을 자주 팔면 값이 떨어지니(수요 포화), 적재량이 커지면 여러 항구를 도는 항로가 유리해요.</div>
         <div class="btns"><button class="btn gold" data-act="route-save" ${ok ? '' : 'disabled'}>저장</button>
@@ -114,7 +114,7 @@ G.Hud = {
       if (n) {
         const onRoute = V.route.includes(n.port), mins = Math.max(1, Math.ceil(n.left / 60));
         h += `<div class="card news"><b>📜 소문</b> ${this.port(n.port)}에서 ${this.good(n.good)} 값이 뛰었어요 (판매가 ×${n.mul}) · 약 ${mins}분 남음
-          <div class="muted">${onRoute ? "지금 항로에 있는 항구라 자동으로 실어 팔아요" : "지금 항로엔 없는 항구 — [항로 편집]으로 들르면 이득"}</div></div>`;
+          <div class="row"><div class="grow muted">${onRoute ? "지금 항로에 있는 항구라 자동으로 실어 팔아요" : "지금 항로엔 없는 항구 — 들르면 이득"}</div>${onRoute ? '' : '<button class="btn gold" data-act="route-news">항로에 넣어 보기</button>'}</div></div>`;
       }
       const status = V.sailing ? `${this.port(V.route[V.leg])} → ${this.port(G.Sim.nextStop(s))} 항해 중` : `${this.port(V.route[V.leg])} 정박·정산 중`;
       const legs = V.route.map((id, i) => {

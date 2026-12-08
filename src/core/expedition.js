@@ -264,9 +264,12 @@ G.Exp = {
       if (e.cd <= 0 && e.y > 0 && pd <= T.range && arc <= T.halfArcDeg * Math.PI / 180) {
         e.cd = T.shotEvery;
         const n2 = T.balls || 1, px = -Math.sin(bear), py = Math.cos(bear);
+        // 리드 조준: 내 배가 지금 속도로 flight초 뒤 있을 곳을 lead 비율만큼 내다보고 그 '지점'에 쏨 (발사 후엔 비유도 그대로)
+        // → 곧게만 달리면 맞고, 방향·속도를 바꾸면 피함 (2026-12-08: 계속 움직이기만 하면 전부 빗나가던 문제)
+        const ax = P.x + P.vx * T.flight * (T.lead || 0), ay = P.y + P.vy * T.flight * (T.lead || 0);
         for (let i = 0; i < n2; i++) {
           const off = (i - (n2 - 1) / 2) * (T.spreadPx || 0);
-          this.shoot(X, 'e', e.x, e.y, P.x + px * off, P.y + py * off, T.flight, T.dmg * X.mul.dmg, T.blast); // 지금 내 위치로 (비유도)
+          this.shoot(X, 'e', e.x, e.y, ax + px * off, ay + py * off, T.flight, T.dmg * X.mul.dmg, T.blast);
         }
         X.fx.push({ type: 'muzzle', x: e.x, y: e.y, ang: bear, n: n2, t: 0, life: 0.3 });
       }

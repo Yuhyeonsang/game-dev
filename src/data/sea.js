@@ -122,7 +122,7 @@ G.BAL = {
     noWavesWithFlag: true,   // 기함 등장 후엔 소형 해적선 증원 없음 (2026-12-08)
     // 위험도 (2026-12-08): 기함을 격침해 완료하면 다음 단계 개방. 적 내구도·피해 배율은 단계별 표(내 화력 성장 곡선에 맞춤:
     // 초반엔 강화·동료로 화력이 빨리 커지고 후반엔 완만해지므로 지수 대신 표), 보상 +15%/단계. 처음 제압한 단계마다 근해 '항로 안전도' +5%
-    threat: { max: 10, hp: [1, 2.5, 6, 12, 18, 24, 29, 34, 40, 48], dmg: [1, 1.2, 1.5, 1.85, 2.25, 2.7, 3.2, 3.7, 4.3, 5], rewardPerLv: 0.15,
+    threat: { max: 10, hp: [1, 2.5, 6, 12, 18, 24, 29, 34, 40, 48], dmg: [1, 1.4, 1.9, 2.5, 3.1, 3.8, 4.5, 5.2, 6, 7], rewardPerLv: 0.15,
       // 권장 전투력 (G.State.power): 원정 봇(숙련 0.8)이 70% 넘게 이기는 전투력 근처 (최대 강화 ≈ 6,275). 사람 플레이로 다시 맞출 것
       recPower: [500, 950, 1400, 2100, 2900, 3800, 4500, 5000, 5500, 6000], safetyPerLv: 0.05 },
     shipR: 11,
@@ -137,8 +137,8 @@ G.BAL = {
     reefDmg: 6, bounce: 0.4,                               // 암초·연안 충돌: 피해, 튕김 후 남는 속도 비율
     waveEvery: 7, waveGrowSec: 30, maxAlive: 5,
     // 적: 측면을 내 쪽으로 돌려 현측 포격. 포탄은 쏘는 순간 내 위치로 날아가 떨어짐 (flight초 동안 낙하 원 예고)
-    sloop:    { hp: 30,  r: 12, speed: 40, turn: 1.4, keepX: 120, keepY: 70,  shotEvery: 3.4, flight: 1.4, dmg: 12, blast: 18, range: 300, halfArcDeg: 55, balls: 1, gold: 20, supplies: 2 },
-    flagship: { hp: 260, r: 20, speed: 28, turn: 0.9, keepX: 150, keepY: 110, shotEvery: 3.8, flight: 1.5, dmg: 16, blast: 20, range: 340, halfArcDeg: 60, balls: 3, spreadPx: 36, gold: 150, supplies: 10 },
+    sloop:    { hp: 30,  r: 12, speed: 40, turn: 1.4, keepX: 120, keepY: 70,  shotEvery: 3.4, flight: 1.4, lead: 0.6, dmg: 12, blast: 18, range: 300, halfArcDeg: 55, balls: 1, gold: 20, supplies: 2 },
+    flagship: { hp: 260, r: 20, speed: 28, turn: 0.9, keepX: 150, keepY: 110, shotEvery: 3.8, flight: 1.5, lead: 0.85, dmg: 16, blast: 20, range: 340, halfArcDeg: 60, balls: 3, spreadPx: 36, gold: 150, supplies: 10 },
     clear: { gold: 300, perIdleMin: 2, supplies: 10, firstMul: 2 }, // 기함 격침 완료 보너스(× 위험도 보상 배율): 금화 = 300 + 근해 분당 수익 × 3, 물자 10. 그 위험도 첫 제압이면 ×firstMul. 기함 없이 시간만 버티면 '탈출' = 노획물만
     failKeep: 0.3,                        // 침몰(실패) 시 노획물 30%만 귀환
   },

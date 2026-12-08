@@ -40,6 +40,7 @@ G.App = {
 
   grantOffline(sec) {
     const r = G.Sim.applyOffline(this.s, sec);
+    if (r && this.s.exp) this.view.reopenPause = true; // 원정 중이었으면 보상 창을 닫은 뒤 멈춤 창으로
     if (r) G.Hud.modal(`<h2>⛵ 근해 방치 보상</h2><p>자리를 비운 ${G.Hud.fmtTime(r.sec)} 동안${r.capped ? ` (최대 ${G.BAL.offline.maxHours}시간)` : ''}</p>
       <p style="font-size:18px">💰 +${r.gold.toLocaleString()} &nbsp; 📦 +${r.supplies}</p>
       <p class="muted">${r.route.map(id => G.DATA.portById[id].name).join(' → ')} 항로를 약 ${r.loops.toLocaleString()}바퀴 돌며 ${this.offlineGoods(r.route)}을(를) 실어 날랐어요</p>
@@ -160,7 +161,10 @@ G.App = {
       case 'office': res(G.State.assign(s, arg, 'office')); break;
       case 'promote': res(G.State.promote(s, arg)); break;
       case 'upgrade': res(G.State.upgradeShip(s, arg)); break;
-      case 'modal-close': H.closeModal(); v.paused = false; this.last = performance.now(); break;
+      case 'modal-close':
+        H.closeModal(); v.paused = false; this.last = performance.now();
+        if (v.reopenPause) { v.reopenPause = false; this.act('pause'); }
+        break;
       case 'goal': { // 다음 목표 줄: 달성했으면 보상, 아니면 해당 탭 열기
         if (s.exp) return;
         const c = G.Quest.current(s);

@@ -230,11 +230,11 @@ G.App = {
           <div class="btns" style="justify-content:center"><button class="btn red" data-act="retreat" style="min-width:110px">⚓ 귀환</button></div>`, '▶ 계속');
         break;
       case 'retreat': if (s.exp) { H.closeModal(); v.paused = false; this.endExpedition('retreat'); } break;
-      case 'recruit': res(G.State.recruit(s, arg)); break;
+      case 'recruit': { const r = G.State.recruit(s, arg); res(r); if (r && r.ok) { G.Sfx.play('up'); H.toast(`${G.DATA.crewById[arg].name} 영입!`); } break; }
       case 'party': res(G.State.assign(s, arg, 'party')); break;
       case 'office': res(G.State.assign(s, arg, 'office')); break;
-      case 'promote': res(G.State.promote(s, arg)); break;
-      case 'upgrade': res(G.State.upgradeShip(s, arg)); break;
+      case 'promote': { const r = G.State.promote(s, arg); res(r); if (r && r.ok) { G.Sfx.play('up'); H.toast(`${G.DATA.crewById[arg].name} Lv.${s.crew[arg].lv} 승급!`); } break; }
+      case 'upgrade': { const r = G.State.upgradeShip(s, arg); res(r); if (r && r.ok) { G.Sfx.play('up'); H.toast(`${G.DATA.upgrades.find(u => u.id === arg).name} ${s.ship[arg]}단계!`); } break; }
       case 'reset':
         H.modal(`<h2>처음부터 다시?</h2><p class="muted">금화·동료·강화·위험도 기록이 모두 지워지고 되돌릴 수 없어요.</p>
           <div class="btns" style="justify-content:center"><button class="btn red" data-act="reset-yes">지우고 새로 시작</button></div>`, '취소');
@@ -254,7 +254,7 @@ G.App = {
         if (s.exp) return;
         const c = G.Quest.current(s);
         if (!c) break;
-        if (c.ready) { const r = G.Quest.claim(s); if (r.ok) { H.toast(`목표 달성 보상 +${r.reward.gold}💰 +${r.reward.supplies}📦`); this.save(); } }
+        if (c.ready) { const r = G.Quest.claim(s); if (r.ok) { G.Sfx.play('up'); H.toast(`목표 달성 보상 +${r.reward.gold}💰 +${r.reward.supplies}📦`); this.save(); } }
         else { v.tab = c.tab; v.sheetOpen = true; v.edit = null; }
         break;
       }

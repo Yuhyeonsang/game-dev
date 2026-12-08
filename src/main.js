@@ -133,7 +133,7 @@ G.App = {
     }
     this.flotsam(s, view, dt);
     const news = G.Trade.newsTick(s, dt);
-    if (news && !s.exp) {
+    if (news && !s.exp && !(s.settings && s.settings.quiet)) {
       view.say = { name: "📜 소문", text: `${G.DATA.portById[news.port].name}에서 ${G.DATA.goodById[news.good].icon}${G.DATA.goodById[news.good].name} 값이 ×${news.mul}로 뛰었대요!`, t: 0 };
       G.Sfx.play("up"); view.mapTalkAt = Math.max(view.mapTalkAt || 0, performance.now() + 8000);
     }
@@ -177,7 +177,7 @@ G.App = {
 
   // 떠다니는 화물: 근해 지도 항로 위에 가끔 떠오름 (저장 안 함, 지도를 볼 때만 시간이 흐름)
   flotsam(s, view, dt) {
-    if (s.exp || view.edit) return;
+    if (s.exp || view.edit || (s.settings && s.settings.quiet)) return; // 조용히 모드: 화물 안 띄움
     const F = G.BAL.flotsam, f = view.flot;
     if (f) { if ((f.t += dt) > f.life) view.flot = null; return; }
     if (view.flotIn == null) view.flotIn = F.every[0] * 0.5; // 첫 번째는 조금 빨리
@@ -328,6 +328,7 @@ G.App = {
         break;
       case 'sound': s.settings = s.settings || {}; s.settings.sound = s.settings.sound === false; G.Sfx.on = s.settings.sound; this.save(); break;
       case 'vibrate': s.settings = s.settings || {}; s.settings.vibrate = s.settings.vibrate === false; this.save(); break;
+      case 'quiet': s.settings = s.settings || {}; s.settings.quiet = !s.settings.quiet; if (s.settings.quiet) v.flot = null; this.save(); break;
       case 'auto-sail': s.settings = s.settings || {}; s.settings.autoSail = !s.settings.autoSail; this.save(); break;
       case 'modal-close':
         H.closeModal(); v.paused = false; this.last = performance.now();

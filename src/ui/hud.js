@@ -214,6 +214,7 @@ G.Hud = {
     h += `<div class="card"><h3>⚙ 설정</h3>
       <div class="row"><div class="grow muted">🔊 효과음</div><button class="btn ${snd ? 'gold' : 'gray'}" data-act="sound">${snd ? '켬' : '끔'}</button></div>
       <div class="row" style="margin-top:6px"><div class="grow muted">📳 원정 피격 진동</div><button class="btn ${vib ? 'gold' : 'gray'}" data-act="vibrate">${vib ? '켬' : '끔'}</button></div>
+      <div class="row" style="margin-top:6px"><div class="grow muted">🤫 조용히: 떠다니는 화물·소문 말풍선 끄기 (방치 위주)</div><button class="btn ${s.settings && s.settings.quiet ? 'gold' : 'gray'}" data-act="quiet">${s.settings && s.settings.quiet ? '켬' : '끔'}</button></div>
       <div class="row" style="margin-top:6px"><div class="grow muted">테스트용: 저장을 지우고 처음부터 (되돌릴 수 없음)</div><button class="btn gray" data-act="reset">처음부터</button></div></div>`;
     return h;
   },

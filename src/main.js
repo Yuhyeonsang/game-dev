@@ -46,6 +46,7 @@ G.App = {
 
     // 앱 전환·화면 꺼짐: 저장 / 복귀: 오프라인 보상 또는 밀린 시간만큼 근해 진행 (원정은 일시정지)
     document.addEventListener('visibilitychange', () => {
+      if (G.Sfx.ctx) try { document.hidden ? G.Sfx.ctx.suspend() : G.Sfx.ctx.resume(); } catch (e) { /* 무시 */ } // 백그라운드에선 오디오 정지 (배터리)
       if (document.hidden) { this.save(); if (this.s.exp && !this.view.paused) this.act('pause'); return; } // 앱 전환 시 원정은 멈춤 창
       this.resume(G.Sim.elapsed(this.s, Date.now()));
     });

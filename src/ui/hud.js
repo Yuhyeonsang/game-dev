@@ -190,11 +190,17 @@ G.Hud = {
       const bought = e.bought ? `${this.good(e.bought.good)} ${e.bought.qty}개 매입(@${e.bought.price})` : '';
       return `<div><b>${this.port(e.port)}</b> ${[sold, bought].filter(Boolean).join(' · ') || '거래 없음'}</div>`;
     }).join('') || '<div class="muted">아직 없음</div>';
-    h += `<div class="muted" style="margin-top:6px">누적 교역 차익 ${s.stats.tradeProfit} · 근해 해적 현상금 ${s.stats.bounty}</div></div>`;
+    h += `</div>`;
+    // 항해 일지: 지금까지 쌓은 기록 (성취감)
+    const st = s.stats, best = Math.max(0, ...Object.values(s.zoneLv || {}));
+    h += `<div class="card"><h3>📜 항해 일지</h3><div class="muted" style="line-height:1.7">
+      교역 차익 <b>${this.num(st.tradeProfit)}</b>💰 · 근해 현상금 <b>${this.num(st.bounty)}</b>💰 · 입항 <b>${(s.docks || 0).toLocaleString()}</b>번<br>
+      원정 <b>${st.expeditions}</b>번 · 기함 격침 <b>${st.clears}</b>번 · 해적선 격침 <b>${(st.sunk || 0).toLocaleString()}</b>척 · 최고 제압 위험도 <b>${best || '-'}</b></div></div>`;
     const vib = !(s.settings && s.settings.vibrate === false), snd = !(s.settings && s.settings.sound === false);
-    h += `<div class="card"><div class="row"><div class="grow muted">🔊 효과음</div><button class="btn ${snd ? 'gold' : 'gray'}" data-act="sound">${snd ? '켬' : '끔'}</button></div></div>`;
-    h += `<div class="card"><div class="row"><div class="grow muted">📳 원정 피격 진동</div><button class="btn ${vib ? 'gold' : 'gray'}" data-act="vibrate">${vib ? '켬' : '끔'}</button></div></div>`;
-    h += `<div class="card"><div class="row"><div class="grow muted">테스트용: 저장을 지우고 처음부터 (되돌릴 수 없음)</div><button class="btn gray" data-act="reset">처음부터</button></div></div>`;
+    h += `<div class="card"><h3>⚙ 설정</h3>
+      <div class="row"><div class="grow muted">🔊 효과음</div><button class="btn ${snd ? 'gold' : 'gray'}" data-act="sound">${snd ? '켬' : '끔'}</button></div>
+      <div class="row" style="margin-top:6px"><div class="grow muted">📳 원정 피격 진동</div><button class="btn ${vib ? 'gold' : 'gray'}" data-act="vibrate">${vib ? '켬' : '끔'}</button></div>
+      <div class="row" style="margin-top:6px"><div class="grow muted">테스트용: 저장을 지우고 처음부터 (되돌릴 수 없음)</div><button class="btn gray" data-act="reset">처음부터</button></div></div>`;
     return h;
   },
 

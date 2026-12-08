@@ -50,6 +50,11 @@ G.App = {
     // 폰 '뒤로 가기': 앱을 나가지 않고 창 닫기 → 원정 멈춤 → 항로 편집 취소 → 시트 접기 순 (Capacitor에선 @capacitor/app backButton으로 같은 함수 연결)
     try { history.pushState({ game: 1 }, ''); } catch (e) { /* file:// 등 */ }
     window.addEventListener('popstate', () => { this.back(); try { history.pushState({ game: 1 }, ''); } catch (e) { /* 무시 */ } });
+    // 앱(Capacitor): 하드웨어 뒤로 가기. 닫을 게 없으면 앱을 끄지 않고 백그라운드로 (방치형이라 실수로 꺼져도 손해는 없지만)
+    try {
+      const CA = globalThis.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App;
+      if (CA) CA.addListener('backButton', () => { if (!this.back()) { this.save(); CA.minimizeApp(); } });
+    } catch (e) { /* 웹 */ }
     setInterval(() => this.save(), 5000);
 
     this.last = performance.now();
@@ -59,10 +64,11 @@ G.App = {
 
   back() {
     const v = this.view, s = this.s;
-    if (document.getElementById('modal').classList.contains('on')) { this.act('modal-close'); return; }
-    if (s.exp) { this.act('pause'); return; }
-    if (v.edit) { this.act('route-cancel'); return; }
-    if (v.sheetOpen) { v.sheetOpen = false; G.Hud.slow(s, v); }
+    if (document.getElementById('modal').classList.contains('on')) { this.act('modal-close'); return true; }
+    if (s.exp) { this.act('pause'); return true; }
+    if (v.edit) { this.act('route-cancel'); return true; }
+    if (v.sheetOpen) { v.sheetOpen = false; G.Hud.slow(s, v); return true; }
+    return false; // 닫을 게 없음
   },
 
   save() { this.s.savedAt = Date.now(); G.Storage.save(G.State.serialize(this.s)); },

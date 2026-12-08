@@ -290,6 +290,21 @@ G.Render = {
       c.fillStyle = '#c9b682'; c.beginPath(); c.ellipse(q.x - 10, q.y + 4, 26, 16, -0.4, 0, Math.PI * 2); c.globalAlpha = .25; c.fill(); c.globalAlpha = 1;
     }
 
+    // 낮과 밤: 기기 시계 기준 (해 질 녘 주황빛 → 밤엔 푸르게 어둡고 항구에 불빛)
+    const hr = new Date().getHours() + new Date().getMinutes() / 60;
+    const night = hr < 5 || hr >= 20 ? 1 : hr < 7 ? (7 - hr) / 2 : hr >= 18 ? (hr - 18) / 2 : 0;
+    const dusk = hr >= 16.5 && hr < 19.5 ? 1 - Math.abs(hr - 18) / 1.5 : hr >= 5 && hr < 7 ? 0.5 - Math.abs(hr - 6) / 2 : 0;
+    if (dusk > 0) { c.fillStyle = `rgba(255,140,60,${0.14 * dusk})`; c.fillRect(0, 0, W, H); }
+    if (night > 0) {
+      c.fillStyle = `rgba(6,10,40,${0.38 * night})`; c.fillRect(0, 0, W, H);
+      for (const p of D.ports) {
+        const q = this.mapXY(p), fl = 0.85 + 0.15 * Math.sin(time * 3 + p.x);
+        const lg = c.createRadialGradient(q.x, q.y, 0, q.x, q.y, 26);
+        lg.addColorStop(0, `rgba(255,210,120,${0.5 * night * fl})`); lg.addColorStop(1, 'rgba(255,210,120,0)');
+        c.fillStyle = lg; c.fillRect(q.x - 26, q.y - 26, 52, 52);
+      }
+    }
+
     const route = view.edit || s.voyage.route;
     const onRoute = {};
     for (let i = 0; i < route.length && route.length >= 2; i++) {

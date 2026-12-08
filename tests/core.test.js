@@ -409,5 +409,14 @@ test('끝없는 위험도: 10 다음도 계속 강해지고 열림, 안전도는
   assert(Math.abs(G.State.safety(s) - a - 2 * G.BAL.exp.threat.safetyPerLvAfter) < 1e-9);
 });
 
+test("떠다니는 화물: 최소 금화 보장, 수익이 클수록 커짐, 확률로 물자", () => {
+  const s = G.State.create(0), F = G.BAL.flotsam;
+  const a = G.Trade.flotsam(s, 0), b = G.Trade.flotsam(s, 0.99);
+  assert(a.gold >= F.minGold && a.supplies === 1 && b.supplies === 0);
+  assert(G.State.safetyGain(3) === G.BAL.exp.threat.safetyPerLv && G.State.safetyGain(11) === G.BAL.exp.threat.safetyPerLvAfter);
+  s.ship.hold = 5; s.ship.speed = 5;
+  assert(G.Trade.flotsam(s, 0.5).gold >= a.gold);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

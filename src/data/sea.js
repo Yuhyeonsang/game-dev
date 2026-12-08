@@ -111,6 +111,8 @@ G.BAL = {
     // 재장전(초) = baseReload / (1 + reloadPerLv × 편성 전투원 Lv 합), 최소 minReload
     baseReload: 2.8, reloadPerLv: 0.08, minReload: 1.2,
   },
+  // 떠다니는 화물(근해 지도): 가끔 항로 위에 나타나 탭하면 금화(현재 항로 수익 goldSec초치)·가끔 물자. 2026-12-09 라운드 41
+  flotsam: { every: [70, 140], life: 30, goldSec: 30, minGold: 40, supChance: 0.35 },
   upgrade: { goldBase: 300, goldGrowth: 2.0, suppliesBase: 2, suppliesPerLv: 2, maxLv: 20 }, // 2026-12-09 상한 10 → 20 (11부터는 비용이 매우 커서 끝없는 위험도용 긴 꼬리) // 2026-12-08: 80×1.6^lv → 300×2^lv (70분 만에 전부 최대가 되던 문제)
   crew: { slots: 3, officeSlots: 2, promoteGold: 500, promoteGrowth: 3, promoteSupplies: 8, maxLv: 5 }, // slots = 승선(원정) 자리, officeSlots = 상관(근해 교역) 자리 (2026-12-08). 승급 비용 = 금화 500×3^(Lv−1) · 물자 8×Lv (2026-12-08 여정 시뮬: 동료 승급이 너무 싸서 30분 만에 위험도 9)
 

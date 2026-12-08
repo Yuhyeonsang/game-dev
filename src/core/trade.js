@@ -126,4 +126,11 @@ G.Trade = {
     const bounty = V.encounterChance * (V.bountyBase + V.bountyPerFire * d.fire) * route.length / loop;
     return { goldPerSec: tradePerSec + bounty, suppliesPerSec: route.length / V.suppliesEvery / loop, loopSec: loop };
   },
+
+  // 떠다니는 화물 보상 (BAL.flotsam). rnd: 0~1 (테스트용으로 주입 가능)
+  flotsam(s, rnd) {
+    const F = G.BAL.flotsam, r = rnd == null ? Math.random() : rnd;
+    const gold = Math.max(F.minGold, Math.round(this.estimate(s).goldPerSec * F.goldSec));
+    return { gold, supplies: r < F.supChance ? 1 : 0 };
+  },
 };

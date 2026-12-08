@@ -120,6 +120,7 @@ G.App = {
         view.fx.push({ x: e.pos.x, y: e.pos.y, text: `해적 격퇴 +${e.gold}`, color: '#8fe0a0', t: 0, life: 1.8 });
       }
     }
+    this.flotsam(s, view, dt);
     for (const f of view.fx) f.t += dt;
     if (!s.exp && view.say && (view.say.t += dt) > 3.2) view.say = null;
     view.fx = view.fx.filter(f => f.t < f.life);
@@ -156,6 +157,19 @@ G.App = {
     view.say = { name: id === '_' ? '항해사' : G.DATA.crewById[id].name, text, t: 0 };
   },
 
+  // 떠다니는 화물: 근해 지도 항로 위에 가끔 떠오름 (저장 안 함, 지도를 볼 때만 시간이 흐름)
+  flotsam(s, view, dt) {
+    if (s.exp || view.edit) return;
+    const F = G.BAL.flotsam, f = view.flot;
+    if (f) { if ((f.t += dt) > f.life) view.flot = null; return; }
+    if (view.flotIn == null) view.flotIn = F.every[0] * 0.5; // 첫 번째는 조금 빨리
+    if ((view.flotIn -= dt) > 0) return;
+    view.flotIn = F.every[0] + Math.random() * (F.every[1] - F.every[0]);
+    const L = G.DATA.lanes[Math.floor(Math.random() * G.DATA.lanes.length)];
+    const a = G.DATA.portById[L.a], b = G.DATA.portById[L.b], k = 0.3 + Math.random() * 0.4;
+    view.flot = { x: a.x + (b.x - a.x) * k + (Math.random() - 0.5) * 0.08, y: a.y + (b.y - a.y) * k + (Math.random() - 0.5) * 0.05, t: 0, life: F.life };
+  },
+
   // 원정 중 동료 한마디: 상황마다 한 번씩, 승선 동료가 돌아가며 말함 (G.DATA.lines)
   crewTalk(s, view, dt) {
     const X = s.exp, P = X.p;
@@ -173,7 +187,18 @@ G.App = {
   },
 
   onMapTap(x, y) {
-    const v = this.view, hit = G.Render.hitNode(x, y);
+    const v = this.view;
+    if (v.flot && !v.edit) { // 떠다니는 화물 줍기
+      const q = G.Render.mapXY(v.flot);
+      if (Math.hypot(q.x - x, q.y - y) < 30) {
+        const r = G.Trade.flotsam(this.s), f = v.flot;
+        this.s.gold += r.gold; this.s.supplies += r.supplies; v.flot = null;
+        v.fx.push({ x: f.x, y: f.y, text: `+${G.Hud.num(r.gold)}💰${r.supplies ? ` +${r.supplies}📦` : ""}`, color: "#ffe9a8", t: 0, life: 1.8 });
+        G.Sfx.play("coin"); this.save();
+        return;
+      }
+    }
+    const hit = G.Render.hitNode(x, y);
     if (v.edit) {
       if (hit && hit.kind === 'port' && v.edit[v.edit.length - 1] !== hit.id) v.edit.push(hit.id);
       return;

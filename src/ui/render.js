@@ -427,6 +427,24 @@ G.Render = {
       if (s.voyage.cargo && !sp.docked) this.text(c, G.DATA.goodById[s.voyage.cargo.good].icon, q.x + 14, q.y - 14, '#fff', 12);
     }
 
+    // 떠다니는 화물 (탭하면 줍기)
+    if (view.flot && !view.edit) {
+      const f = view.flot, q = this.mapXY(f), a = Math.min(1, f.t / 0.6, (f.life - f.t) / 2);
+      const bob = Math.sin(time * 2.4) * 2.5, rk = Math.sin(time * 1.7) * 0.18;
+      c.globalAlpha = Math.max(0, a);
+      c.strokeStyle = `rgba(255,255,255,${0.35 + 0.25 * Math.sin(time * 4)})`; c.lineWidth = 1.5;
+      c.beginPath(); c.ellipse(q.x, q.y + 7 + bob * 0.3, 15 + Math.sin(time * 2) * 2, 5, 0, 0, Math.PI * 2); c.stroke();
+      c.save(); c.translate(q.x, q.y + bob); c.rotate(rk);
+      c.fillStyle = "#8a5a2b"; c.fillRect(-9, -8, 18, 14);
+      c.strokeStyle = "#5a3818"; c.lineWidth = 2; c.strokeRect(-9, -8, 18, 14);
+      c.beginPath(); c.moveTo(-9, -1); c.lineTo(9, -1); c.stroke();
+      c.fillStyle = "#e0b030"; c.fillRect(-2, -3, 4, 4);
+      c.restore();
+      const sp = (time * 1.3) % 1; // 반짝임
+      c.fillStyle = `rgba(255,240,180,${1 - sp})`; this.text(c, "✦", q.x + 11, q.y - 12 - sp * 6, `rgba(255,240,180,${1 - sp})`, 11);
+      c.globalAlpha = 1;
+    }
+
     this.bubble(c, view.say, 3.2, true);
 
     // 떠오르는 글자 (정산·현상금)

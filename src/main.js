@@ -118,7 +118,10 @@ G.App = {
     let html = `<h2>${title}</h2><p class="muted">${note} · ${Math.round(r.time)}초 · 격침 ${r.kills}척</p><p style="font-size:18px">💰 +${r.gold} &nbsp; 📦 +${r.supplies}</p>`;
     if (r.newSafety) html += `<p>🛡 위험도 ${r.lv} 제압 · 근해 항로 안전도 +${Math.round(G.BAL.exp.threat.safetyPerLv * 100)}% (방치 교역 수익 영구 증가)${r.unlocked ? `<br>위험도 ${r.unlocked} 개방!` : ''}</p>`;
     if (r.newCrew) html += `<p>🎉 특수 동료 <b>${G.DATA.crewById[r.newCrew].name}</b> 영입!${this.s.party.includes(r.newCrew) ? ' (승선 편성됨)' : ' ([함대/동료]에서 승선 편성)'}</p>`;
-    G.Hud.modal(html);
+    // 바로 다음 원정: 새로 열린 위험도가 있으면 그 단계, 아니면 같은 단계 다시
+    const nextLv = r.unlocked || r.lv;
+    html += `<div class="btns" style="justify-content:center"><button class="btn red" data-act="exp-again" data-arg="${r.zone}:${nextLv}" style="min-width:150px">☠ 위험도 ${nextLv} ${r.unlocked ? '도전' : '다시'}</button></div>`;
+    G.Hud.modal(html, '항구로');
     this.save();
   },
 
@@ -143,10 +146,20 @@ G.App = {
         v.expLv[z] = Math.max(1, Math.min(max, (v.expLv[z] || max) + Number(dl)));
         break;
       }
+      case 'exp-again': H.closeModal(); v.paused = false; this.act('exp-start', arg); return;
       case 'exp-start': {
         const [z, lv] = arg.split(':');
         v.edit = null; v.selected = null; G.Input.joy = null;
+        const firstTime = !s.stats.expeditions;
         G.Exp.start(s, z, Number(lv));
+        if (firstTime && s.exp) { // 첫 원정: 멈춘 상태로 조작 안내 3가지
+          v.paused = true;
+          H.modal(`<h2>☠ 첫 원정 안내</h2>
+            <p style="text-align:left">① <b>화면 아무 곳이나 드래그</b> = 조타. 배는 뱃머리 쪽으로만 천천히 나아가요</p>
+            <p style="text-align:left">② 포는 <b>배 옆구리(좌·우 현)</b>에만 있어요. 적을 옆에 두면 자동 발사 (금색 부채꼴 = 장전 완료)</p>
+            <p style="text-align:left">③ 붉은 원 = 적 포탄이 떨어질 곳. 그 자리를 벗어나거나 💨회피, 암초 뒤에 숨기</p>
+            <p class="muted">해적 기함을 격침하면 완료! 역풍이면 ⛵ 버튼으로 돛을 접고 노를 저어요</p>`, '⚓ 출항!');
+        }
         break;
       }
       case 'pause': // 원정 멈춤 창: 계속 / 귀환

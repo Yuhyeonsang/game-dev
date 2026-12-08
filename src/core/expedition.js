@@ -342,7 +342,7 @@ G.Exp = {
     const X = s.exp, E = G.BAL.exp;
     if (!X) return null;
     how = how || X.done || 'retreat';
-    const r = { result: how, lv: X.lv, gold: 0, supplies: 0, kills: X.kills, time: X.t, newCrew: null, flagDown: X.flagDown, unlocked: 0 };
+    const r = { result: how, zone: X.zone, lv: X.lv, gold: 0, supplies: 0, kills: X.kills, time: X.t, newCrew: null, flagDown: X.flagDown, unlocked: 0 };
     if (how === 'clear') {
       const first = this.isFirst(s, X.zone, X.lv);
       r.gold = X.loot.gold + this.clearGold(s, X.lv, first); r.supplies = X.loot.supplies + this.clearSupplies(X.lv, first); r.first = first;

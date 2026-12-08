@@ -110,13 +110,14 @@ G.Hud = {
       const sel = view.selected === z.id;
       const crew = G.DATA.crewById[z.firstClearCrew];
       const maxLv = G.Exp.maxLv(s, z.id), lv = Math.max(1, Math.min(maxLv, view.expLv[z.id] || maxLv)), mul = G.Exp.lvMul(lv);
-      const done = (s.zoneLv || {})[z.id] || 0;
+      const done = (s.zoneLv || {})[z.id] || 0, pw = G.State.power(s), rec = G.Exp.recPower(lv);
       h += `<div class="card" style="${sel ? 'box-shadow:0 0 0 2px #ff7a66 inset' : ''}"><div class="row"><div class="grow">
         <h3>☠ ${z.name}</h3>
         <div class="muted">1~1.5분 직접 원정 · 배를 돌려 적을 옆구리(좌·우 현)에 두면 그쪽 포가 자동 발사. 붉은 낙하 원을 피하고 암초·섬 뒤에 숨으세요. 순풍엔 돛, 역풍엔 노. <b>해적 기함을 격침해야 완료</b> (시간만 버티면 노획물만 들고 탈출).</div>
         <div class="row" style="margin:6px 0"><button class="btn gray" data-act="exp-lv" data-arg="${z.id}:-1" ${lv <= 1 ? 'disabled' : ''}>◀</button>
           <div class="grow" style="text-align:center"><b>위험도 ${lv}</b>${lv > done ? ' <span class="tag dear">미제압</span>' : ' <span class="tag cheap">제압</span>'}
-          <div class="muted">적 내구도·피해 ×${mul.hp.toFixed(1)} · 보상 ×${mul.reward.toFixed(2)}</div></div>
+          <div class="muted">적 내구도 ×${mul.hp} · 피해 ×${mul.dmg} · 보상 ×${mul.reward.toFixed(2)}</div>
+          <div style="font-size:12px">내 전투력 <b class="${pw >= rec ? 'pos' : 'neg'}">${pw.toLocaleString()}</b> / 권장 ${rec.toLocaleString()}</div></div>
           <button class="btn gray" data-act="exp-lv" data-arg="${z.id}:1" ${lv >= maxLv ? 'disabled' : ''}>▶</button></div>
         <div class="muted">내 함선: 내구도 ${d.maxHp} · 화력 ${d.fire} · 속도 ${d.speed} · 현당 포 ${d.guns}문 · 재장전 ${d.reload.toFixed(1)}초</div>
         <div class="muted">보상: 격침 금화·물자 + 완료 보너스 ${G.Exp.clearGold(s, lv, lv > done)}💰 ${G.Exp.clearSupplies(lv, lv > done)}📦${lv > done ? ` (첫 제압 ×${G.BAL.exp.clear.firstMul})` : ''}${s.firstClear[z.id] ? '' : ` + <b>첫 돌파: 특수 동료 ${crew.name}</b>`}${lv > done ? ` + 근해 항로 안전도 +${Math.round(G.BAL.exp.threat.safetyPerLv * 100)}%` : ''}</div>
@@ -132,7 +133,7 @@ G.Hud = {
     const office = s.office || [];
     let h = `<div class="card"><h3>🏛 상관 (근해 교역) ${office.length}/${C.officeSlots} · ⚔ 승선 (원정) ${s.party.length}/${C.slots}</h3>
       <div class="muted">상관에 둔 동료는 교역 차익을, 승선한 동료는 원정 전투력(과 근해 해적 현상금)을 올립니다. 한 동료는 한 곳에만. 영입한 동료는 영구 소장 (은퇴·사망 없음)</div>
-      <div class="muted">교역 보너스 +${Math.round(d.tradeBonus * 100)}% (항로 안전도 +${Math.round(d.safety * 100)}% 포함) · 화력 ${d.fire} · 내구도 ${d.maxHp} · 현당 포 ${d.guns}문 · 재장전 ${d.reload.toFixed(1)}초</div>
+      <div class="muted">⚔ 선단 전투력 <b>${G.State.power(s).toLocaleString()}</b> (승선 동료·대포·선체로 오름) · 교역 보너스 +${Math.round(d.tradeBonus * 100)}% (항로 안전도 +${Math.round(d.safety * 100)}% 포함) · 화력 ${d.fire} · 내구도 ${d.maxHp} · 현당 포 ${d.guns}문 · 재장전 ${d.reload.toFixed(1)}초</div>
       <div class="muted">전투원은 승선 1명마다 현당 포 +1문(Lv.3·5에 +1씩 더), 레벨이 오를수록 재장전이 빨라집니다</div></div>`;
     for (const c of G.DATA.crew) {
       const own = s.crew[c.id], lv = own ? own.lv : 1;

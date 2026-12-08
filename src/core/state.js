@@ -67,6 +67,12 @@ G.State = {
     return n * G.BAL.exp.threat.safetyPerLv;
   },
 
+  // 선단 전투력: √(초당 화력 × 내구도) × 10 — 원정 위험도 권장치와 비교하는 한 숫자
+  power(s) {
+    const d = this.derived(s);
+    return Math.round(Math.sqrt(d.fire * d.guns / d.reload * d.maxHp) * 10);
+  },
+
   canPay(s, c) { return s.gold >= c.gold && s.supplies >= c.supplies; },
   pay(s, c) { s.gold -= c.gold; s.supplies -= c.supplies; },
 

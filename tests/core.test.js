@@ -154,6 +154,13 @@ test('추천 항로: 초반엔 2항구, 적재량이 크면 4항구', () => {
   assert(G.Trade.bestRoute(a).length === 4, G.Trade.bestRoute(a).join());
 });
 
+test('전투력: 강화·전투원으로 오르고, 권장치는 위험도마다 증가', () => {
+  const s = G.State.create(0), p0 = G.State.power(s);
+  s.ship.cannon = 2; s.crew.bau = { lv: 1 }; s.party = ['bau'];
+  assert(G.State.power(s) > p0 * 1.5, `${G.State.power(s)} vs ${p0}`);
+  for (let lv = 2; lv <= 10; lv++) assert(G.Exp.recPower(lv) > G.Exp.recPower(lv - 1));
+});
+
 function expState() {
   const s = G.State.create(0);
   G.Exp.start(s, 'pirate_sea');

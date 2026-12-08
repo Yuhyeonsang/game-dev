@@ -8,6 +8,8 @@
 var G = globalThis.G = globalThis.G || {};
 
 G.Exp = {
+  recPower(lv) { const R = G.BAL.exp.threat.recPower; return R[Math.max(0, Math.min(R.length - 1, (lv || 1) - 1))]; },
+
   // 고를 수 있는 위험도: 1 ~ (제압한 최고 + 1), 최대 threat.max
   maxLv(s, zoneId) { return Math.min(G.BAL.exp.threat.max, ((s.zoneLv || {})[zoneId] || 0) + 1); },
   // 위험도 배율: 적 내구도, 적 피해, 보상

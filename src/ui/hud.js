@@ -210,7 +210,7 @@ G.Hud = {
     const tl = G.DATA.title(s), nt = G.DATA.titles[tl + 1];
     h += `<div class="card"><h3>📜 항해 일지 · 🎖 ${G.DATA.titles[tl].name}</h3>${nt ? `<div class="muted">다음 칭호 <b>${nt.name}</b>: ${nt.hint}</div>` : ''}<div class="muted" style="line-height:1.7">
       교역 차익 <b>${this.num(st.tradeProfit)}</b>💰 · 근해 현상금 <b>${this.num(st.bounty)}</b>💰 · 입항 <b>${(s.docks || 0).toLocaleString()}</b>번 · 화물 줍기 <b>${st.flotsam || 0}</b>번<br>
-      원정 <b>${st.expeditions}</b>번 · 기함 격침 <b>${st.clears}</b>번 · 해적선 격침 <b>${(st.sunk || 0).toLocaleString()}</b>척 · 최고 제압 위험도 <b>${best || '-'}</b></div></div>`;
+      원정 <b>${st.expeditions}</b>번 · 기함 격침 <b>${st.clears}</b>번 · 해적선 격침 <b>${(st.sunk || 0).toLocaleString()}</b>척 · 최고 제압 위험도 <b>${best || '-'}</b><br>만난 해적: ${Object.keys(G.DATA.foes).map(k => (s.seen || {})[k] ? G.DATA.foes[k].name : '???').join(' · ')}</div></div>`;
     const vib = !(s.settings && s.settings.vibrate === false), snd = !(s.settings && s.settings.sound === false);
     h += `<div class="card"><h3>⚙ 설정</h3>
       <div class="row"><div class="grow muted">🔊 효과음</div><button class="btn ${snd ? 'gold' : 'gray'}" data-act="sound">${snd ? '켬' : '끔'}</button></div>

@@ -477,5 +477,14 @@ test("원정 보급 통: 시간이 지나면 떠오르고, 배로 지나가면 �
   assert(!X.barrels.includes(b) && X.loot.gold > g0 && X.loot.supplies === s0 + B.supplies && X.fx.some(f => f.type === "pickup"));
 });
 
+test("해적 도감: 돌격선을 처음 만나면 안내 한 번, 다음엔 없음", () => {
+  const s = G.State.create(0); s.exp = null; G.Exp.start(s, "pirate_sea");
+  G.Exp.spawn(s, "raider", 100, 100);
+  assert(s.seen.raider && s.exp.fx.filter(f => f.type === "banner" && f.text.includes("돌격선")).length === 1);
+  G.Exp.spawn(s, "raider", 200, 100);
+  assert(s.exp.fx.filter(f => f.type === "banner" && f.text.includes("돌격선")).length === 1);
+  assert(G.State.deserialize(G.State.serialize(s)).seen.raider === true);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

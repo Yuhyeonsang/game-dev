@@ -752,7 +752,10 @@ G.Render = {
     const se = G.Exp.sailEff(G.Exp.angDiff(P.ang, Wd.ang));
     if (mode !== best && X.t > 1) this.text(c, P.sails ? '맞바람! 돛을 접고 노로 (노는 선회도 빨라요)' : `바람을 받을 수 있어요: 돛을 펴면 ×${se.toFixed(1)}`, this.w / 2, this.h - 46, '#ffb36b', 12, 'center', true);
     const ban = X.fx.find(fx => fx.type === 'banner');
-    if (ban) this.text(c, ban.text, this.w / 2, 70, ban.color || '#ff7a66', 18, 'center', true);
+    if (ban) { // 긴 안내는 화면 폭에 맞춰 글자를 줄임
+      c.font = "700 18px system-ui, 'Malgun Gothic', sans-serif"; const bw = c.measureText(ban.text).width;
+      this.text(c, ban.text, this.w / 2, 70, ban.color || '#ff7a66', Math.max(11, Math.min(18, 18 * (this.w - 80) / bw)), 'center', true);
+    }
     if (X.t < 4) this.text(c, '드래그로 조타 · 적을 옆구리(현측)에 두면 포격 · 붉은 낙하 원을 피하기', this.w / 2, this.h - 24, '#fff', 11, 'center', true);
 
     this.bubble(c, view.say, 2.6); // 동료 한마디 (main.crewTalk)

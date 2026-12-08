@@ -108,6 +108,9 @@ G.Exp = {
       cd: T.shotEvery * (0.6 + 0.5 * R()),
     };
     X.enemies.push(e);
+    // 처음 보는 적: 한 번만 짧은 안내 (G.DATA.foes)
+    s.seen = s.seen || {};
+    if (!s.seen[kind]) { s.seen[kind] = true; const F = G.DATA.foes[kind]; if (F && F.tip) X.fx.push({ type: 'banner', text: `새 적: ${F.name} — ${F.tip}`, color: '#ffb3a6', t: 0, life: 3.2 }); }
     return e;
   },
 

@@ -29,11 +29,22 @@ G.App = {
       this.resume((Date.now() - this.s.savedAt) / 1000);
     });
     window.addEventListener('pagehide', () => this.save());
+    // 폰 '뒤로 가기': 앱을 나가지 않고 창 닫기 → 원정 멈춤 → 항로 편집 취소 → 시트 접기 순 (Capacitor에선 @capacitor/app backButton으로 같은 함수 연결)
+    try { history.pushState({ game: 1 }, ''); } catch (e) { /* file:// 등 */ }
+    window.addEventListener('popstate', () => { this.back(); try { history.pushState({ game: 1 }, ''); } catch (e) { /* 무시 */ } });
     setInterval(() => this.save(), 5000);
 
     this.last = performance.now();
     this.slowT = 0;
     requestAnimationFrame(t => this.loop(t));
+  },
+
+  back() {
+    const v = this.view, s = this.s;
+    if (document.getElementById('modal').classList.contains('on')) { this.act('modal-close'); return; }
+    if (s.exp) { this.act('pause'); return; }
+    if (v.edit) { this.act('route-cancel'); return; }
+    if (v.sheetOpen) { v.sheetOpen = false; G.Hud.slow(s, v); }
   },
 
   save() { this.s.savedAt = Date.now(); G.Storage.save(G.State.serialize(this.s)); },

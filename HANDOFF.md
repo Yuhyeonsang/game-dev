@@ -112,6 +112,9 @@
 **라운드 16 — 출시 준비 (코디네이터 요청: 남은 라운드는 콘텐츠·UX·연출·버그·코드 정리·출시 준비 위주)**
 - `capacitor.config.json`(appId 임시 `com.example.sailidle` — 사용자가 정해야 함), `tools/build-www.js`(→ `www/`), `manifest.webmanifest`·`icon.svg`, `.gitignore`, 절차 `docs/CAPACITOR.md`. npm 설치·`cap add android`는 안 함
 
+**라운드 17 — 폰 뒤로 가기**
+- `G.App.back()`: 창 닫기 → 원정 멈춤 → 항로 편집 취소 → 시트 접기. 브라우저에선 `history.pushState` + `popstate`로 연결 (file://에선 try로 무시)
+
 **알려진 문제 · 주의사항**
 - 원정 중 앱을 1분 이상 껐다 오면 오프라인 보상 창 → 확인 → 다시 멈춤 창 (`view.reopenPause`)
 - **밸런스는 숙련 봇 기준**이라 사람 플레이(특히 폰 조타)로 다시 맞춰야 함. 사람은 봇보다 느릴 가능성이 큼 → 위험도 표(`BAL.exp.threat.hp`)를 낮추는 쪽으로 조정

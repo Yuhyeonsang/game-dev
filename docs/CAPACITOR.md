@@ -28,4 +28,4 @@ npx cap sync android
 - 저장: 지금은 `localStorage`(`src/main.js` `G.Storage`). 앱에선 `@capacitor/preferences`로 바꾸면 안전 (어댑터만 교체)
 - 아이콘·스플래시: PNG(512·1024 등) 필요 — `@capacitor/assets`로 생성 가능
 - 세로 고정: `android/app/src/main/AndroidManifest.xml` activity에 `android:screenOrientation="portrait"`
-- 뒤로 가기 버튼: `@capacitor/app`의 `backButton` 이벤트로 시트 닫기·원정 멈춤 창 연결
+- 뒤로 가기 버튼: 브라우저에선 `G.App.back()`(history popstate)로 처리됨. 앱에선 `@capacitor/app`의 `backButton` 이벤트에서 `G.App.back()` 호출

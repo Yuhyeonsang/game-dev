@@ -586,6 +586,18 @@ G.Render = {
     if (ban) this.text(c, ban.text, this.w / 2, 70, ban.color || '#ff7a66', 18, 'center', true);
     if (X.t < 4) this.text(c, '드래그로 조타 · 적을 옆구리(현측)에 두면 포격 · 붉은 낙하 원을 피하기', this.w / 2, this.h - 24, '#fff', 11, 'center', true);
 
+    // 동료 한마디 (main.crewTalk)
+    if (view.say) {
+      const sy = view.say, a = Math.min(1, sy.t * 6, (2.6 - sy.t) * 3);
+      c.globalAlpha = Math.max(0, a);
+      c.font = `600 12px system-ui, 'Malgun Gothic', sans-serif`;
+      const msg = `${sy.name}: “${sy.text}”`, bw = Math.min(this.w - 24, c.measureText(msg).width + 20), by = this.h - 84;
+      c.fillStyle = 'rgba(12,24,36,.82)'; c.strokeStyle = 'rgba(255,210,122,.7)'; c.lineWidth = 1.5;
+      c.beginPath(); c.roundRect ? c.roundRect(12, by - 14, bw, 28, 9) : c.rect(12, by - 14, bw, 28); c.fill(); c.stroke();
+      this.text(c, msg, 22, by, '#ffe9b8', 12, 'left');
+      c.globalAlpha = 1;
+    }
+
     // 가상 스틱 (드래그 시작점)
     if (view.joy) {
       const j = view.joy;

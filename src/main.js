@@ -129,6 +129,7 @@ G.App = {
         view.hurt = s.exp.hurt;
       }
       G.Sfx.expFx(s.exp);
+      this.crewTalk(s, view, dt);
       view.joy = G.Input.joy;
       if (s.exp.done) this.endExpedition(s.exp.done);
     }
@@ -138,6 +139,22 @@ G.App = {
     this.slowT -= dt;
     if (this.slowT <= 0) { this.slowT = 0.25; G.Hud.slow(s, view); }
     requestAnimationFrame(tt => this.loop(tt));
+  },
+
+  // 원정 중 동료 한마디: 상황마다 한 번씩, 승선 동료가 돌아가며 말함 (G.DATA.lines)
+  crewTalk(s, view, dt) {
+    const X = s.exp, P = X.p;
+    if (view.talkX !== X) { view.talkX = X; view.talkDone = {}; view.say = null; view.talkN = 0; }
+    if (view.say && (view.say.t += dt) > 2.6) view.say = null;
+    const when = { start: X.t > 0.6, flag: X.flagSpawned, low: P.hp / P.maxHp < 0.3, kill3: X.kills >= 3, flagdown: X.flagDown };
+    for (const k in when) {
+      if (!when[k] || view.talkDone[k]) continue;
+      view.talkDone[k] = true;
+      const who = s.party.filter(id => G.DATA.lines[id]);
+      const id = who.length ? who[view.talkN++ % who.length] : '_';
+      view.say = { name: id === '_' ? '갑판장' : G.DATA.crewById[id].name, text: G.DATA.lines[id][k], t: 0 };
+      break; // 한 번에 하나
+    }
   },
 
   onMapTap(x, y) {

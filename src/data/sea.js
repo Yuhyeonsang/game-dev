@@ -149,3 +149,12 @@ G.DATA.portById = {}; for (const p of G.DATA.ports) G.DATA.portById[p.id] = p;
 G.DATA.goodById = {}; for (const g of G.DATA.goods) G.DATA.goodById[g.id] = g;
 G.DATA.zoneById = {}; for (const z of G.DATA.zones) G.DATA.zoneById[z.id] = z;
 G.DATA.crewById = {}; for (const c of G.DATA.crew) G.DATA.crewById[c.id] = c;
+
+// ── 원정 중 동료 한마디 (연출용, 승선 동료 중 한 명이 말함 / 승선 동료가 없으면 갑판장) ──
+// 상황: start 출항 · flag 기함 출현 · low 내구도 30% 이하 · kill3 3척째 격침 · flagdown 기함 격침
+G.DATA.lines = {
+  _:      { start: '돛 올려라! 출항이다!', flag: '기함이다! 옆구리를 내주지 마!', low: '배가 버티질 못합니다!', kill3: '좋아, 기세를 몰아라!', flagdown: '기함이 가라앉는다!' },
+  bau:    { start: '포탄은 넉넉히 실었수다!', flag: '저 큰 놈, 내가 맞혀 보겠수!', low: '구멍 막는 중이우!', kill3: '하나 더! 장전 완료!', flagdown: '봤수? 한 방이우!' },
+  luis:   { start: '바람이 좋군. 칼이 근질거려.', flag: '대장이 납셨군. 정중히 모시지.', low: '선장, 잠시 물러서!', kill3: '셋. 아직 몸풀기야.', flagdown: '깔끔한 승부였다.' },
+  heuksu: { start: '이 바다는 내 손바닥 안이다.', flag: '옛 두목의 배로군… 침몰시켜 주지.', low: '암초 뒤로 숨어!', kill3: '해적질도 이젠 끝이다.', flagdown: '이걸로 빚은 갚았다.' },
+};

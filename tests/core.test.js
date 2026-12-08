@@ -85,7 +85,7 @@ test('동료: 영입 → 편성 해제/재편성 → 승급, 특수 동료는 �
   assert(G.State.recruit(s, 'bau').ok && s.party.includes('bau'));
   const f1 = G.State.derived(s).fire;
   assert(G.State.toggleParty(s, 'bau').ok && !s.party.includes('bau'));
-  assert(G.State.derived(s).fire === f1 - 3);
+  assert(G.State.derived(s).fire === f1 - G.DATA.crewById.bau.fire);
   G.State.toggleParty(s, 'bau');
   assert(G.State.promote(s, 'bau').ok && s.crew.bau.lv === 2);
   assert(!G.State.recruit(s, 'heuksu').ok);
@@ -294,6 +294,7 @@ test('위험도: 단계가 오르면 적 내구도·피해와 보상이 함께 �
   const e1 = G.Exp.spawn(s, 'sloop', 100, 100);
   assert(X5.lv === 5 && e5.maxHp > e1.maxHp * 2, `${e5.maxHp} vs ${e1.maxHp}`);
   assert(G.Exp.clearSupplies(5) > G.Exp.clearSupplies(1) && G.Exp.clearGold(s, 5) > G.Exp.clearGold(s, 1));
+  assert(G.Exp.clearGold(s, 3, true) === G.Exp.clearGold(s, 3) * G.BAL.exp.clear.firstMul || Math.abs(G.Exp.clearGold(s, 3, true) - G.Exp.clearGold(s, 3) * G.BAL.exp.clear.firstMul) <= 2, '첫 제압 배율');
 });
 
 test('원정 실패: 노획물 30%만 귀환, 근해 진행은 유지', () => {

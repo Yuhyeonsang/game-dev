@@ -118,7 +118,7 @@ G.Hud = {
           <div class="muted">적 내구도·피해 ×${mul.hp.toFixed(1)} · 보상 ×${mul.reward.toFixed(2)}</div></div>
           <button class="btn gray" data-act="exp-lv" data-arg="${z.id}:1" ${lv >= maxLv ? 'disabled' : ''}>▶</button></div>
         <div class="muted">내 함선: 내구도 ${d.maxHp} · 화력 ${d.fire} · 속도 ${d.speed} · 현당 포 ${d.guns}문 · 재장전 ${d.reload.toFixed(1)}초</div>
-        <div class="muted">보상: 격침 금화·물자 + 완료 보너스 ${G.Exp.clearGold(s, lv)}💰 ${G.Exp.clearSupplies(lv)}📦${s.firstClear[z.id] ? '' : ` + <b>첫 돌파: 특수 동료 ${crew.name}</b>`}${lv > done ? ` + 근해 항로 안전도 +${Math.round(G.BAL.exp.threat.safetyPerLv * 100)}%` : ''}</div>
+        <div class="muted">보상: 격침 금화·물자 + 완료 보너스 ${G.Exp.clearGold(s, lv, lv > done)}💰 ${G.Exp.clearSupplies(lv, lv > done)}📦${lv > done ? ` (첫 제압 ×${G.BAL.exp.clear.firstMul})` : ''}${s.firstClear[z.id] ? '' : ` + <b>첫 돌파: 특수 동료 ${crew.name}</b>`}${lv > done ? ` + 근해 항로 안전도 +${Math.round(G.BAL.exp.threat.safetyPerLv * 100)}%` : ''}</div>
         <div class="muted">제압한 위험도 ${done}/${G.BAL.exp.threat.max} · 항로 안전도 +${Math.round(d.safety * 100)}% (근해 교역 차익)</div>
         </div></div><div class="btns"><button class="btn red" data-act="exp-start" data-arg="${z.id}:${lv}" style="flex:1">위험도 ${lv} 원정 출발</button></div></div>`;
     }

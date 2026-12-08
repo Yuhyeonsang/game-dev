@@ -66,10 +66,10 @@ G.DATA = {
   // trade = 레벨당 교역 차익 보너스, fire = 레벨당 화력, hp = 레벨당 내구도
   crew: [
     { id: 'jinseo',  name: '진서',   role: 'merchant', cost: 400, trade: 0.10, desc: '꼼꼼한 장부 담당' },
-    { id: 'bau',     name: '바우',   role: 'fighter',  cost: 600, fire: 3, hp: 15, desc: '힘센 포수' },
+    { id: 'bau',     name: '바우',   role: 'fighter',  cost: 600, fire: 2, hp: 15, desc: '힘센 포수' },
     { id: 'aya',     name: '아야',   role: 'merchant', cost: 1800, trade: 0.15, desc: '항구마다 단골이 있는 상인' },
-    { id: 'luis',    name: '루이스', role: 'fighter',  cost: 2400, fire: 5, hp: 20, desc: '노련한 검객' },
-    { id: 'heuksu',  name: '흑수',   role: 'fighter',  cost: null, special: true, fire: 7, hp: 30, desc: '해적 해역 첫 돌파 보상 (특수 동료)' },
+    { id: 'luis',    name: '루이스', role: 'fighter',  cost: 2400, fire: 3, hp: 20, desc: '노련한 검객' },
+    { id: 'heuksu',  name: '흑수',   role: 'fighter',  cost: null, special: true, fire: 4, hp: 30, desc: '해적 해역 첫 돌파 보상 (특수 동료)' },
   ],
 
   // ── 함선 강화 항목 ──
@@ -104,7 +104,7 @@ G.BAL = {
   ship: {
     baseCapacity: 5, capacityPerLv: 2,   // 적재량(특산품 단위)
     baseHp: 120, hpPerLv: 25,            // 내구도 (원정)
-    baseFire: 8, firePerLv: 3,           // 화력 (포탄 1발 피해, 근해 현상금)
+    baseFire: 8, firePerLv: 5,           // 화력 (포탄 1발 피해, 근해 현상금)
     baseSpeed: 70, speedPerLv: 5,        // 원정 최고 속도(px/s). 2026-12-07 크게 하향 (묵직한 범선)
     // 현측 포 (SPEC 3.4): 현(좌·우)당 동시 발사 포탄 수 = baseGuns + 편성 전투원마다 (1 + floor((Lv-1)/2)), 최대 maxGuns
     baseGuns: 2, maxGuns: 7,
@@ -112,7 +112,7 @@ G.BAL = {
     baseReload: 2.8, reloadPerLv: 0.08, minReload: 1.2,
   },
   upgrade: { goldBase: 300, goldGrowth: 2.0, suppliesBase: 2, suppliesPerLv: 2, maxLv: 10 }, // 2026-12-08: 80×1.6^lv → 300×2^lv (70분 만에 전부 최대가 되던 문제)
-  crew: { slots: 3, officeSlots: 2, promoteGold: 400, promoteSupplies: 5, maxLv: 5 }, // slots = 승선(원정) 자리, officeSlots = 상관(근해 교역) 자리 (2026-12-08). 승급 비용 = 금화 400×Lv² · 물자 5×Lv
+  crew: { slots: 3, officeSlots: 2, promoteGold: 500, promoteGrowth: 3, promoteSupplies: 8, maxLv: 5 }, // slots = 승선(원정) 자리, officeSlots = 상관(근해 교역) 자리 (2026-12-08). 승급 비용 = 금화 500×3^(Lv−1) · 물자 8×Lv (2026-12-08 여정 시뮬: 동료 승급이 너무 싸서 30분 만에 위험도 9)
 
   exp: {
     arenaW: 360, arenaH: 520,
@@ -120,9 +120,9 @@ G.BAL = {
     flagshipAt: 55,          // 해적 기함 등장 시각 (또는 flagshipKills척 격침 시 더 일찍)
     flagshipKills: 8,
     noWavesWithFlag: true,   // 기함 등장 후엔 소형 해적선 증원 없음 (2026-12-08)
-    // 위험도 (2026-12-08): 기함을 격침해 완료하면 다음 단계 개방. 적 내구도 ×1.45^(단계-1), 적 피해 ×1.2^(단계-1)
-    // (내 화력이 강화·전투원으로 곱절로 크므로 지수), 보상 +20%/단계. 처음 제압한 단계마다 근해 '항로 안전도' +5% (교역 차익 보너스)
-    threat: { max: 10, hpGrowth: 1.45, dmgGrowth: 1.2, rewardPerLv: 0.2, safetyPerLv: 0.05 },
+    // 위험도 (2026-12-08): 기함을 격침해 완료하면 다음 단계 개방. 적 내구도·피해 배율은 단계별 표(내 화력 성장 곡선에 맞춤:
+    // 초반엔 강화·동료로 화력이 빨리 커지고 후반엔 완만해지므로 지수 대신 표), 보상 +15%/단계. 처음 제압한 단계마다 근해 '항로 안전도' +5%
+    threat: { max: 10, hp: [1, 2.5, 6, 12, 18, 24, 29, 34, 40, 48], dmg: [1, 1.2, 1.5, 1.85, 2.25, 2.7, 3.2, 3.7, 4.3, 5], rewardPerLv: 0.15, safetyPerLv: 0.05 },
     shipR: 11,
     turnRate: 1.7,           // 선회 속도(rad/s) — 범선다운 느린 선회
     accel: 1.1, decel: 0.6,  // 가속·감속 반응(초당). 작을수록 묵직
@@ -137,7 +137,7 @@ G.BAL = {
     // 적: 측면을 내 쪽으로 돌려 현측 포격. 포탄은 쏘는 순간 내 위치로 날아가 떨어짐 (flight초 동안 낙하 원 예고)
     sloop:    { hp: 30,  r: 12, speed: 40, turn: 1.4, keepX: 120, keepY: 70,  shotEvery: 3.4, flight: 1.4, dmg: 12, blast: 18, range: 300, halfArcDeg: 55, balls: 1, gold: 20, supplies: 2 },
     flagship: { hp: 260, r: 20, speed: 28, turn: 0.9, keepX: 150, keepY: 110, shotEvery: 3.8, flight: 1.5, dmg: 16, blast: 20, range: 340, halfArcDeg: 60, balls: 3, spreadPx: 36, gold: 150, supplies: 10 },
-    clear: { gold: 500, perIdleMin: 6, supplies: 30 }, // 기함 격침 완료 보너스(× 위험도 보상 배율): 금화 = 500 + 근해 분당 수익 × 6, 물자 30. 기함 없이 시간만 버티면 '탈출' = 노획물만
+    clear: { gold: 300, perIdleMin: 2, supplies: 10, firstMul: 2 }, // 기함 격침 완료 보너스(× 위험도 보상 배율): 금화 = 300 + 근해 분당 수익 × 3, 물자 10. 그 위험도 첫 제압이면 ×firstMul. 기함 없이 시간만 버티면 '탈출' = 노획물만
     failKeep: 0.3,                        // 침몰(실패) 시 노획물 30%만 귀환
   },
 };

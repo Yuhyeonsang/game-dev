@@ -119,7 +119,7 @@ G.State = {
     list.push(id); return { ok: true, on: true };
   },
   toggleParty(s, id) { return this.assign(s, id, 'party'); },
-  promoteCost(lv) { const C = G.BAL.crew; return { gold: C.promoteGold * lv * lv, supplies: C.promoteSupplies * lv }; },
+  promoteCost(lv) { const C = G.BAL.crew; return { gold: Math.round(C.promoteGold * Math.pow(C.promoteGrowth, lv - 1)), supplies: C.promoteSupplies * lv }; },
   promote(s, id) {
     const m = s.crew[id];
     if (!m) return { ok: false, reason: '소장하지 않은 동료' };

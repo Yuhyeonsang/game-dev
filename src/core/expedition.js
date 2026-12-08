@@ -13,7 +13,8 @@ G.Exp = {
   // 위험도 배율: 적 내구도, 적 피해, 보상
   lvMul(lv) {
     const T = G.BAL.exp.threat, k = (lv || 1) - 1;
-    return { hp: Math.pow(T.hpGrowth, k), dmg: Math.pow(T.dmgGrowth, k), reward: 1 + T.rewardPerLv * k };
+    const i = Math.max(0, Math.min(T.hp.length - 1, k));
+    return { hp: T.hp[i], dmg: T.dmg[i], reward: 1 + T.rewardPerLv * k };
   },
 
   start(s, zoneId, lv) {
@@ -318,11 +319,13 @@ G.Exp = {
   },
 
   // 완료 보너스 금화: 기본 + 근해 분당 수익 × perIdleMin (방치 수익이 커져도 원정이 늘 의미 있게)
-  clearGold(s, lv) {
+  // first = 그 위험도를 처음 제압하는 경우 (보너스 ×firstMul). 반복 완료는 기본 보너스만 (파밍 억제, 2026-12-08 여정 시뮬)
+  clearGold(s, lv, first) {
     const C = G.BAL.exp.clear;
-    return Math.round((C.gold + C.perIdleMin * G.Trade.estimate(s).goldPerSec * 60) * this.lvMul(lv).reward);
+    return Math.round((C.gold + C.perIdleMin * G.Trade.estimate(s).goldPerSec * 60) * this.lvMul(lv).reward * (first ? C.firstMul : 1));
   },
-  clearSupplies(lv) { return Math.round(G.BAL.exp.clear.supplies * this.lvMul(lv).reward); },
+  clearSupplies(lv, first) { const C = G.BAL.exp.clear; return Math.round(C.supplies * this.lvMul(lv).reward * (first ? C.firstMul : 1)); },
+  isFirst(s, zoneId, lv) { return lv > ((s.zoneLv || {})[zoneId] || 0); },
 
   // 원정 종료 정산: 'clear' | 'fail' | 'retreat'. 보상을 상태에 반영하고 요약을 돌려준다.
   finish(s, how) {
@@ -331,7 +334,8 @@ G.Exp = {
     how = how || X.done || 'retreat';
     const r = { result: how, lv: X.lv, gold: 0, supplies: 0, kills: X.kills, time: X.t, newCrew: null, flagDown: X.flagDown, unlocked: 0 };
     if (how === 'clear') {
-      r.gold = X.loot.gold + this.clearGold(s, X.lv); r.supplies = X.loot.supplies + this.clearSupplies(X.lv);
+      const first = this.isFirst(s, X.zone, X.lv);
+      r.gold = X.loot.gold + this.clearGold(s, X.lv, first); r.supplies = X.loot.supplies + this.clearSupplies(X.lv, first); r.first = first;
       s.stats.clears++;
       s.zoneLv = s.zoneLv || {};
       if (X.lv > (s.zoneLv[X.zone] || 0)) { // 새 위험도 제압 → 다음 단계 개방 + 항로 안전도

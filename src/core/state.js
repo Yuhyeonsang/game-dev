@@ -148,8 +148,14 @@ G.State = {
       if (!o || o.v !== this.VERSION || !o.voyage || !G.Routes.validRoute(o.voyage.route)) return null;
       const base = this.create(0);
       const s = Object.assign(base, o, { exp: null });
+      // 숫자가 깨진 저장(NaN·음수·문자열)은 기본값으로 — 금화 NaN 하나로 게임 전체가 멈추는 것 방지
+      const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : d);
+      const def = this.create(0); // base는 위에서 o로 덮였으니 새 기본값
+      s.gold = num(o.gold, def.gold); s.supplies = Math.floor(num(o.supplies, def.supplies));
+      s.savedAt = num(o.savedAt, 0); s.docks = Math.floor(num(o.docks, 0));
       s.ship = Object.assign({ hull: 0, cannon: 0, sail: 0, hold: 0 }, o.ship);
-      s.stats = Object.assign(base.stats, o.stats);
+      for (const k in s.ship) s.ship[k] = Math.floor(num(s.ship[k], 0));
+      s.stats = Object.assign(def.stats, o.stats); // 새로 생긴 통계 항목은 0으로
       s.party = (o.party || []).filter(id => s.crew[id] && G.DATA.crewById[id]);
       s.office = (o.office || []).filter(id => s.crew[id] && G.DATA.crewById[id] && !s.party.includes(id));
       if (!o.office) { // 2026-12-08 이전 저장: 한 편성에 있던 상인은 상관으로 옮김

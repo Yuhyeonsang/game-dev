@@ -518,6 +518,15 @@ G.Render = {
     }
     c.restore();
 
+    // 위기 표시: 내구도 30% 이하면 화면 가장자리가 붉게 맥박, 맞은 직후엔 잠깐 번쩍
+    const low = P.hp / P.maxHp, hitK = Math.max(0, X.shake || 0) / 0.35;
+    const va = (low < 0.3 ? 0.25 + 0.2 * Math.sin(X.t * 6) : 0) + hitK * 0.35;
+    if (va > 0.01) {
+      const g = c.createRadialGradient(this.w / 2, this.h / 2, Math.min(this.w, this.h) * 0.35, this.w / 2, this.h / 2, Math.max(this.w, this.h) * 0.75);
+      g.addColorStop(0, 'rgba(200,20,20,0)'); g.addColorStop(1, `rgba(200,20,20,${Math.min(0.6, va)})`);
+      c.fillStyle = g; c.fillRect(0, 0, this.w, this.h);
+    }
+
     // HUD (화면 좌표)
     const remain = Math.max(0, E.duration - X.t);
     c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(8, 8, this.w - 16, 30);

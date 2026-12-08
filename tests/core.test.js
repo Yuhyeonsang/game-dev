@@ -352,5 +352,14 @@ test('저장/불러오기 왕복 (원정 상태는 저장 안 함)', () => {
   assert(G.State.deserialize('{bad') === null && G.State.deserialize('{"v":99}') === null);
 });
 
+test('깨진 숫자 저장은 기본값으로 복구', () => {
+  const s = G.State.create(1000);
+  const o = JSON.parse(G.State.serialize(s));
+  o.gold = null; o.supplies = 'x'; o.ship.cannon = -3; o.savedAt = 'nope';
+  const t = G.State.deserialize(JSON.stringify(o));
+  assert(t && Number.isFinite(t.gold) && t.gold === G.State.create(0).gold && t.supplies === G.State.create(0).supplies);
+  assert(t.ship.cannon === 0 && t.savedAt === 0);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

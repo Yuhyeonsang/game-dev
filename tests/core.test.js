@@ -399,5 +399,15 @@ test('돌격선: 예고 후 일직선 돌진, 들이받으면 피해 주고 부�
   }
 });
 
+test('끝없는 위험도: 10 다음도 계속 강해지고 열림, 안전도는 11부터 +2%', () => {
+  const m10 = G.Exp.lvMul(10), m11 = G.Exp.lvMul(11), m15 = G.Exp.lvMul(15);
+  assert(m11.hp > m10.hp && m15.hp > m11.hp && m11.dmg > m10.dmg && m15.reward > m11.reward);
+  assert(G.Exp.recPower(11) > G.Exp.recPower(10) && G.Exp.recPower(20) > G.Exp.recPower(11));
+  const s = G.State.create(0); s.zoneLv = { pirate_sea: 10 };
+  assert(G.Exp.maxLv(s, 'pirate_sea') === 11);
+  const a = G.State.safety(s); s.zoneLv.pirate_sea = 12;
+  assert(Math.abs(G.State.safety(s) - a - 2 * G.BAL.exp.threat.safetyPerLvAfter) < 1e-9);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

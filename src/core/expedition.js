@@ -115,16 +115,17 @@ G.Exp = {
     return b;
   },
 
-  // 내 현측 포: side -1 = 좌현, +1 = 우현. 조준각 안의 가장 가까운 적(엄폐 안 된)을 고름
+  // 내 현측 포: side -1 = 좌현, +1 = 우현. 조준각 안의 가장 가까운 적(엄폐 안 된)을 고름. 기함은 조준각 안에 있으면 우선
   sideTarget(X, side) {
     const P = X.p, C = G.BAL.exp.cannon, half = C.halfArcDeg * Math.PI / 180, sa = P.ang + side * Math.PI / 2;
     let best = null, bd = Infinity;
     for (const e of X.enemies) {
       const dx = e.x - P.x, dy = e.y - P.y, d = Math.hypot(dx, dy), b = Math.atan2(dy, dx);
-      if (d - e.r > C.range || d >= bd) continue;
+      const score = d - (e.kind === 'flagship' ? C.flagPriority : 0);
+      if (d - e.r > C.range || score >= bd) continue;
       if (Math.abs(this.angDiff(b, sa)) > half) continue;
       if (this.rayLen(P.x, P.y, b, d, X.reefs) < d - e.r) continue; // 암초 뒤 적은 조준 안 함
-      best = e; bd = d;
+      best = e; bd = score;
     }
     return best;
   },
@@ -288,7 +289,7 @@ G.Exp = {
     X.enemies = X.enemies.filter(e => e.hp > 0);
 
     // ── 적 등장 ──
-    if (X.t >= X.nextWave && X.t < E.duration - 10) {
+    if (X.t >= X.nextWave && X.t < E.duration - 10 && !(X.flagSpawned && E.noWavesWithFlag)) { // 기함이 나오면 증원 중단 (보스전 집중)
       const want = Math.min(E.maxAlive - X.enemies.length, 1 + Math.floor(X.t / E.waveGrowSec));
       for (let i = 0; i < want; i++) this.spawn(s, 'sloop', 40 + R() * (X.W - 80), -20);
       X.nextWave = X.t + E.waveEvery;

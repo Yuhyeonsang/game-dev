@@ -119,6 +119,7 @@ G.BAL = {
     duration: 100,           // 최대 원정 시간(초). 기함 격침 시 조기 완료 → 실제 1~1.5분
     flagshipAt: 55,          // 해적 기함 등장 시각 (또는 flagshipKills척 격침 시 더 일찍)
     flagshipKills: 8,
+    noWavesWithFlag: true,   // 기함 등장 후엔 소형 해적선 증원 없음 (2026-12-08)
     // 위험도 (2026-12-08): 기함을 격침해 완료하면 다음 단계 개방. 적 내구도 ×1.45^(단계-1), 적 피해 ×1.2^(단계-1)
     // (내 화력이 강화·전투원으로 곱절로 크므로 지수), 보상 +20%/단계. 처음 제압한 단계마다 근해 '항로 안전도' +5% (교역 차익 보너스)
     threat: { max: 10, hpGrowth: 1.45, dmgGrowth: 1.2, rewardPerLv: 0.2, safetyPerLv: 0.05 },
@@ -130,7 +131,7 @@ G.BAL = {
     sail: { oar: 0.45, furlTime: 0.7, curve: [[0, 0.8], [50, 0.95], [95, 1.0], [120, 0.7], [140, 0.3], [180, 0.12]] },
     wind: { every: [16, 24], turnDeg: [50, 150], blend: 3, drift: 6 }, // 풍향 변화 주기(초)·회전 폭·전환 시간, 돛 편 배가 바람에 밀리는 속도
     swell: { push: 22, aimSpread: 2.2 },                   // 너울: 미는 힘, 안에서 쏘면 탄착 흩어짐 배율
-    cannon: { halfArcDeg: 40, range: 210, ballSpeed: 240, spread: 9, splash: 14 }, // 내 현측 포: 측면 조준각 ±40°, 사거리
+    cannon: { halfArcDeg: 40, range: 210, ballSpeed: 240, spread: 9, splash: 14, flagPriority: 80 }, // flagPriority: 기함은 이만큼 더 가까운 것으로 쳐서 우선 조준 // 내 현측 포: 측면 조준각 ±40°, 사거리
     reefDmg: 6, bounce: 0.4,                               // 암초·연안 충돌: 피해, 튕김 후 남는 속도 비율
     waveEvery: 7, waveGrowSec: 30, maxAlive: 5,
     // 적: 측면을 내 쪽으로 돌려 현측 포격. 포탄은 쏘는 순간 내 위치로 날아가 떨어짐 (flight초 동안 낙하 원 예고)

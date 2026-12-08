@@ -272,6 +272,20 @@ test('원정: 기함 격침 = 완료 → 보너스 + 첫 돌파 특수 동료 + 
   assert(r2.newCrew === null && r2.unlocked === 0 && s.zoneLv.pirate_sea === 1, '낮은 단계 재완료는 개방·동료 없음');
 });
 
+test('보스전: 기함이 나오면 소형선 증원이 멈추고, 조준각 안이면 기함을 우선 조준', () => {
+  const s = G.State.create(0);
+  G.Exp.start(s, 'pirate_sea');
+  const X = s.exp; X.p.hp = X.p.maxHp = 1e6;
+  X.flagSpawned = true; X.nextWave = 0;
+  G.Exp.step(s, 1 / 30, {});
+  assert(X.enemies.length === 0, '증원 없음');
+  X.p.ang = -Math.PI / 2; // 위쪽을 봄 → 우현 = 오른쪽
+  const near = G.Exp.spawn(s, 'sloop', X.p.x + 80, X.p.y), flag = G.Exp.spawn(s, 'flagship', X.p.x + 150, X.p.y);
+  assert(G.Exp.sideTarget(X, 1) === flag, '기함 우선');
+  flag.x = X.p.x + 200; flag.y = X.p.y - 250; // 조준각 밖
+  assert(G.Exp.sideTarget(X, 1) === near);
+});
+
 test('위험도: 단계가 오르면 적 내구도·피해와 보상이 함께 커짐', () => {
   const s = G.State.create(0); s.zoneLv = { pirate_sea: 4 };
   G.Exp.start(s, 'pirate_sea', 5);

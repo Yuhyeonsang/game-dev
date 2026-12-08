@@ -21,7 +21,7 @@
 - **현재 단계:** **로드맵 1단계 MVP 1차 구현 완료 (플레이 가능)**. 기준 문서 `SPEC.md` (2D 방치형 + 하이브리드 탐험 RPG, 세로 한 손 모바일, Capacitor로 Google Play 우선 출시)
 - **작업 폴더:** `game-dev` 그대로 사용
 - **실행:** `index.html`을 브라우저로 열기 (모듈 없이 `<script>` 순서 로드라 file:// 로도 동작). 폰: `python -m http.server 8000` → 같은 와이파이에서 `http://<PC IP>:8000`. **어디서든 폰 테스트: GitHub Pages** `https://yuhyeonsang.github.io/game-dev/` (`main` push 후 1~2분 뒤 반영, 설정법은 `SPEC.md` 6장)
-- **코드 구조:** `src/data/sea.js`(항구·특산품·항로·위험 해역·동료·밸런스 **임시값 전부 여기**) → `src/core/`(routes·trade·state·sim·expedition, DOM 없음) → `src/ui/`(render·input·hud) → `src/main.js`. 테스트 `node tests/core.test.js` (25개 통과)
+- **코드 구조:** `src/data/sea.js`(항구·특산품·항로·위험 해역·동료·밸런스 **임시값 전부 여기**) → `src/core/`(routes·trade·state·sim·expedition, DOM 없음) → `src/ui/`(render·input·hud) → `src/main.js`. 테스트 `node tests/core.test.js` (26개 통과)
 - **구현된 것:** 세로 레이아웃(상단 바·캔버스·원정 버튼·탭 시트·하단 탭 3개), 노드 맵(항구 4·점선 항로·위험 해역 1), 근해 자동 항로 순환 + 자동 매매 정산 + 근해 해적 자동 격퇴 현상금, 항로 편집(지도 탭), 오프라인 보상(최대 8시간), 함선 강화 4종, 동료 영입·편성(3자리)·승급, **위험 해역 원정 = 범선 해전 규칙**(쿼터뷰 범선, 현측 포격·양현 동시, 비유도 포탄·낙하 원 예고, 전투원→포탄 수·재장전, 느린 조타, 풍향 변화·돛/노 수동 전환, 암초·연안·해류·너울, 해적 기함), 원정 정산(성공/실패/귀환, 첫 돌파 특수 동료), localStorage 자동 저장
 - **구 세계지도 파일 삭제 완료 (2026-12-06, 사용자 요청):** `src/core/config.js`·`util.js`·`geo.js`, `src/data/world.js`·`scenario.js`, `tools/build-world-data.js`. 필요하면 git `113abea`/`c2cd0dd`에서 복구
 - **SPEC 3.4 범선 해전 규칙 구현 완료 (2026-12-07):** 일제 포격은 코드에서도 제거됨. 첫 액티브 스킬 자리는 미결(버튼 없음). 원정 버튼 영역 = [귀환][💨 회피][⛵ 돛/🚣 노]. 수치는 전부 `src/data/sea.js` `BAL.ship`·`BAL.exp` 임시값
@@ -65,6 +65,16 @@
 - 변경: `BAL.market`(drop 0.015/단위, floor 0.4, recover 2.5%/s), 상태 `s.demand`, `G.Trade.demand·sellPrice·recover`, `settle`에서 판매 시 수요 감소, `bestGood(from,to,s)`가 현재 수요 반영. **`G.Trade.estimate(s, route)`는 이제 상태 사본으로 실제 항해(빈 수요에서 3바퀴 예열 + 4바퀴 측정)를 돌려 계산**하고 조건별 캐시(`_est`, 300개 넘으면 비움). 해적 현상금은 기대값으로 더함
 - 결과(정상 상태 금화/분): 적재 5 → 2항구 270 vs 4항구 205, 적재 11 → 비슷, 적재 17 → 4항구 629 vs 578, 적재 25 → 878 vs ~640. 방치만 하면 10시간에 거의 전부 최대(오프라인 포함 3일 안팎)
 - Gemini 리뷰: 예상 수익이 실제와 어긋나면 신뢰를 잃는다 → 이미 포화 평형 기준으로 계산함. '3항구 항로' 목표는 초반엔 손해라 "예상 수익 비교해 새 항로 저장"(`stats.routeEdits`)으로 바꿈
+
+**라운드 5 — 동료 편성 분리** (커밋 `a075b30`)
+- 진단: 한 편성(3자리)이 근해 교역·원정 둘 다에 적용 → 최적 플레이가 "원정 전후로 매번 편성 바꾸기"(모바일 잡일)
+- Gemini 토론: (A) 편성 2곳 분리 / (B) 자동 교체 / (C) 역할 혼합 중 A 합의
+- 변경: 상태 `s.office`(상관 2자리, `BAL.crew.officeSlots`) + 기존 `s.party`(승선 3자리). `derived()`는 교역 보너스를 `office`에서, 전투 스탯을 `party`에서 계산. `G.State.autoPlace`·`assign(s,id,'party'|'office')`, 이전 저장은 `deserialize`에서 상인을 상관으로 옮김. 함대/동료 탭 버튼 [🏛 상관][⚔ 승선]
+
+**라운드 6 — 원정 보스전** (커밋 `fcbb038`)
+- 진단(원정 봇): 초반 선단(강화1+바우)은 위험도 1에서 60%가 '탈출' — 소형선이 계속 몰려와 기함을 못 잡음
+- 변경: 기함 등장 후 증원 중단(`BAL.exp.noWavesWithFlag`), `sideTarget`이 조준각 안 기함을 우선(`cannon.flagPriority 80`)
+- 결과(봇 0.8): 위험도1 초반 97%, 위험도4 중반 100%, 위험도8 중반 0%·후반 100%, 위험도10 후반 63%
 
 **알려진 문제 · 주의사항**
 - 기존 저장은 그대로 불러와짐(`docs`·`zoneLv` 없으면 0). 이전 버전에서 시간만 버텨 `firstClear`가 켜진 저장은 흑수를 이미 가지고 있어 문제 없음

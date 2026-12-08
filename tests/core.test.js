@@ -434,5 +434,13 @@ test("항구 소문: 첫 소문 → 그 항구·품목만 판매가 ×mul, 시�
   assert(G.State.deserialize(G.State.serialize(s)).news === null);
 });
 
+test("명성 칭호: 기록에 따라 오르고, 저장/불러오기에도 문제없음", () => {
+  const s = G.State.create(0);
+  assert(G.DATA.title(s) === 0);
+  s.stats.tradeProfit = 6000; assert(G.DATA.titles[G.DATA.title(s)].name === "근해 상인");
+  s.zoneLv = { pirate_sea: 10 }; assert(G.DATA.titles[G.DATA.title(s)].name === "대제독");
+  s.titleSeen = 3; assert(G.State.deserialize(G.State.serialize(s)).titleSeen === 3);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

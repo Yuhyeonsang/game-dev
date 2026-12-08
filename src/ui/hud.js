@@ -65,6 +65,9 @@ G.Hud = {
       b.classList.toggle('dot', !!dots[b.dataset.arg]);
     }
     this.goal(s);
+    const ti = G.DATA.title(s); // 새 칭호 알림 (처음 한 번)
+    if (s.titleSeen == null) s.titleSeen = ti;
+    else if (ti > s.titleSeen) { s.titleSeen = ti; this.toast(`🎖 새 칭호: ${G.DATA.titles[ti].name}`); G.Sfx.play('win'); }
     const sheet = this.$('sheet');
     sheet.classList.toggle('closed', !view.sheetOpen);
     const html = view.sheetOpen ? this[view.tab](s, view) : '';
@@ -203,7 +206,8 @@ G.Hud = {
     h += `</div>`;
     // 항해 일지: 지금까지 쌓은 기록 (성취감)
     const st = s.stats, best = Math.max(0, ...Object.values(s.zoneLv || {}));
-    h += `<div class="card"><h3>📜 항해 일지</h3><div class="muted" style="line-height:1.7">
+    const tl = G.DATA.title(s), nt = G.DATA.titles[tl + 1];
+    h += `<div class="card"><h3>📜 항해 일지 · 🎖 ${G.DATA.titles[tl].name}</h3>${nt ? `<div class="muted">다음 칭호 <b>${nt.name}</b>: ${nt.hint}</div>` : ''}<div class="muted" style="line-height:1.7">
       교역 차익 <b>${this.num(st.tradeProfit)}</b>💰 · 근해 현상금 <b>${this.num(st.bounty)}</b>💰 · 입항 <b>${(s.docks || 0).toLocaleString()}</b>번<br>
       원정 <b>${st.expeditions}</b>번 · 기함 격침 <b>${st.clears}</b>번 · 해적선 격침 <b>${(st.sunk || 0).toLocaleString()}</b>척 · 최고 제압 위험도 <b>${best || '-'}</b></div></div>`;
     const vib = !(s.settings && s.settings.vibrate === false), snd = !(s.settings && s.settings.sound === false);

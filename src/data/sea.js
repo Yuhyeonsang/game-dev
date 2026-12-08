@@ -183,3 +183,17 @@ G.DATA.mapLines = {
   jinseo: { good: '장부가 웃고 있습니다!', sat: '같은 물건만 팔면 값이 떨어져요. 추천 항로를 보세요', loss: '이번 건은 손해… 다음엔 만회하죠', idle: ['계산은 제게 맡기세요', '항구세까지 다 챙겼습니다'] },
   aya:    { good: '단골들이 줄을 섰어요!', sat: '이 항구는 물건이 넘쳐요. 다른 데로 가요', loss: '오늘은 시세가 안 좋네요', idle: ['말라카 후추 냄새가 그립네요', '나가사키 상인들이 우릴 기다려요'] },
 };
+
+// ── 명성 칭호 (2026-12-09 라운드 43) ── 기록이 쌓이면 칭호가 오름 (보는 재미만, 능력치 없음)
+// 목록 순서 = 오르는 순서. 조건을 만족한 마지막 칭호가 지금 칭호
+G.DATA.titles = [
+  { name: '견습 선장',        hint: '',                          ok: s => true },
+  { name: '근해 상인',        hint: '교역 차익 5천',             ok: s => s.stats.tradeProfit >= 5000 },
+  { name: '해적 사냥꾼',      hint: '해적선 20척 격침',          ok: s => (s.stats.sunk || 0) >= 20 },
+  { name: '남중국해 수호자',  hint: '위험도 5 제압',             ok: s => G.DATA.bestLv(s) >= 5 },
+  { name: '거상',             hint: '교역 차익 20만',            ok: s => s.stats.tradeProfit >= 200000 },
+  { name: '대제독',           hint: '위험도 10 제압',            ok: s => G.DATA.bestLv(s) >= 10 },
+  { name: '바다의 전설',      hint: '위험도 15 제압',            ok: s => G.DATA.bestLv(s) >= 15 },
+];
+G.DATA.bestLv = s => Math.max(0, ...Object.values(s.zoneLv || {}));
+G.DATA.title = s => { let t = 0; G.DATA.titles.forEach((x, i) => { if (x.ok(s)) t = i; }); return t; };

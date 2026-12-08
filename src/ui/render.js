@@ -405,6 +405,9 @@ G.Render = {
       c.lineWidth = 3; c.strokeStyle = view.selected === p.id ? '#ffd27a' : '#6b4f2a'; c.stroke();
       const cheap = D.goods.filter(g => G.Trade.tag(p.id, g.id) === 'cheap').map(g => g.icon).join('');
       this.text(c, p.name + (cheap ? ' ' + cheap : ''), q.x, q.y - 21, '#fff', 13, 'center', true);
+      // 수요 포화: 이 항구에서 값이 많이 떨어진 품목은 이름 아래 작게 (예: 🧵↓62%) → 항로를 바꿀 때라는 신호
+      const sat = D.goods.filter(g => G.Trade.demand(s, p.id, g.id) < 0.8).map(g => `${g.icon}↓${Math.round(G.Trade.demand(s, p.id, g.id) * 100)}%`).join(' ');
+      if (sat) this.text(c, sat, q.x, q.y + 19, '#ff9a8a', 10, 'center', true);
       if (view.edit) {
         const idx = []; view.edit.forEach((id, i) => { if (id === p.id) idx.push(i + 1); });
         if (idx.length) { c.fillStyle = '#ffd27a'; c.beginPath(); c.arc(q.x + 14, q.y + 12, 9, 0, Math.PI * 2); c.fill(); this.text(c, idx.join(','), q.x + 14, q.y + 12, '#000', 10, 'center', true); }

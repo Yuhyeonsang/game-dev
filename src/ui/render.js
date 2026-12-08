@@ -414,7 +414,7 @@ G.Render = {
       if (nw) {
         const pu = (time % 1.2) / 1.2;
         c.strokeStyle = `rgba(255,210,122,${1 - pu})`; c.lineWidth = 2; c.beginPath(); c.arc(q.x, q.y, 12 + pu * 14, 0, Math.PI * 2); c.stroke();
-        this.text(c, `📜${D.goodById[nw.good].icon}×${nw.mul}`, q.x - 30, q.y + 2, '#ffd27a', 11, 'right', true);
+        this.text(c, `📜${D.goodById[nw.good].icon}×${nw.mul}`, q.x, q.y + (sat ? 32 : 19), '#ffd27a', 11, 'center', true); // 이름 아래 (왼쪽 끝 항구에서 잘리지 않게)
       }
       if (view.edit) {
         const idx = []; view.edit.forEach((id, i) => { if (id === p.id) idx.push(i + 1); });

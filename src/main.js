@@ -135,6 +135,7 @@ G.App = {
       if (s.exp.done) this.endExpedition(s.exp.done);
     }
 
+    G.Sfx.amb(dt, !!s.exp);
     G.Render.draw(s, view, t / 1000);
     G.Hud.frame(s, view);
     this.slowT -= dt;

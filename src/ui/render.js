@@ -574,6 +574,17 @@ G.Render = {
         const lk = this.myLook(s);
         this.ship(c, 'me', P.x, P.y, P.ang, 17 + lk.grow, lk.hull, lk.sail, time,
           Object.assign({}, lk, { ref: P.speed, sails: P.sailK, oars: 1 - P.sailK, wind: Wd.ang, guns: P.guns, swell: P.swell }));
+        // 현측 재장전 게이지: 배 양옆 짧은 막대 (가득 차면 금색 = 그 현이 쏠 준비됨)
+        const fx2 = Math.cos(P.ang), fy2 = Math.sin(P.ang);
+        for (const sd of [-1, 1]) {
+          const k = 1 - Math.min(1, (sd < 0 ? P.cdL : P.cdR) / P.reload), ox = -fy2 * sd * 30, oy = fx2 * sd * 30;
+          const x0 = P.x + ox - fx2 * 11, y0 = P.y + oy - fy2 * 11;
+          c.lineCap = 'round'; c.lineWidth = 4;
+          c.strokeStyle = 'rgba(0,0,0,.45)'; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + fx2 * 22, y0 + fy2 * 22); c.stroke();
+          c.strokeStyle = k >= 1 ? '#ffd27a' : 'rgba(255,255,255,.7)'; c.lineWidth = 2.6;
+          c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 + fx2 * 22 * k, y0 + fy2 * 22 * k); c.stroke();
+          c.lineCap = 'butt';
+        }
         c.globalAlpha = 1;
       } else {
         const e = it.e, big = e.kind === 'flagship';

@@ -15,7 +15,7 @@ G.Hud = {
     const press = (id, fn) => this.$(id).addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
     press('b-dash', () => { G.Input.once.dash = true; });
     press('b-sail', () => { G.Input.once.sail = true; });
-    press('b-retreat', () => app.act('retreat'));
+    press('b-retreat', () => app.act('pause')); // 바로 귀환하지 않고 멈춤 창 (엄지 오조작 방지)
   },
 
   fmtTime(sec) {
@@ -184,8 +184,8 @@ G.Hud = {
     return h;
   },
 
-  modal(html) {
-    this.$('modal-box').innerHTML = html + `<div class="btns" style="justify-content:center"><button class="btn gold" data-act="modal-close" style="min-width:120px">확인</button></div>`;
+  modal(html, okLabel) {
+    this.$('modal-box').innerHTML = html + `<div class="btns" style="justify-content:center"><button class="btn gold" data-act="modal-close" style="min-width:120px">${okLabel || '확인'}</button></div>`;
     this.$('modal').classList.add('on');
   },
   closeModal() { this.$('modal').classList.remove('on'); },

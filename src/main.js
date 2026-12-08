@@ -25,7 +25,7 @@ G.App = {
 
     // 앱 전환·화면 꺼짐: 저장 / 복귀: 오프라인 보상 또는 밀린 시간만큼 근해 진행 (원정은 일시정지)
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { this.save(); return; }
+      if (document.hidden) { this.save(); if (this.s.exp && !this.view.paused) this.act('pause'); return; } // 앱 전환 시 원정은 멈춤 창
       this.resume((Date.now() - this.s.savedAt) / 1000);
     });
     window.addEventListener('pagehide', () => this.save());
@@ -80,7 +80,7 @@ G.App = {
     for (const f of view.fx) f.t += dt;
     view.fx = view.fx.filter(f => f.t < f.life);
 
-    if (s.exp) {
+    if (s.exp && !view.paused) {
       G.Exp.step(s, dt, G.Input.read());
       if (s.exp.hurt !== view.hurt) { // 피격 진동 (지원하는 폰만)
         if (view.hurt != null && navigator.vibrate) try { navigator.vibrate(50); } catch (e) { /* 무시 */ }
@@ -148,13 +148,19 @@ G.App = {
         G.Exp.start(s, z, Number(lv));
         break;
       }
-      case 'retreat': if (s.exp) this.endExpedition('retreat'); break;
+      case 'pause': // 원정 멈춤 창: 계속 / 귀환
+        if (!s.exp || v.paused) break;
+        v.paused = true; G.Input.joy = null;
+        H.modal(`<h2>⏸ 원정 멈춤</h2><p class="muted">귀환하면 지금까지의 노획물(💰 ${s.exp.loot.gold} · 📦 ${s.exp.loot.supplies})만 가지고 돌아갑니다. 완료 보너스·다음 위험도는 기함을 격침해야 얻어요.</p>
+          <div class="btns" style="justify-content:center"><button class="btn red" data-act="retreat" style="min-width:110px">⚓ 귀환</button></div>`, '▶ 계속');
+        break;
+      case 'retreat': if (s.exp) { H.closeModal(); v.paused = false; this.endExpedition('retreat'); } break;
       case 'recruit': res(G.State.recruit(s, arg)); break;
       case 'party': res(G.State.assign(s, arg, 'party')); break;
       case 'office': res(G.State.assign(s, arg, 'office')); break;
       case 'promote': res(G.State.promote(s, arg)); break;
       case 'upgrade': res(G.State.upgradeShip(s, arg)); break;
-      case 'modal-close': H.closeModal(); break;
+      case 'modal-close': H.closeModal(); v.paused = false; this.last = performance.now(); break;
       case 'goal': { // 다음 목표 줄: 달성했으면 보상, 아니면 해당 탭 열기
         if (s.exp) return;
         const c = G.Quest.current(s);

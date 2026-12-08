@@ -20,7 +20,10 @@ G.Trade = {
     return d == null ? 1 : d;
   },
   // 판매 단가 (수요 반영)
-  sellPrice(s, portId, goodId) { return this.price(portId, goodId) * this.demand(s, portId, goodId) * this.newsMul(s, portId, goodId); },
+  sellPrice(s, portId, goodId) { return this.price(portId, goodId) * this.demand(s, portId, goodId) * this.newsMul(s, portId, goodId) * (1 + this.friendLv(s, portId) * G.BAL.friend.per); },
+
+  // 항구 우호도 단계 (0~4): 그 항구에 판 누적 수량 기준
+  friendLv(s, portId) { const n = (s && s.friend && s.friend[portId]) || 0; let lv = 0; for (const a of G.BAL.friend.at) if (n >= a) lv++; return lv; },
 
   // ── 항구 소문 (2026-12-09 라운드 42) ── 잠깐 동안 한 항구의 한 품목이 비싸게 팔림 → 항로를 바꿀 이유
   newsMul(s, portId, goodId) { const n = s && s.news; return n && n.left > 0 && n.port === portId && n.good === goodId ? n.mul : 1; },
@@ -70,6 +73,9 @@ G.Trade = {
       const M = G.BAL.market, key = portId + '.' + c.good;
       const revenue = Math.round(c.qty * this.sellPrice(s, portId, c.good));
       s.demand = s.demand || {};
+      s.friend = s.friend || {}; const fl0 = this.friendLv(s, portId);
+      if (!s.friendFixed) s.friend[portId] = (s.friend[portId] || 0) + c.qty; // 우호도: 판 수량 누적 (값은 판 뒤부터 반영)
+      if (this.friendLv(s, portId) > fl0) entry.friendUp = this.friendLv(s, portId);
       s.demand[key] = Math.max(M.floor, this.demand(s, portId, c.good) - c.qty * M.drop); // 판 만큼 수요 감소
       let profit = revenue - c.cost;
       if (profit > 0) profit = Math.round(profit * (1 + d.tradeBonus)); // 상인 동료 보너스
@@ -125,14 +131,16 @@ G.Trade = {
     route = route || s.voyage.route;
     let loop = 0;
     for (let i = 0; i < route.length; i++) loop += G.Routes.path(route[i], route[(i + 1) % route.length]).days / d.daysPerSec + V.dockSec;
-    const key = [route.join('>'), d.capacity, d.tradeBonus.toFixed(4), d.daysPerSec.toFixed(4), d.fire].join('|');
+    const fr = G.DATA.ports.map(p => this.friendLv(s, p.id)).join('');
+    const key = [route.join('>'), fr, d.capacity, d.tradeBonus.toFixed(4), d.daysPerSec.toFixed(4), d.fire].join('|');
     if (!this._est || Object.keys(this._est).length > 300) this._est = {}; // 캐시 크기 제한
     let tradePerSec = this._est[key];
     if (tradePerSec == null) {
-      const c = { ship: s.ship, crew: s.crew, party: s.party, office: s.office, zoneLv: s.zoneLv, gold: 1e12, supplies: 0, seed: 1, docks: 0, demand: {},
+      const c = { ship: s.ship, crew: s.crew, party: s.party, office: s.office, zoneLv: s.zoneLv, gold: 1e12, supplies: 0, seed: 1, docks: 0, demand: {}, friend: null, friendFixed: true,
         log: [], stats: { tradeProfit: 0, bounty: 0 }, voyage: null };
       const saveChance = V.encounterChance; V.encounterChance = 0; // 사본 항해에선 해적 조우 끔 (기대값으로 따로 더함)
       try {
+        c.friend = {}; for (const p of G.DATA.ports) { const lv = this.friendLv(s, p.id); c.friend[p.id] = lv ? G.BAL.friend.at[lv - 1] : 0; } // 지금 단계로 고정해서 잼 (friendFixed: 사본 안에서는 안 오름)
         G.Sim.setRoute(c, route);
         G.Sim.tick(c, loop * 3);
         const p0 = c.stats.tradeProfit;

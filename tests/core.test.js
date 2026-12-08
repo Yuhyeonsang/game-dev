@@ -454,5 +454,17 @@ test("일일 보너스: 그날 첫 기함 격침만 금화 2배·물자 +5, 다�
   assert(/^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}$/.test(G.State.dayKey(0)));
 });
 
+test("항구 우호도: 판 수량이 쌓이면 그 항구 판매가가 오르고, 추정 수익에도 반영", () => {
+  const s = G.State.create(0), F = G.BAL.friend;
+  const base = G.Trade.sellPrice(s, "nagasaki", "silk"), e0 = G.Trade.estimate(s).goldPerSec;
+  s.friend = { nagasaki: F.at[1] };
+  assert(G.Trade.friendLv(s, "nagasaki") === 2 && G.Trade.friendLv(s, "ningbo") === 0);
+  assert(Math.abs(G.Trade.sellPrice(s, "nagasaki", "silk") - base * (1 + 2 * F.per)) < 1e-9);
+  assert(G.Trade.estimate(s).goldPerSec > e0);
+  let n = 0, up = null; s.friend = { nagasaki: F.at[2] - 1 };
+  while (!up && n++ < 2000) { for (const e of G.Sim.tick(s, 0.5)) if (e.type === "trade" && e.entry.friendUp) up = e.entry; }
+  assert(up && up.friendUp === 3 && G.State.deserialize(G.State.serialize(s)).friend.nagasaki >= F.at[2]);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

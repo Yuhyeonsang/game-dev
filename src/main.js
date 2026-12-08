@@ -116,6 +116,7 @@ G.App = {
         if (sold && sold.profit > 0 && !s.exp) G.Sfx.play('coin');
         if (sold) view.fx.push({ x: p.x, y: p.y, text: `${sold.profit >= 0 ? '+' : '−'}${G.Hud.num(Math.abs(sold.profit))}💰`, color: sold.profit >= 0 ? '#ffd27a' : '#ff8a7a', t: 0, life: 1.8 });
         if (sold && !s.exp) this.mapTalk(s, view, e.port, sold);
+        if (e.entry.friendUp) { view.fx.push({ x: p.x, y: p.y, dy: 32, text: `🤝 우호도 ${'★'.repeat(e.entry.friendUp)} (판매가 +${Math.round(e.entry.friendUp * G.BAL.friend.per * 100)}%)`, color: '#9fe8c0', t: -0.7, life: 2.6 }); if (!s.exp) G.Sfx.play('up'); }
         if (e.entry.supplies) view.fx.push({ x: p.x, y: p.y, dy: 16, text: `+${e.entry.supplies}📦`, color: '#bfe6ff', t: -0.35, life: 1.8 }); // 금화 뒤에 살짝 늦게
       } else if (e.type === 'pirate') {
         view.fx.push({ x: e.pos.x, y: e.pos.y, text: `해적 격퇴 +${e.gold}`, color: '#8fe0a0', t: 0, life: 1.8 });

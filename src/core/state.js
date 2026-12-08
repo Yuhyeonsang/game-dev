@@ -20,6 +20,7 @@ G.State = {
       settings: { autoSail: false, vibrate: true, sound: true }, // 돛 자동 전환 (기본 수동, 비교 시험용)
       quest: 0,          // 첫 세션 안내 목표 진행 (G.Quest)
       docks: 0, clockDebt: 0, // 시계를 뒤로 돌린 만큼의 초 (Sim.elapsed)
+      friend: {},        // 항구 id → 그 항구에 판 누적 수량 (우호도)
       news: null, newsIn: null, // 항구 소문 {port, good, mul, left, dur} (G.Trade.newsTick)
       demand: {},        // 항구.품목 → 수요(판매가 배율, 없으면 1). 수요 포화
       zoneLv: {},        // 위험 해역별 제압한 최고 위험도 (0 = 아직 없음)          // 누적 입항 횟수 (물자 확정 주기용)    // 위험 해역 첫 클리어 여부

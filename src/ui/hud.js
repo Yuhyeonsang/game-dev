@@ -191,13 +191,14 @@ G.Hud = {
     }
     h += `</div><div class="card"><h3>특산품 시세</h3><table><tr><th></th>${G.DATA.goods.map(g => `<th>${g.icon}${g.name}</th>`).join('')}</tr>`;
     for (const p of G.DATA.ports) {
-      h += `<tr><th style="text-align:left">${p.name}</th>${G.DATA.goods.map(g => {
+      const fl = G.Trade.friendLv(s, p.id), fn = (s.friend && s.friend[p.id]) || 0, fat = G.BAL.friend.at[fl];
+      h += `<tr><th style="text-align:left">${p.name}<div class="muted" style="font-size:11px;font-weight:normal">🤝${'★'.repeat(fl) || '☆'}${fat ? ` ${this.num(fn)}/${this.num(fat)}` : ''}</div></th>${G.DATA.goods.map(g => {
         const t = G.Trade.tag(p.id, g.id), dm = G.Trade.demand(s, p.id, g.id);
         const sat = dm < 0.97 ? `<div class="neg" style="font-size:11px">판매 ${Math.round(G.Trade.sellPrice(s, p.id, g.id))} (수요 ${Math.round(dm * 100)}%)</div>` : '';
         return `<td>${G.Trade.price(p.id, g.id)} <span class="tag ${t}">${t === 'cheap' ? '싼 곳' : t === 'dear' ? '비쌈' : '보통'}</span>${sat}</td>`;
       }).join('')}</tr>`;
     }
-    h += `</table><div class="muted" style="margin-top:6px">같은 항구에 같은 품목을 팔수록 수요가 줄어 판매가가 떨어지고(최저 ${Math.round(G.BAL.market.floor * 100)}%), 시간이 지나면 회복됩니다.</div></div><div class="card log"><h3>정산 내역</h3>`;
+    h += `</table><div class="muted" style="margin-top:6px">같은 항구에 같은 품목을 팔수록 수요가 줄어 판매가가 떨어지고(최저 ${Math.round(G.BAL.market.floor * 100)}%), 시간이 지나면 회복됩니다. 🤝 우호도: 한 항구에 많이 팔수록 그 항구 판매가가 ★마다 +${Math.round(G.BAL.friend.per * 100)}% (영구).</div></div><div class="card log"><h3>정산 내역</h3>`;
     h += s.log.slice(0, 8).map(e => {
       const sold = e.sold ? `${this.good(e.sold.good)} ${e.sold.qty}개 판매 <span class="${e.sold.profit >= 0 ? 'pos' : 'neg'}">${e.sold.profit >= 0 ? '+' : ''}${e.sold.profit}</span>` : '';
       const bought = e.bought ? `${this.good(e.bought.good)} ${e.bought.qty}개 매입(@${e.bought.price})` : '';

@@ -161,6 +161,16 @@ test('전투력: 강화·전투원으로 오르고, 권장치는 위험도마다
   for (let lv = 2; lv <= 10; lv++) assert(G.Exp.recPower(lv) > G.Exp.recPower(lv - 1));
 });
 
+test('HUD 시트 HTML: 세 탭·항로 편집·원정 카드가 오류 없이 만들어짐', () => {
+  require(path.join(__dirname, '..', 'src', 'ui', 'hud.js'));
+  const s = G.State.create(0), v = { expLv: {}, edit: null };
+  s.zoneLv = { pirate_sea: 3 }; s.crew.bau = { lv: 2 }; s.party = ['bau'];
+  const h = G.Hud.voyage(s, v) + G.Hud.crew(s) + G.Hud.ship(s, v);
+  assert(/위험도 4/.test(h) && /권장/.test(h) && /선단 전투력/.test(h) && !/undefined|NaN/.test(h), 'sheet');
+  v.edit = ['ningbo', 'nagasaki', 'quanzhou'];
+  assert(/예상 근해 수익/.test(G.Hud.voyage(s, v)));
+});
+
 function expState() {
   const s = G.State.create(0);
   G.Exp.start(s, 'pirate_sea');

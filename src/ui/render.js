@@ -140,6 +140,19 @@ G.Render = {
   // 배 한 척: 항적 → 그림자 → 노(먼 쪽) → 선체(옆면·포문·갑판·선실) → 돛대·돛(바람 쪽으로 돌아감)·깃발 → 뱃머리 물보라
   // key: 항적 구분용. o: { spd 0~1 | ref, noWake, sails 0~1(펼친 정도), oars 0~1, wind(바람 방향), guns(현당 포문),
   //                       masts 1~3, swell 0~1(롤 증폭), flag(깃발 색) }
+  // 내 배 외형: 강화가 눈에 보이게 (충돌 크기는 그대로, 그림만)
+  // 선체 Lv → 선체 색이 짙어짐 · 돛 Lv 5+ → 돛대 3개 · 화물칸 Lv → 조금 커짐 · 강화 합 20+ → 금빛 깃발
+  myLook(s) {
+    const L = s.ship, k = Math.min(1, L.hull / 10);
+    const mix = (a, b) => Math.round(a + (b - a) * k);
+    return {
+      hull: `rgb(${mix(138, 92)},${mix(90, 50)},${mix(43, 28)})`,
+      masts: L.sail >= 5 ? 3 : 2,
+      grow: Math.min(10, L.hold) * 0.2,
+      flag: L.hull + L.cannon + L.sail + L.hold >= 20 ? '#e0b030' : '#2b6cd6',
+    };
+  },
+
   ship(c, key, x, y, ang, size, hull, sail, time, o) {
     o = o || {};
     const t = this.track(key, x, y, ang, time);
@@ -333,8 +346,9 @@ G.Render = {
       // 0~1 좌표의 진행 방향을 화면 비율에 맞춰 변환
       const ang = sp.docked ? -Math.PI / 2 : Math.atan2(Math.sin(sp.ang) * (this.h - 80), Math.cos(sp.ang) * (this.w - 88));
       // 정박 위치(+20,+8)로 순간이동하면 항적이 자동으로 끊김. 정박 중엔 속력 0, 항해 중엔 일정 속력
-      this.ship(c, 'map', q.x + (sp.docked ? 20 : 0), q.y + bob + (sp.docked ? 8 : 0), ang, 13, '#7a4b22', '#f5f0e0', time,
-        { spd: sp.docked ? 0 : 0.75, noWake: sp.docked, masts: 2, sails: sp.docked ? 0 : 1, flag: '#2b6cd6' });
+      const lk = this.myLook(s);
+      this.ship(c, 'map', q.x + (sp.docked ? 20 : 0), q.y + bob + (sp.docked ? 8 : 0), ang, 13 + lk.grow * 0.7, lk.hull, '#f5f0e0', time,
+        { spd: sp.docked ? 0 : 0.75, noWake: sp.docked, masts: lk.masts, sails: sp.docked ? 0 : 1, flag: lk.flag });
       if (s.voyage.cargo && !sp.docked) this.text(c, G.DATA.goodById[s.voyage.cargo.good].icon, q.x + 14, q.y - 14, '#fff', 12);
     }
 
@@ -372,7 +386,10 @@ G.Render = {
     if (X.shake > 0) { const a = X.shake * 14; c.translate(Math.sin(time * 97) * a, Math.cos(time * 83) * a * 0.7); } // 피격 화면 흔들림
     c.translate(f.ox, f.oy); c.scale(f.sc, f.sc);
     c.beginPath(); c.rect(0, 0, X.W, X.H); c.clip();
-    const g = c.createLinearGradient(0, 0, 0, X.H); g.addColorStop(0, '#0b2c44'); g.addColorStop(1, '#16506d');
+    // 위험도가 높을수록 바다가 어둡고 잿빛으로 (위험도 7+는 비)
+    const dk = Math.max(0, Math.min(1, ((X.lv || 1) - 1) / 9));
+    const lerp = (a, b) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * dk)).join(',')})`;
+    const g = c.createLinearGradient(0, 0, 0, X.H); g.addColorStop(0, lerp([11, 44, 68], [20, 24, 34])); g.addColorStop(1, lerp([22, 80, 109], [42, 52, 66]));
     c.fillStyle = g; c.fillRect(0, 0, X.W, X.H);
     // 잔물결: 바람 방향으로 흘러감
     const wx = Math.cos(Wd.ang), wy = Math.sin(Wd.ang);
@@ -383,6 +400,15 @@ G.Render = {
       c.moveTo(ox - 6, oy); c.quadraticCurveTo(ox, oy - 4, ox + 6, oy);
     }
     c.stroke();
+    if ((X.lv || 1) >= 7) { // 빗줄기: 바람 쪽으로 기울어 떨어짐
+      c.strokeStyle = `rgba(200,215,235,${0.08 + 0.04 * (X.lv - 7)})`; c.lineWidth = 1;
+      c.beginPath();
+      for (let i = 0; i < 70; i++) {
+        const mw = X.W + 40, rx = (((i * 97.3 + time * wx * 140) % mw) + mw) % mw - 20, ry = ((i * 53.7 + time * 520) % (X.H + 40)) - 20;
+        c.moveTo(rx, ry); c.lineTo(rx + wx * 6, ry + 12);
+      }
+      c.stroke();
+    }
     // 바람 줄기: 바람 방향으로 빠르게 지나가는 흰 선
     c.strokeStyle = 'rgba(220,240,255,.16)'; c.lineWidth = 1.2;
     c.beginPath();
@@ -461,8 +487,9 @@ G.Render = {
       if (it.me) {
         const blink = P.dashT > 0 || (P.hitCd > 0 && Math.floor(time * 20) % 2 === 0);
         c.globalAlpha = blink ? 0.55 : 1;
-        this.ship(c, 'me', P.x, P.y, P.ang, 17, '#8a5a2b', '#f5f0e0', time,
-          { ref: P.speed, sails: P.sailK, oars: 1 - P.sailK, wind: Wd.ang, guns: P.guns, masts: 2, swell: P.swell, flag: '#2b6cd6' });
+        const lk = this.myLook(s);
+        this.ship(c, 'me', P.x, P.y, P.ang, 17 + lk.grow, lk.hull, '#f5f0e0', time,
+          { ref: P.speed, sails: P.sailK, oars: 1 - P.sailK, wind: Wd.ang, guns: P.guns, masts: lk.masts, swell: P.swell, flag: lk.flag });
         c.globalAlpha = 1;
       } else {
         const e = it.e, big = e.kind === 'flagship';

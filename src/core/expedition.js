@@ -379,7 +379,8 @@ G.Exp = {
   isFirst(s, zoneId, lv) { return lv > ((s.zoneLv || {})[zoneId] || 0); },
 
   // 원정 종료 정산: 'clear' | 'fail' | 'retreat'. 보상을 상태에 반영하고 요약을 돌려준다.
-  finish(s, how) {
+  // dayKey: 기기 날짜 (예 "2026-12-09"). 그날 첫 기함 격침이면 일일 보너스
+  finish(s, how, dayKey) {
     const X = s.exp, E = G.BAL.exp;
     if (!X) return null;
     how = how || X.done || 'retreat';
@@ -406,6 +407,11 @@ G.Exp = {
       r.gold = X.loot.gold; r.supplies = X.loot.supplies;
     } else {
       r.gold = Math.floor(X.loot.gold * E.failKeep); r.supplies = Math.floor(X.loot.supplies * E.failKeep);
+    }
+    if (how === "clear" && dayKey && s.daily !== dayKey) {
+      s.daily = dayKey;
+      r.daily = { gold: Math.round(r.gold * E.daily.goldMul), supplies: E.daily.supplies };
+      r.gold += r.daily.gold; r.supplies += r.daily.supplies;
     }
     s.gold += r.gold; s.supplies += r.supplies;
     s.exp = null;

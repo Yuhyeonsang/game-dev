@@ -31,6 +31,9 @@ G.State = {
     return s;
   },
 
+  // 기기 날짜 키 (일일 보너스용, 현지 시간)
+  dayKey(ms) { const d = new Date(ms == null ? Date.now() : ms); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; },
+
   // 결정적 난수 (상태에 시드 저장)
   rand(s) {
     s.seed = (Math.imul(s.seed >>> 0, 1664525) + 1013904223) >>> 0;

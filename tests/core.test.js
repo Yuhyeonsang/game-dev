@@ -442,5 +442,15 @@ test("명성 칭호: 기록에 따라 오르고, 저장/불러오기에도 문�
   s.titleSeen = 3; assert(G.State.deserialize(G.State.serialize(s)).titleSeen === 3);
 });
 
+test("일일 보너스: 그날 첫 기함 격침만 금화 2배·물자 +5, 다음 날 다시", () => {
+  const s = G.State.create(0), D = G.BAL.exp.daily;
+  const run = day => { s.exp = null; G.Exp.start(s, "pirate_sea"); s.exp.loot = { gold: 100, supplies: 2 }; s.exp.done = "clear"; return G.Exp.finish(s, undefined, day); };
+  const a = run("2026-12-9"), b = run("2026-12-9"), c = run("2026-12-10");
+  assert(a.daily && a.daily.supplies === D.supplies && a.daily.gold > 0 && a.gold === Math.round(a.daily.gold / D.goldMul) + a.daily.gold);
+  assert(!b.daily && c.daily);
+  assert(G.State.deserialize(G.State.serialize(s)).daily === "2026-12-10");
+  assert(/^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}$/.test(G.State.dayKey(0)));
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

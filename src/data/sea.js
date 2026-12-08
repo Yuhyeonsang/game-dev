@@ -148,6 +148,7 @@ G.BAL = {
     raider:   { hp: 16,  r: 10, speed: 62, turn: 2.0, ram: true, minLv: 3, chance: 0.3, chargeDist: 230, windup: 0.9, ramSpeed: 125, ramTime: 1.7, rest: 2.2, dmg: 22, gold: 15, supplies: 1 },
     flagship: { hp: 260, r: 20, speed: 28, turn: 0.9, keepX: 150, keepY: 110, shotEvery: 3.8, flight: 1.5, lead: 0.85, dmg: 16, blast: 20, range: 340, halfArcDeg: 60, balls: 3, spreadPx: 36, gold: 150, supplies: 10 },
     clear: { gold: 300, perIdleMin: 2, supplies: 10, firstMul: 2 }, // 기함 격침 완료 보너스(× 위험도 보상 배율): 금화 = 300 + 근해 분당 수익 × 3, 물자 10. 그 위험도 첫 제압이면 ×firstMul. 기함 없이 시간만 버티면 '탈출' = 노획물만
+    daily: { goldMul: 1, supplies: 5 },     // 하루 첫 기함 격침: 보상 금화 +100%·물자 +5 (기기 날짜 기준). 2026-12-09 라운드 44
     failKeep: 0.3,                        // 침몰(실패) 시 노획물 30%만 귀환
   },
 };

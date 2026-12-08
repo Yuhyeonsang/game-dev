@@ -45,6 +45,7 @@ G.Exp = {
       swells: (A.swells || []).map(c => Object.assign({}, c)),
       nextWave: 2, flagSpawned: false, flagDown: false, nextId: 1,
       loot: { gold: 0, supplies: 0 }, kills: 0, done: null, hurt: 0, shake: 0,
+      barrels: [], nextBarrel: E.barrel.every[0],
     };
     s.stats.expeditions++;
     return s.exp;
@@ -347,6 +348,27 @@ G.Exp = {
       X.fx.push({ type: 'sink', x: e.x, y: e.y, big: e.kind === 'flagship', gold: g, t: 0, life: 0.9 });
     }
     X.enemies = X.enemies.filter(e => e.hp > 0);
+
+    // ── 떠다니는 보급 통 (2026-12-09 라운드 48): 가끔 바다에 떠오르고, 배로 지나가면 줍기 ──
+    const BR = E.barrel;
+    if (!X.barrels) X.barrels = [];
+    if (X.t >= (X.nextBarrel || 0) && X.barrels.length < BR.max && !X.flagDown) {
+      X.nextBarrel = X.t + BR.every[0] + R() * (BR.every[1] - BR.every[0]);
+      for (let k = 0; k < 8; k++) { // 암초·연안 위는 피함
+        const bx = 50 + R() * (X.W - 100), by = 80 + R() * (X.H - 200);
+        if (!X.reefs.some(r => Math.hypot(r.x - bx, r.y - by) < r.r + 20)) { X.barrels.push({ x: bx, y: by, t: 0 }); break; }
+      }
+    }
+    for (const b of X.barrels) {
+      b.t += dt;
+      if (Math.hypot(b.x - P.x, b.y - P.y) < BR.r + 12) {
+        b.got = true;
+        const g = Math.round(BR.gold * X.mul.reward), sp = BR.supplies;
+        X.loot.gold += g; X.loot.supplies += sp; X.barrelsGot = (X.barrelsGot || 0) + 1;
+        X.fx.push({ type: 'pickup', x: b.x, y: b.y, text: `+${g}💰 +${sp}📦`, t: 0, life: 1.2 });
+      }
+    }
+    X.barrels = X.barrels.filter(b => !b.got && b.t < BR.life);
 
     // ── 적 등장 ──
     if (X.t >= X.nextWave && X.t < E.duration - 10 && !(X.flagSpawned && E.noWavesWithFlag)) { // 기함이 나오면 증원 중단 (보스전 집중)

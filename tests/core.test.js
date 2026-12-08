@@ -275,7 +275,7 @@ test('암초가 포탄 궤적을 막음 (엄폐)', () => {
 test('원정: 기함 없이 시간만 버티면 탈출(노획물만, 보너스·동료·단계 개방 없음)', () => {
   const s = G.State.create(0);
   G.Exp.start(s, 'pirate_sea');
-  s.exp.p.hp = s.exp.p.maxHp = 1e6; s.exp.p.fire = 0; // 생존 보장, 격침 없음
+  s.exp.p.hp = s.exp.p.maxHp = 1e6; s.exp.p.fire = 0; s.exp.nextBarrel = 1e9; // 생존 보장, 격침·보급 통 없음
   let t = 0;
   while (!s.exp.done && t < 200) { G.Exp.step(s, 1 / 30, {}); t += 1 / 30; }
   assert(s.exp.done === 'escape' && t >= 99 && t <= 101, 'done=' + s.exp.done + ' t=' + t.toFixed(1));
@@ -464,6 +464,17 @@ test("항구 우호도: 판 수량이 쌓이면 그 항구 판매가가 오르�
   let n = 0, up = null; s.friend = { nagasaki: F.at[2] - 1 };
   while (!up && n++ < 2000) { for (const e of G.Sim.tick(s, 0.5)) if (e.type === "trade" && e.entry.friendUp) up = e.entry; }
   assert(up && up.friendUp === 3 && G.State.deserialize(G.State.serialize(s)).friend.nagasaki >= F.at[2]);
+});
+
+test("원정 보급 통: 시간이 지나면 떠오르고, 배로 지나가면 노획물에 더해짐", () => {
+  const s = G.State.create(0); s.exp = null; G.Exp.start(s, "pirate_sea");
+  const X = s.exp, B = G.BAL.exp.barrel; X.p.hp = X.p.maxHp = 1e6;
+  for (let i = 0; i < 30 * (B.every[0] + 0.5) && !X.barrels.length; i++) G.Exp.step(s, 1 / 30, {});
+  assert(X.barrels.length >= 1, "spawn");
+  const b = X.barrels[0], g0 = X.loot.gold, s0 = X.loot.supplies;
+  X.p.x = b.x; X.p.y = b.y; X.p.vx = X.p.vy = 0;
+  G.Exp.step(s, 1 / 30, {});
+  assert(!X.barrels.includes(b) && X.loot.gold > g0 && X.loot.supplies === s0 + B.supplies && X.fx.some(f => f.type === "pickup"));
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

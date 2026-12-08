@@ -586,6 +586,19 @@ G.Render = {
     }
 
     // 배들: 화면 위쪽(먼 쪽)부터 그려 겹침 순서를 맞춤
+    // 떠다니는 보급 통 (배로 지나가면 줍기)
+    for (const b of X.barrels || []) {
+      const life = G.BAL.exp.barrel.life, a = Math.min(1, b.t / 0.5, (life - b.t) / 1.5), bob = Math.sin(time * 2.6 + b.x) * 1.5;
+      c.globalAlpha = Math.max(0, a);
+      c.strokeStyle = `rgba(255,255,255,${0.3 + 0.2 * Math.sin(time * 4 + b.y)})`; c.lineWidth = 1.2;
+      c.beginPath(); c.ellipse(b.x, b.y + 4, 11, 4, 0, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = '#9a6630'; c.beginPath(); c.ellipse(b.x, b.y + bob, 6, 7.5, 0, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#4a2e12'; c.lineWidth = 1.5;
+      c.beginPath(); c.moveTo(b.x - 6, b.y + bob - 3); c.lineTo(b.x + 6, b.y + bob - 3); c.moveTo(b.x - 6, b.y + bob + 3); c.lineTo(b.x + 6, b.y + bob + 3); c.stroke();
+      const sp = (time * 1.2 + b.x * 0.01) % 1;
+      this.text(c, '✦', b.x + 8, b.y + bob - 9 - sp * 5, `rgba(255,240,180,${1 - sp})`, 9);
+      c.globalAlpha = 1;
+    }
     const ships = X.enemies.map(e => ({ y: e.y, e })); ships.push({ y: P.y, me: true }); ships.sort((a, b) => a.y - b.y);
     for (const it of ships) {
       if (it.me) {
@@ -672,6 +685,9 @@ G.Render = {
           const o = (i - (n - 1) / 2) * 6, d = 4 + k * 10;
           c.beginPath(); c.arc(fx.x + nx * o + Math.cos(fx.ang) * d, fx.y + ny * o + Math.sin(fx.ang) * d - k * 6, 3 + k * 5, 0, Math.PI * 2); c.fill();
         }
+      } else if (fx.type === 'pickup') {
+        this.text(c, fx.text, fx.x, fx.y - 10 - k * 22, `rgba(255,233,168,${1 - k * k})`, 12, 'center', true);
+        c.strokeStyle = `rgba(255,233,168,${1 - k})`; c.lineWidth = 2; c.beginPath(); c.arc(fx.x, fx.y, 8 + k * 14, 0, Math.PI * 2); c.stroke();
       } else if (fx.type === 'sink') {
         c.fillStyle = `rgba(255,150,60,${1 - k})`; c.beginPath(); c.arc(fx.x, fx.y, (fx.big ? 30 : 16) * (0.5 + k), 0, Math.PI * 2); c.fill();
         if (fx.gold > 0) {

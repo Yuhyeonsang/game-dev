@@ -84,6 +84,7 @@ G.Sfx = {
       if (f.type === 'muzzle') this.play(f.enemy ? 'cannonFar' : 'cannon');
       else if (f.type === 'splash') this.play(f.hit ? 'hit' : f.rock ? 'hit' : 'splash');
       else if (f.type === 'sink') this.play('sink');
+      else if (f.type === 'pickup') this.play('coin');
       else if (f.type === 'banner') this.play(f.horn ? 'horn' : 'wind');
     }
   },

@@ -21,7 +21,7 @@
 - **현재 단계:** **로드맵 1단계 MVP 1차 구현 완료 (플레이 가능)**. 기준 문서 `SPEC.md` (2D 방치형 + 하이브리드 탐험 RPG, 세로 한 손 모바일, Capacitor로 Google Play 우선 출시)
 - **작업 폴더:** `game-dev` 그대로 사용
 - **실행:** `index.html`을 브라우저로 열기 (모듈 없이 `<script>` 순서 로드라 file:// 로도 동작). 폰: `python -m http.server 8000` → 같은 와이파이에서 `http://<PC IP>:8000`. **어디서든 폰 테스트: GitHub Pages** `https://yuhyeonsang.github.io/game-dev/` (`main` push 후 1~2분 뒤 반영, 설정법은 `SPEC.md` 6장)
-- **코드 구조:** `src/data/sea.js`(항구·특산품·항로·위험 해역·동료·밸런스 **임시값 전부 여기**) → `src/core/`(routes·trade·state·sim·expedition, DOM 없음) → `src/ui/`(render·input·hud) → `src/main.js`. 테스트 `node tests/core.test.js` (26개 통과)
+- **코드 구조:** `src/data/sea.js`(항구·특산품·항로·위험 해역·동료·밸런스 **임시값 전부 여기**) → `src/core/`(routes·trade·state·sim·expedition, DOM 없음) → `src/ui/`(render·input·hud) → `src/main.js`. 테스트 `node tests/core.test.js` (27개 통과), 무작위 검사 `node tools/fuzz-core.js`
 - **구현된 것:** 세로 레이아웃(상단 바·캔버스·원정 버튼·탭 시트·하단 탭 3개), 노드 맵(항구 4·점선 항로·위험 해역 1), 근해 자동 항로 순환 + 자동 매매 정산 + 근해 해적 자동 격퇴 현상금, 항로 편집(지도 탭), 오프라인 보상(최대 8시간), 함선 강화 4종, 동료 영입·편성(3자리)·승급, **위험 해역 원정 = 범선 해전 규칙**(쿼터뷰 범선, 현측 포격·양현 동시, 비유도 포탄·낙하 원 예고, 전투원→포탄 수·재장전, 느린 조타, 풍향 변화·돛/노 수동 전환, 암초·연안·해류·너울, 해적 기함), 원정 정산(성공/실패/귀환, 첫 돌파 특수 동료), localStorage 자동 저장
 - **구 세계지도 파일 삭제 완료 (2026-12-06, 사용자 요청):** `src/core/config.js`·`util.js`·`geo.js`, `src/data/world.js`·`scenario.js`, `tools/build-world-data.js`. 필요하면 git `113abea`/`c2cd0dd`에서 복구
 - **SPEC 3.4 범선 해전 규칙 구현 완료 (2026-12-07):** 일제 포격은 코드에서도 제거됨. 첫 액티브 스킬 자리는 미결(버튼 없음). 원정 버튼 영역 = [귀환][💨 회피][⛵ 돛/🚣 노]. 수치는 전부 `src/data/sea.js` `BAL.ship`·`BAL.exp` 임시값
@@ -84,6 +84,10 @@
 - 변경: 위험도 배율을 표로(`BAL.exp.threat.hp`·`dmg`), 완료 보너스 금화 300 + 방치 2분 · 물자 10, **첫 제압 ×2**(`clear.firstMul`, `G.Exp.isFirst`), 보상 +15%/단계, 승급 500×3^(Lv−1) 💰 + 8Lv 📦(`promoteGrowth`), 대포 +5/Lv, 전투원 화력 2·3·4
 - 결과: 3분마다 원정 → 위험도 10 약 2시간, 10분마다 → 약 4.5시간, 방치만 → 전부 최대 약 12시간
 - 시뮬 스크립트를 `tools/`에 넣음: `node tools/sim-econ.js [원정간격분] [분]`(방치 경제), `node tools/sim-bot.js [판수] [숙련도] [위험도]`(원정 승률), `node tools/sim-journey.js [분] [원정간격분]`(여정·단계별 첫 제압 시각), `node tools/sim-routes.js`(항로별 수익). 밸런스를 바꾸면 이걸로 확인
+
+**라운드 9 — 점검·편의**
+- `tools/fuzz-core.js`: 강화·영입·편성·승급·항로·원정·저장 왕복·오프라인을 무작위로 3000회 섞어 불변식(금화·물자 음수/NaN, 상관∩승선, 자리 수, 수요 범위, 추정 수익) 검사 → 통과
+- 항로 편집에 [추천 항로] (`G.Trade.bestRoute`: 항구 2~4곳 조합 중 예상 수익 최대, 처음 계산 약 5ms 후 캐시)
 
 **알려진 문제 · 주의사항**
 - **밸런스는 숙련 봇 기준**이라 사람 플레이(특히 폰 조타)로 다시 맞춰야 함. 사람은 봇보다 느릴 가능성이 큼 → 위험도 표(`BAL.exp.threat.hp`)를 낮추는 쪽으로 조정

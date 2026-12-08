@@ -147,6 +147,13 @@ test('수요 포화: 판 만큼 판매가가 떨어지고 시간이 지나면 �
   assert(G.Trade.estimate(small, ['nagasaki', 'ningbo']).goldPerSec > G.Trade.estimate(small, ['nagasaki', 'quanzhou', 'malacca', 'ningbo']).goldPerSec, '초반엔 2항구가 유리');
 });
 
+test('추천 항로: 초반엔 2항구, 적재량이 크면 4항구', () => {
+  const a = G.State.create(0);
+  assert(G.Trade.bestRoute(a).length === 2, G.Trade.bestRoute(a).join());
+  a.ship.hold = 10;
+  assert(G.Trade.bestRoute(a).length === 4, G.Trade.bestRoute(a).join());
+});
+
 function expState() {
   const s = G.State.create(0);
   G.Exp.start(s, 'pirate_sea');

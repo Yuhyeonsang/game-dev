@@ -92,6 +92,7 @@ G.Hud = {
       h += `<div class="card"><h3>항로 편집</h3><div>${names}${view.edit.length ? ' → (처음으로)' : ''}</div>${cmp}
         <div class="muted">항구를 순서대로 탭하면 배가 그 순서대로 돌며 자동 매매합니다. 연결되지 않은 항구는 최단 항로로 경유. 한 항구에 같은 품목을 자주 팔면 값이 떨어지니(수요 포화), 적재량이 커지면 여러 항구를 도는 항로가 유리해요.</div>
         <div class="btns"><button class="btn gold" data-act="route-save" ${ok ? '' : 'disabled'}>저장</button>
+        <button class="btn" data-act="route-best">추천 항로</button>
         <button class="btn gray" data-act="route-undo" ${view.edit.length ? '' : 'disabled'}>되돌리기</button>
         <button class="btn gray" data-act="route-cancel">취소</button></div></div>`;
     } else {

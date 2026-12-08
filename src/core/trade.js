@@ -83,6 +83,22 @@ G.Trade = {
     return entry;
   },
 
+  // 추천 항로: 항구 2~4곳 순서 조합(회전 중복 제거) 중 예상 수익이 가장 큰 것
+  bestRoute(s) {
+    const ids = G.DATA.ports.map(p => p.id), seen = {}, all = [];
+    const rec = pre => {
+      if (pre.length >= 2) {
+        const key = pre.map((_, i) => pre.slice(i).concat(pre.slice(0, i)).join('>')).sort()[0];
+        if (!seen[key] && G.Routes.validRoute(pre)) { seen[key] = 1; all.push(pre.slice()); }
+      }
+      if (pre.length < 4) for (const id of ids) if (!pre.includes(id)) rec(pre.concat(id));
+    };
+    rec([]);
+    let best = null, bg = -1;
+    for (const r of all) { const g = this.estimate(s, r).goldPerSec; if (g > bg + 1e-9) { bg = g; best = r; } }
+    return best;
+  },
+
   // 현재 항로(또는 route)를 계속 돌 때의 평균 수익(초당) — 오프라인 보상·화면 표시·항로 비교용
   // 수요 포화·품목 자동 선택까지 정확히 반영하려고 상태 사본으로 실제 항해를 돌려 본다 (금화 부족은 무시).
   // 빈 수요에서 warm바퀴 돈 뒤 meas바퀴의 교역 차익을 잰다. 해적 현상금·물자는 기대값으로 더함. 같은 조건이면 캐시

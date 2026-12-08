@@ -131,6 +131,7 @@ G.App = {
         break;
       case 'route-edit': v.edit = []; v.selected = null; break;
       case 'route-undo': v.edit.pop(); break;
+      case 'route-best': v.edit = G.Trade.bestRoute(s).slice(); H.toast('지금 함선·동료 기준 예상 수익이 가장 큰 항로예요'); break;
       case 'route-cancel': v.edit = null; break;
       case 'route-save':
         if (G.Sim.setRoute(s, v.edit)) { v.edit = null; H.toast('새 항로로 출항합니다'); this.save(); }

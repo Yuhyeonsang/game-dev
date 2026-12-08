@@ -140,6 +140,7 @@ G.App = {
     for (const f of view.fx) f.t += dt;
     if (!s.exp && view.say && (view.say.t += dt) > 3.2) view.say = null;
     view.fx = view.fx.filter(f => f.t < f.life);
+    if (view.fx.length > 12) view.fx.splice(0, view.fx.length - 12); // 화면 혼잡 방지: 떠오르는 글자는 최근 12개만 (예: 오프라인 복귀 직후)
 
     if (s.exp && !view.paused) {
       let sdt = dt; if (s.exp.slowmo > 0) { s.exp.slowmo -= dt; sdt = dt * 0.3; } // 기함 격침 슬로모션

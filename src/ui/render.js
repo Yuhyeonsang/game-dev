@@ -311,6 +311,17 @@ G.Render = {
     const bulge = (0.06 + 0.2 * spd) * sails;
     for (const m of order) {
       const top = (nm === 3 && m.i === 1 ? 1.85 : 1.6) + (o.top ? 0.45 : 0), w = (m.i === 1 && nm === 3 ? 0.56 : 0.5) * (o.top ? 1.08 : 1);
+      // 부러진 돛대: 체력 30% 아래면 맨 뒤 돛대(돛대가 하나면 15% 아래)가 꺾여 돛이 늘어짐 → 수리하면 다시 섬
+      if (scars.length >= 4 && hk < (nm > 1 ? 0.3 : 0.15) && m.i === nm - 1) {
+        const sb = pr(m.u, 0, 0.34), st2 = pr(m.u, 0, 0.95), sdv = m.i % 2 ? 1 : -1, tip = pr(m.u - 0.35, sdv * 0.55, 0.45), hang = pr(m.u - 0.1, sdv * 0.45, 0.38);
+        c.strokeStyle = 'rgba(45,28,12,.95)'; c.lineWidth = Math.max(1, s * 0.08);
+        c.beginPath(); c.moveTo(sb[0], sb[1]); c.lineTo(st2[0], st2[1]); c.lineTo(tip[0], tip[1]); c.stroke();
+        c.fillStyle = this.shade(sail, 0.5); // 찢겨 늘어진 돛
+        c.beginPath(); c.moveTo(st2[0], st2[1]); c.lineTo(tip[0], tip[1]);
+        c.quadraticCurveTo(hang[0] + Math.sin(time * 4 + ph) * s * 0.05, hang[1] + s * 0.2, (st2[0] + sb[0]) / 2, (st2[1] + sb[1]) / 2); c.closePath(); c.fill();
+        c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 1; c.stroke();
+        continue;
+      }
       a = pr(m.u, 0, 0.34); b = pr(m.u, 0, top + 0.12);
       c.strokeStyle = 'rgba(45,28,12,.95)'; c.lineWidth = Math.max(1, s * 0.08);
       c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
@@ -326,6 +337,26 @@ G.Render = {
         c.beginPath(); c.moveTo(TL[0], TL[1]); c.quadraticCurveTo(CT[0], CT[1], TR[0], TR[1]);
         c.lineTo(BR[0], BR[1]); c.quadraticCurveTo(CB[0], CB[1], BL[0], BL[1]); c.closePath(); c.fill();
         c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = 1; c.stroke();
+        // 돛 구멍·찢김: 이 돛대에 해당하는 파손 자국마다 돛에 뚫린 구멍, 체력 50% 아래면 아래 가장자리가 찢겨 너덜너덜
+        if (scars.length) {
+          const at = (p, q) => { const t1 = [TL[0] + (TR[0] - TL[0]) * p, TL[1] + (TR[1] - TL[1]) * p], t2 = [BL[0] + (BR[0] - BL[0]) * p, BL[1] + (BR[1] - BL[1]) * p]; return [t1[0] + (t2[0] - t1[0]) * q, t1[1] + (t2[1] - t1[1]) * q]; };
+          scars.forEach((sc, j) => {
+            if (j % nm !== m.i) return;
+            const hp2 = at(0.2 + ((sc.k * 7.3) % 0.6), 0.25 + ((sc.k * 3.1 + j * 0.37) % 0.55)), hr = s * 0.07 * sc.k;
+            c.fillStyle = 'rgba(20,30,40,.8)'; c.beginPath();
+            for (let i = 0; i < 7; i++) { const a2 = i / 7 * Math.PI * 2 + j, rr = hr * (i % 2 ? 0.5 : 1); c.lineTo(hp2[0] + Math.cos(a2) * rr, hp2[1] + Math.sin(a2) * rr); }
+            c.closePath(); c.fill();
+            c.strokeStyle = 'rgba(60,40,20,.6)'; c.lineWidth = 0.8; c.stroke();
+          });
+          if (hk < 0.5) { // 찢어진 천 조각이 바람에 펄럭
+            c.strokeStyle = this.shade(sail, 0.75); c.lineWidth = Math.max(1.2, s * 0.06); c.lineCap = 'round';
+            for (let i = 0; i < (hk < 0.3 ? 3 : 2); i++) {
+              const p0 = at(0.2 + i * 0.3, 1), fl = Math.sin(time * 9 + i * 2 + ph) * s * 0.12;
+              c.beginPath(); c.moveTo(p0[0], p0[1]); c.quadraticCurveTo(p0[0] + fl, p0[1] + s * 0.15, p0[0] + fl * 1.6, p0[1] + s * 0.3); c.stroke();
+            }
+            c.lineCap = 'butt';
+          }
+        }
         if (o.emblem && m.i === (nm === 3 ? 1 : 0) && seeFront && sails > 0.6) { // 큰 돛 문장
           const ce = pr(m.u + fu * bulge * 1.4, fv * bulge * 1.4, (zt + zb) / 2);
           c.fillStyle = o.trim; c.beginPath(); c.arc(ce[0], ce[1], s * 0.16, 0, Math.PI * 2); c.fill();

@@ -3,7 +3,7 @@
 var G = globalThis.G = globalThis.G || {};
 
 G.Tavern = {
-  on: false,
+  on: false, PX: 2.5,
   SKIN: ['#f3d2b0', '#e0b48a', '#c18b5e', '#8a5a3a'],
   HAIRC: ['#1b1510', '#3b2414', '#6b3e1e', '#a8642a', '#c9a050', '#5a1e14'],
   CLOTH: ['#7a2a2a', '#2a4a7a', '#3a6a3a', '#6a4a8a', '#8a6a2a', '#3a3a3a'],
@@ -41,51 +41,83 @@ G.Tavern = {
       <div class="muted" style="width:100%;text-align:center">${H.fmtTime(left)} 뒤 새 손님 (무료) · 명인 ★★★ 4% · 숙련 ★★ 24%</div>`;
   },
 
-  // 주점 배경 + 손님들
+  // 주점 배경 + 손님들: 쿼터뷰(아이소메트릭) 방. 바닥 타일 N×N, 뒤 두 벽, 바 카운터·술통·탁자, 손님은 왼쪽 문으로 들어와 바 앞에 섬
   draw(t) {
-    const cv = this.cv, W = cv.clientWidth, Hh = cv.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(Hh * dpr); }
-    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // 벽(나무 판자)·바닥
-    c.fillStyle = '#4a2e1a'; c.fillRect(0, 0, W, Hh);
-    c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 1;
-    for (let x = 0; x < W; x += 26) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, Hh * 0.72); c.stroke(); }
-    c.fillStyle = '#2e1c10'; c.fillRect(0, Hh * 0.72, W, Hh * 0.28);
-    // 문 (왼쪽, 손님이 들어옴) + 창밖 바다
-    c.fillStyle = '#20140a'; c.fillRect(8, Hh * 0.22, 46, Hh * 0.5);
-    c.fillStyle = '#3d7fa6'; c.fillRect(W - 92, Hh * 0.12, 70, 46);
-    c.fillStyle = '#e9f4ff'; c.fillRect(W - 92 + ((t * 8) % 70), Hh * 0.12 + 30, 12, 3);
-    c.strokeStyle = '#2a1a0c'; c.lineWidth = 4; c.strokeRect(W - 92, Hh * 0.12, 70, 46);
-    // 선반·술병·통
-    c.fillStyle = '#5e3b20'; c.fillRect(70, Hh * 0.18, W - 180, 6);
-    for (let i = 0; i < 9; i++) { c.fillStyle = ['#2f6b3a', '#7a2a2a', '#b88a2a'][i % 3]; c.fillRect(80 + i * ((W - 200) / 9), Hh * 0.18 - 18, 8, 18); }
-    for (const bx of [W - 60, W - 34]) { c.fillStyle = '#7a4a22'; c.beginPath(); c.ellipse(bx, Hh * 0.66, 14, 18, 0, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#3a2410'; c.lineWidth = 2; c.stroke(); }
-    // 등불 (깜빡임)
-    for (const lx of [W * 0.3, W * 0.7]) {
-      const f = 0.8 + 0.2 * Math.sin(t * 7 + lx);
-      const g = c.createRadialGradient(lx, 30, 0, lx, 30, 120 * f); g.addColorStop(0, 'rgba(255,200,110,.45)'); g.addColorStop(1, 'rgba(255,200,110,0)');
-      c.fillStyle = g; c.fillRect(lx - 130, 0, 260, 160);
-      c.fillStyle = '#ffd27a'; c.beginPath(); c.arc(lx, 30, 6, 0, Math.PI * 2); c.fill();
+    const cv = this.cv, W = cv.clientWidth, Hh = cv.clientHeight, PX = this.PX; // 도트 느낌: PX분의 1 해상도로 그려 크게 늘림 (CSS pixelated)
+    if (cv.width !== Math.round(W / PX)) { cv.width = Math.round(W / PX); cv.height = Math.round(Hh / PX); }
+    const c = cv.getContext('2d'); c.setTransform(1 / PX, 0, 0, 1 / PX, 0, 0); c.imageSmoothingEnabled = false;
+    const N = 6, a = Math.min(W / (2 * N + 1), (Hh * 0.72) / (N + 2.4)), cx = W / 2, top = Hh - N * a - a * 0.4;
+    const P = (i, j, z) => [cx + (i - j) * a, top + (i + j) * a / 2 - (z || 0) * a];
+    const poly = (pts, fill, line) => { c.beginPath(); pts.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fillStyle = fill; c.fill(); if (line) { c.strokeStyle = line; c.lineWidth = 1; c.stroke(); } };
+    const box = (i0, j0, i1, j1, z0, z1, top_, left, right) => { // 축 정렬 상자: 윗면·왼쪽 면(j1쪽)·오른쪽 면(i1쪽)
+      poly([P(i0, j1, z0), P(i1, j1, z0), P(i1, j1, z1), P(i0, j1, z1)], left, 'rgba(0,0,0,.35)');
+      poly([P(i1, j0, z0), P(i1, j1, z0), P(i1, j1, z1), P(i1, j0, z1)], right, 'rgba(0,0,0,.35)');
+      poly([P(i0, j0, z1), P(i1, j0, z1), P(i1, j1, z1), P(i0, j1, z1)], top_, 'rgba(0,0,0,.3)');
+    };
+    c.fillStyle = '#140c06'; c.fillRect(0, 0, W, Hh);
+    const WH = 2.6; // 벽 높이 (타일 단위)
+    // 뒤 벽 두 개 (판자) + 걸레받이
+    poly([P(0, 0, 0), P(N, 0, 0), P(N, 0, WH), P(0, 0, WH)], '#6a4326');
+    poly([P(0, 0, 0), P(0, N, 0), P(0, N, WH), P(0, 0, WH)], '#56351d');
+    c.strokeStyle = 'rgba(0,0,0,.22)'; c.lineWidth = 1;
+    for (let k = 0.5; k < N; k += 0.5) { let p = P(k, 0, 0), q = P(k, 0, WH); c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke(); p = P(0, k, 0); q = P(0, k, WH); c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke(); }
+    // 바닥 (체크 타일)
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) poly([P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], (i + j) % 2 ? '#7a5532' : '#6e4b2c', 'rgba(0,0,0,.15)');
+    // 왼쪽 벽 문 (손님 입구) · 오른쪽 벽 창문(바다) · 선반
+    poly([P(0, 3.6, 0), P(0, 4.8, 0), P(0, 4.8, 1.9), P(0, 3.6, 1.9)], '#1e1209', '#2a1a0c');
+    const open = Math.min(1, Math.max(0, 1 - (t - this.t0 - 2.2) / 0.6)); // 손님이 들어오는 동안 문이 열려 있음
+    if (open > 0) { c.globalAlpha = open; poly([P(0, 3.7, 0.05), P(0, 4.7, 0.05), P(0, 4.7, 1.8), P(0, 3.7, 1.8)], 'rgba(255,220,150,.35)'); c.globalAlpha = 1; }
+    poly([P(3.4, 0, 1.2), P(5.0, 0, 1.2), P(5.0, 0, 2.1), P(3.4, 0, 2.1)], '#3d7fa6', '#2a1a0c');
+    const wv = (t * 0.25) % 1, w1 = P(3.5 + wv * 1.4, 0, 1.45); c.fillStyle = '#e9f4ff'; c.fillRect(w1[0] - 4, w1[1], 8, 2);
+    box(0.4, 0, 3.0, 0.25, 1.75, 1.85, '#5e3b20', '#4a2e18', '#3a2410'); // 선반
+    ['#2f6b3a', '#7a2a2a', '#b88a2a', '#2f6b3a', '#7a2a2a'].forEach((col, k) => { const p = P(0.7 + k * 0.48, 0.12, 1.85); c.fillStyle = col; c.fillRect(p[0] - 3, p[1] - 12, 6, 12); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(p[0] - 2, p[1] - 10, 1.5, 6); });
+    // 등불 빛
+    for (const [li, lj] of [[2, 0], [0, 2]]) {
+      const p = P(li, lj, 2.2), f = 0.85 + 0.15 * Math.sin(t * 7 + li);
+      const g = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], a * 3 * f); g.addColorStop(0, 'rgba(255,200,110,.45)'); g.addColorStop(1, 'rgba(255,200,110,0)');
+      c.fillStyle = g; c.fillRect(p[0] - a * 3, p[1] - a * 3, a * 6, a * 6);
+      c.fillStyle = '#ffd27a'; c.beginPath(); c.arc(p[0], p[1], 4, 0, Math.PI * 2); c.fill();
     }
-    // 손님: 문에서 걸어 들어와 각자 자리에 섬
+    // 바 카운터 (오른쪽 벽 앞)
+    box(0.6, 0.55, 5.4, 1.25, 0, 0.95, '#8a5a30', '#6b4424', '#5a381c');
+    const mug = P(2.2, 0.9, 0.95); c.fillStyle = '#e8c060'; c.fillRect(mug[0] - 3, mug[1] - 7, 6, 7); c.fillStyle = '#fff'; c.fillRect(mug[0] - 3, mug[1] - 9, 6, 2);
+    // 그려질 것들: 깊이(i+j) 순서로 손님·술통·탁자
+    const items = [];
+    const barrel = (i, j) => items.push({ d: i + j, f: () => {
+      const p = P(i, j), r = a * 0.42, hgt = a * 0.95;
+      c.fillStyle = '#7a4a22'; c.fillRect(p[0] - r, p[1] - hgt, r * 2, hgt);
+      c.beginPath(); c.ellipse(p[0], p[1], r, r * 0.5, 0, 0, Math.PI); c.fill();
+      c.fillStyle = '#8f5a2c'; c.beginPath(); c.ellipse(p[0], p[1] - hgt, r, r * 0.5, 0, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#3a2410'; c.lineWidth = 2; for (const z of [0.25, 0.7]) { c.beginPath(); c.ellipse(p[0], p[1] - hgt * z, r, r * 0.5, 0, 0, Math.PI); c.stroke(); }
+    } });
+    barrel(5.5, 3.7); barrel(5.5, 4.6); barrel(4.8, 4.15);
+    items.push({ d: 7.5, f: () => { // 둥근 탁자 + 촛불
+      const p = P(3.2, 4.3), r = a * 0.85;
+      c.fillStyle = '#4a2e18'; c.fillRect(p[0] - 3, p[1] - a * 0.7, 6, a * 0.7);
+      c.fillStyle = '#8a5a30'; c.beginPath(); c.ellipse(p[0], p[1] - a * 0.7, r, r * 0.5, 0, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#4a2e18'; c.stroke();
+      const fl = 0.8 + 0.2 * Math.sin(t * 9); c.fillStyle = '#f0e6d0'; c.fillRect(p[0] - 2, p[1] - a * 0.7 - 9, 4, 9);
+      c.fillStyle = '#ffb040'; c.beginPath(); c.ellipse(p[0], p[1] - a * 0.7 - 12, 2.5 * fl, 4 * fl, 0, 0, Math.PI * 2); c.fill();
+    } });
+    // 손님: 문(0, 4.2)에서 걸어 나와 바 앞 자리로. 걷는 동안 진행 방향을 봄
     const T = (this.app.s.tavern || []), n = T.length, el = t - this.t0;
+    const spots = [[1.6, 1.9], [3.0, 1.9], [4.4, 1.9]];
     T.forEach((o, i) => {
-      const tx = W * (i + 1) / (n + 1), k = Math.max(0, Math.min(1, (el - i * 0.35) / 0.9)), e = 1 - Math.pow(1 - k, 3);
-      const x = 30 + (tx - 30) * e, walk = k < 1 ? Math.abs(Math.sin(el * 12)) * 4 : 0;
-      const g = (o.grade || 0);
-      if (g > 0 && k >= 1) { // 숙련·명인은 빛남
-        const gl = c.createRadialGradient(x, Hh * 0.5, 0, x, Hh * 0.5, 60); gl.addColorStop(0, g === 2 ? 'rgba(255,215,90,.5)' : 'rgba(150,200,255,.35)'); gl.addColorStop(1, 'rgba(0,0,0,0)');
-        c.fillStyle = gl; c.fillRect(x - 60, Hh * 0.5 - 60, 120, 120);
-      }
-      this.portrait(c, o, x, Hh * 0.74 - walk, Math.min(Hh * 0.42, W / (n + 1) * 0.62), t + i * 1.3);
-      if (k >= 1) G.Render.text(c, '★'.repeat(G.BAL.officer.grades[g].stars), x, Hh * 0.72 + 16, g === 2 ? '#ffd24a' : g === 1 ? '#9cc8ff' : '#cfc3b0', 13, 'center', true);
+      const sp = spots[i] || spots[0], k = Math.max(0, Math.min(1, (el - i * 0.45) / 1.3)), e = k * k * (3 - 2 * k);
+      const ii = 0.3 + (sp[0] - 0.3) * e, jj = 4.2 + (sp[1] - 4.2) * e, walking = k > 0 && k < 1;
+      if (k <= 0) return;
+      items.push({ d: ii + jj, f: () => {
+        const p = P(ii, jj), g = o.grade || 0, hgt = a * 2.6, hop = walking ? Math.abs(Math.sin(el * 11)) * a * 0.12 : 0;
+        if (g > 0 && !walking) { const gl = c.createRadialGradient(p[0], p[1] - hgt * 0.5, 0, p[0], p[1] - hgt * 0.5, a * 1.6); gl.addColorStop(0, g === 2 ? 'rgba(255,215,90,.55)' : 'rgba(150,200,255,.4)'); gl.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gl; c.fillRect(p[0] - a * 1.6, p[1] - hgt - a, a * 3.2, hgt + a * 1.6); }
+        this.portrait(c, o, p[0], p[1] - hop, hgt, t + i * 1.3, walking ? 1 : (i === 0 ? 1 : i === 2 ? -1 : 1));
+        if (!walking) G.Render.text(c, '★'.repeat(G.BAL.officer.grades[g].stars), p[0], p[1] - hgt - 4, g === 2 ? '#ffd24a' : g === 1 ? '#9cc8ff' : '#e8dcc8', 12, 'center', true);
+      } });
     });
-    // 바 테이블 (손님 앞)
-    c.fillStyle = '#6b4424'; c.fillRect(0, Hh * 0.8, W, 10); c.fillStyle = '#4a2e18'; c.fillRect(0, Hh * 0.8 + 10, W, Hh * 0.2);
+    items.sort((p, q) => p.d - q.d).forEach(it => it.f());
   },
 
   // 사람 그리기 (SD 2.5등신): (x, 발 y), 키 h. look 번호 + 나이 (38세부터 흰머리, 50세부터 눈가 주름, 60세부터 백발)
-  portrait(c, o, x, y, h, t) {
+  portrait(c, o, x, y, h, t, f) { // f: 얼굴 방향 −1 왼쪽 · 0 정면 · 1 오른쪽 (쿼터뷰 3/4)
+    f = f || 0;
     const L = o.look || {}, age = o.age || 25, u = h / 10, lw = Math.max(1, u * 0.14);
     const skin = this.SKIN[L.skin || 0], cloth = this.CLOTH[L.body || 0], wide = [0.92, 1, 1.12][L.build || 0];
     let hair = this.HAIRC[L.hc || 0];
@@ -112,19 +144,19 @@ G.Tavern = {
       fillO(skin, () => c.arc(x + sd * u * 1.55 * wide, by - u * 0.75 + sd * sw, u * 0.38, 0, Math.PI * 2));
     }
     // 머리 (크게)
-    const hx = x, hy = by - u * 4.6, R = u * 2.35;
+    const hx = x, hy = by - u * 4.6, R = u * 2.35, fx = hx + f * R * 0.28; // fx = 얼굴 이목구비 중심 (돌아본 쪽으로)
     if (L.hair === 3 || L.hair === 5) fillO(hairHex, () => c.ellipse(hx, hy + R * 0.35, R * 1.08, R * 1.15, 0, 0, Math.PI * 2)); // 긴 머리·묶음 (뒤)
     fillO(skin, () => c.ellipse(hx, hy, R, R * 0.95, 0, 0, Math.PI * 2));
-    for (const sd of [-1, 1]) fillO(skin, () => c.arc(hx + sd * R * 0.97, hy + R * 0.1, R * 0.17, 0, Math.PI * 2)); // 귀
+    for (const sd of [-1, 1]) if (!f || sd === -f) fillO(skin, () => c.arc(hx + sd * R * (f ? 0.75 : 0.97), hy + R * 0.1, R * 0.17, 0, Math.PI * 2)); // 귀 (돌아보면 뒤쪽 귀만)
     // 눈 (크고 반짝, 가끔 깜빡)
     const blink = (t % 3.7) < 0.13, ey = hy + R * 0.18, ex = R * 0.4;
     for (const sd of [-1, 1]) {
-      const cx = hx + sd * ex;
+      const cx = fx + sd * ex * (1 - Math.abs(f) * 0.2), far = f && sd === -f ? 0.8 : 1;
       if (blink || L.eyes === 1) { // 감은 눈 / 웃는 눈 ^^
         c.strokeStyle = '#2a1a10'; c.lineWidth = Math.max(1.2, u * 0.2); c.lineCap = 'round';
         c.beginPath(); c.arc(cx, ey + R * 0.06, R * 0.16, Math.PI * 1.15, Math.PI * 1.85); c.stroke(); c.lineCap = 'butt';
       } else {
-        const er = R * (L.eyes === 2 ? 0.17 : 0.21);
+        const er = R * (L.eyes === 2 ? 0.17 : 0.21) * far;
         c.fillStyle = '#2a1a10'; c.beginPath(); c.ellipse(cx, ey, er * 0.85, er * 1.15, 0, 0, Math.PI * 2); c.fill();
         c.fillStyle = this.HAIRC[(L.hc + 2) % 6] === '#1b1510' ? '#5a3a20' : '#3a5a8a'; c.beginPath(); c.ellipse(cx, ey + er * 0.25, er * 0.6, er * 0.7, 0, 0, Math.PI * 2); c.fill(); // 눈동자 색
         c.fillStyle = '#fff'; c.beginPath(); c.arc(cx - er * 0.3, ey - er * 0.45, er * 0.32, 0, Math.PI * 2); c.fill();
@@ -132,10 +164,10 @@ G.Tavern = {
         if (L.eyes === 2) { c.strokeStyle = this.mix(hairHex, '#000000', 0.3); c.lineWidth = Math.max(1.2, u * 0.18); c.beginPath(); c.moveTo(cx - sd * er * 1.1, ey - er * 1.6); c.lineTo(cx + sd * er * 1.1, ey - er * 1.25); c.stroke(); } // 진한 눈썹
       }
     }
-    if (L.eyes === 2 && L.beard === 3) { c.fillStyle = '#1a1410'; c.beginPath(); c.ellipse(hx + ex, ey, R * 0.25, R * 0.22, 0, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#1a1410'; c.lineWidth = lw; c.beginPath(); c.moveTo(hx - R * 0.9, hy - R * 0.4); c.lineTo(hx + R * 0.95, hy + R * 0.2); c.stroke(); } // 안대
+    if (L.eyes === 2 && L.beard === 3) { c.fillStyle = '#1a1410'; c.beginPath(); c.ellipse(fx + ex, ey, R * 0.25, R * 0.22, 0, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#1a1410'; c.lineWidth = lw; c.beginPath(); c.moveTo(hx - R * 0.9, hy - R * 0.4); c.lineTo(hx + R * 0.95, hy + R * 0.2); c.stroke(); } // 안대
     // 볼터치·주름
     c.fillStyle = 'rgba(255,110,110,.35)';
-    for (const sd of [-1, 1]) { c.beginPath(); c.ellipse(hx + sd * R * 0.6, hy + R * 0.48, R * 0.17, R * 0.1, 0, 0, Math.PI * 2); c.fill(); }
+    for (const sd of [-1, 1]) { c.beginPath(); c.ellipse(fx + sd * R * 0.55, hy + R * 0.48, R * 0.17, R * 0.1, 0, 0, Math.PI * 2); c.fill(); }
     if (age >= 50) {
       c.strokeStyle = 'rgba(110,60,30,.55)'; c.lineWidth = Math.max(0.8, u * 0.08); c.beginPath();
       for (const sd of [-1, 1]) { c.moveTo(hx + sd * R * 0.68, ey - R * 0.06); c.lineTo(hx + sd * R * 0.8, ey - R * 0.12); c.moveTo(hx + sd * R * 0.68, ey + R * 0.06); c.lineTo(hx + sd * R * 0.8, ey + R * 0.12); }
@@ -144,10 +176,11 @@ G.Tavern = {
     }
     // 입 (작게 웃음)
     c.strokeStyle = '#7a3020'; c.lineWidth = Math.max(1, u * 0.14); c.lineCap = 'round';
-    c.beginPath(); c.arc(hx, hy + R * 0.5, R * 0.12, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke(); c.lineCap = 'butt';
+    c.beginPath(); c.arc(fx, hy + R * 0.5, R * 0.12, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke(); c.lineCap = 'butt';
+    if (f) { c.strokeStyle = this.mix(skin, '#000000', 0.25); c.lineWidth = Math.max(1, u * 0.1); c.beginPath(); c.arc(fx + f * R * 0.42, hy + R * 0.3, R * 0.08, f > 0 ? -0.5 * Math.PI : 0.5 * Math.PI, f > 0 ? 0.5 * Math.PI : 1.5 * Math.PI); c.stroke(); } // 코 (옆얼굴)
     // 수염
-    if (L.beard === 1) { c.fillStyle = hairHex; for (const sd of [-1, 1]) { c.beginPath(); c.ellipse(hx + sd * R * 0.16, hy + R * 0.42, R * 0.17, R * 0.07, sd * 0.3, 0, Math.PI * 2); c.fill(); } }
-    else if (L.beard >= 2) fillO(hairHex, () => { c.moveTo(hx - R * 0.7, hy + R * 0.35); c.quadraticCurveTo(hx, hy + R * (L.beard === 3 ? 1.55 : 1.2), hx + R * 0.7, hy + R * 0.35); c.quadraticCurveTo(hx, hy + R * 0.75, hx - R * 0.7, hy + R * 0.35); });
+    if (L.beard === 1) { c.fillStyle = hairHex; for (const sd of [-1, 1]) { c.beginPath(); c.ellipse(fx + sd * R * 0.16, hy + R * 0.42, R * 0.17, R * 0.07, sd * 0.3, 0, Math.PI * 2); c.fill(); } }
+    else if (L.beard >= 2) fillO(hairHex, () => { c.moveTo(fx - R * 0.7, hy + R * 0.35); c.quadraticCurveTo(fx, hy + R * (L.beard === 3 ? 1.55 : 1.2), fx + R * 0.7, hy + R * 0.35); c.quadraticCurveTo(fx, hy + R * 0.75, fx - R * 0.7, hy + R * 0.35); });
     // 앞머리 / 모자
     const hs = L.hair || 0, topHair = () => {
       if (hs === 0 && age >= 45) return; // 민머리 (나이 들면)
@@ -186,8 +219,8 @@ G.Tavern = {
     root.querySelectorAll('canvas.pt').forEach(cv => {
       const [k, v] = cv.dataset.pt.split(':'), o = k === 'p' ? s.officers[v] : (s.roster || [])[+v];
       if (!o) return;
-      const dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = 44 * dpr; cv.height = 52 * dpr;
-      const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cv.width = 22; cv.height = 26; cv.style.imageRendering = 'pixelated';
+      const c = cv.getContext('2d'); c.setTransform(0.5, 0, 0, 0.5, 0, 0);
       c.fillStyle = '#3a2414'; c.fillRect(0, 0, 44, 52);
       this.portrait(c, o, 22, 74, 64, 1);
     });

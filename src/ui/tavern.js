@@ -77,78 +77,106 @@ G.Tavern = {
         const gl = c.createRadialGradient(x, Hh * 0.5, 0, x, Hh * 0.5, 60); gl.addColorStop(0, g === 2 ? 'rgba(255,215,90,.5)' : 'rgba(150,200,255,.35)'); gl.addColorStop(1, 'rgba(0,0,0,0)');
         c.fillStyle = gl; c.fillRect(x - 60, Hh * 0.5 - 60, 120, 120);
       }
-      this.portrait(c, o, x, Hh * 0.72 - walk, Hh * 0.5, t + i * 1.3);
+      this.portrait(c, o, x, Hh * 0.74 - walk, Math.min(Hh * 0.42, W / (n + 1) * 0.62), t + i * 1.3);
       if (k >= 1) G.Render.text(c, '★'.repeat(G.BAL.officer.grades[g].stars), x, Hh * 0.72 + 16, g === 2 ? '#ffd24a' : g === 1 ? '#9cc8ff' : '#cfc3b0', 13, 'center', true);
     });
     // 바 테이블 (손님 앞)
     c.fillStyle = '#6b4424'; c.fillRect(0, Hh * 0.8, W, 10); c.fillStyle = '#4a2e18'; c.fillRect(0, Hh * 0.8 + 10, W, Hh * 0.2);
   },
 
-  // 사람 그리기: (x, 발 y), 키 h. look 번호 + 나이 (40세부터 흰머리, 50세부터 주름, 60세부터 백발)
+  // 사람 그리기 (SD 2.5등신): (x, 발 y), 키 h. look 번호 + 나이 (38세부터 흰머리, 50세부터 눈가 주름, 60세부터 백발)
   portrait(c, o, x, y, h, t) {
-    const L = o.look || {}, age = o.age || 25, u = h / 10;
-    const skin = this.SKIN[L.skin || 0], cloth = this.CLOTH[L.body || 0], wide = [0.9, 1, 1.18][L.build || 0];
+    const L = o.look || {}, age = o.age || 25, u = h / 10, lw = Math.max(1, u * 0.14);
+    const skin = this.SKIN[L.skin || 0], cloth = this.CLOTH[L.body || 0], wide = [0.92, 1, 1.12][L.build || 0];
     let hair = this.HAIRC[L.hc || 0];
-    const gray = Math.max(0, Math.min(1, (age - 38) / 24)); // 나이 들수록 머리가 셈
-    if (gray > 0) hair = this.mix(hair, '#d8d8d8', gray);
-    const br = Math.sin(t * 2) * u * 0.08; // 숨쉬기
-    // 다리·몸·팔
-    c.fillStyle = '#2a2018'; c.fillRect(x - u * 0.9 * wide, y - u * 3, u * 0.75, u * 3); c.fillRect(x + u * 0.15 * wide, y - u * 3, u * 0.75, u * 3);
-    c.fillStyle = cloth; c.beginPath();
-    c.moveTo(x - u * 1.5 * wide, y - u * 6.2 + br); c.lineTo(x + u * 1.5 * wide, y - u * 6.2 + br); c.lineTo(x + u * 1.2 * wide, y - u * 2.8); c.lineTo(x - u * 1.2 * wide, y - u * 2.8); c.closePath(); c.fill();
-    c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(x - u * 1.2 * wide, y - u * 3.4, u * 2.4 * wide, u * 0.35); // 허리띠
-    const sw = Math.sin(t * 1.5) * u * 0.25;
-    c.strokeStyle = cloth; c.lineWidth = u * 0.6; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(x - u * 1.4 * wide, y - u * 5.8); c.lineTo(x - u * 1.7 * wide + sw, y - u * 3.6); c.moveTo(x + u * 1.4 * wide, y - u * 5.8); c.lineTo(x + u * 1.7 * wide - sw, y - u * 3.6); c.stroke();
-    c.fillStyle = skin; for (const sd of [-1, 1]) { c.beginPath(); c.arc(x + sd * (u * 1.7 * wide - sd * sw), y - u * 3.5, u * 0.35, 0, Math.PI * 2); c.fill(); }
-    // 머리
-    const hx = x, hy = y - u * 7.3 + br, hr = u * 1.15;
-    if (L.hair === 3) { c.fillStyle = hair; c.beginPath(); c.ellipse(hx, hy + hr * 0.6, hr * 1.15, hr * 1.4, 0, 0, Math.PI * 2); c.fill(); } // 긴 머리 (뒤)
-    c.fillStyle = skin; c.beginPath(); c.arc(hx, hy, hr, 0, Math.PI * 2); c.fill();
-    // 눈 (가끔 깜빡임)
-    const blink = (t % 4) < 0.12;
-    c.fillStyle = '#1a1410';
+    const gray = Math.max(0, Math.min(1, (age - 38) / 24));
+    if (gray > 0) hair = this.mix(hair, '#e4e4e8', gray); // 나이 들수록 머리가 셈
+    const ol = col => this.mix(col, '#1a0e06', 0.55); // 외곽선 = 바탕색을 어둡게
+    const fillO = (col, path) => { c.fillStyle = col; c.beginPath(); path(); c.fill(); c.strokeStyle = ol(col); c.lineWidth = lw; c.stroke(); };
+    const hairHex = hair;
+    const bob = Math.abs(Math.sin(t * 2.2)) * u * 0.18; // 통통 튀는 숨쉬기
+    // 그림자
+    c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(x, y, u * 1.6 * wide, u * 0.35, 0, 0, Math.PI * 2); c.fill();
+    // 다리 (짧고 동글)
+    for (const sd of [-1, 1]) fillO('#3a2a1e', () => c.ellipse(x + sd * u * 0.55 * wide, y - u * 0.8, u * 0.5, u * 0.9, 0, 0, Math.PI * 2));
+    // 몸통 (둥근 사다리꼴)
+    const by = y - u * 1.3 - bob * 0.5;
+    fillO(cloth, () => { c.moveTo(x - u * 1.1 * wide, by - u * 2.6); c.quadraticCurveTo(x - u * 1.6 * wide, by, x - u * 1.2 * wide, by + u * 0.1); c.lineTo(x + u * 1.2 * wide, by + u * 0.1); c.quadraticCurveTo(x + u * 1.6 * wide, by, x + u * 1.1 * wide, by - u * 2.6); c.closePath(); });
+    c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(x - u * 0.15, by - u * 2.5, u * 0.3, u * 2.4); // 옷 앞섶
+    c.fillStyle = '#5a3a1a'; c.fillRect(x - u * 1.25 * wide, by - u * 0.75, u * 2.5 * wide, u * 0.32); // 허리띠
+    c.fillStyle = '#e8c060'; c.fillRect(x - u * 0.2, by - u * 0.78, u * 0.4, u * 0.38);
+    // 팔 (동그란 손, 살랑)
+    const sw = Math.sin(t * 1.6) * u * 0.2;
     for (const sd of [-1, 1]) {
-      if (blink) c.fillRect(hx + sd * hr * 0.38 - hr * 0.14, hy - hr * 0.05, hr * 0.28, hr * 0.06);
-      else if (L.eyes === 1) c.fillRect(hx + sd * hr * 0.38 - hr * 0.16, hy - hr * 0.08, hr * 0.32, hr * 0.1); // 가는 눈
-      else { c.beginPath(); c.arc(hx + sd * hr * 0.38, hy - hr * 0.05, hr * (L.eyes === 2 ? 0.15 : 0.11), 0, Math.PI * 2); c.fill(); }
+      fillO(cloth, () => c.ellipse(x + sd * u * 1.35 * wide, by - u * 1.7 + sd * sw * 0.3, u * 0.42, u * 0.95, sd * 0.25, 0, Math.PI * 2));
+      fillO(skin, () => c.arc(x + sd * u * 1.55 * wide, by - u * 0.75 + sd * sw, u * 0.38, 0, Math.PI * 2));
     }
-    if (L.eyes === 2 && L.beard === 3) { c.fillStyle = '#111'; c.fillRect(hx + hr * 0.15, hy - hr * 0.22, hr * 0.48, hr * 0.3); } // 안대
-    // 주름 (50세부터)
+    // 머리 (크게)
+    const hx = x, hy = by - u * 4.6, R = u * 2.35;
+    if (L.hair === 3 || L.hair === 5) fillO(hairHex, () => c.ellipse(hx, hy + R * 0.35, R * 1.08, R * 1.15, 0, 0, Math.PI * 2)); // 긴 머리·묶음 (뒤)
+    fillO(skin, () => c.ellipse(hx, hy, R, R * 0.95, 0, 0, Math.PI * 2));
+    for (const sd of [-1, 1]) fillO(skin, () => c.arc(hx + sd * R * 0.97, hy + R * 0.1, R * 0.17, 0, Math.PI * 2)); // 귀
+    // 눈 (크고 반짝, 가끔 깜빡)
+    const blink = (t % 3.7) < 0.13, ey = hy + R * 0.18, ex = R * 0.4;
+    for (const sd of [-1, 1]) {
+      const cx = hx + sd * ex;
+      if (blink || L.eyes === 1) { // 감은 눈 / 웃는 눈 ^^
+        c.strokeStyle = '#2a1a10'; c.lineWidth = Math.max(1.2, u * 0.2); c.lineCap = 'round';
+        c.beginPath(); c.arc(cx, ey + R * 0.06, R * 0.16, Math.PI * 1.15, Math.PI * 1.85); c.stroke(); c.lineCap = 'butt';
+      } else {
+        const er = R * (L.eyes === 2 ? 0.17 : 0.21);
+        c.fillStyle = '#2a1a10'; c.beginPath(); c.ellipse(cx, ey, er * 0.85, er * 1.15, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = this.HAIRC[(L.hc + 2) % 6] === '#1b1510' ? '#5a3a20' : '#3a5a8a'; c.beginPath(); c.ellipse(cx, ey + er * 0.25, er * 0.6, er * 0.7, 0, 0, Math.PI * 2); c.fill(); // 눈동자 색
+        c.fillStyle = '#fff'; c.beginPath(); c.arc(cx - er * 0.3, ey - er * 0.45, er * 0.32, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.arc(cx + er * 0.3, ey + er * 0.35, er * 0.14, 0, Math.PI * 2); c.fill();
+        if (L.eyes === 2) { c.strokeStyle = this.mix(hairHex, '#000000', 0.3); c.lineWidth = Math.max(1.2, u * 0.18); c.beginPath(); c.moveTo(cx - sd * er * 1.1, ey - er * 1.6); c.lineTo(cx + sd * er * 1.1, ey - er * 1.25); c.stroke(); } // 진한 눈썹
+      }
+    }
+    if (L.eyes === 2 && L.beard === 3) { c.fillStyle = '#1a1410'; c.beginPath(); c.ellipse(hx + ex, ey, R * 0.25, R * 0.22, 0, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#1a1410'; c.lineWidth = lw; c.beginPath(); c.moveTo(hx - R * 0.9, hy - R * 0.4); c.lineTo(hx + R * 0.95, hy + R * 0.2); c.stroke(); } // 안대
+    // 볼터치·주름
+    c.fillStyle = 'rgba(255,110,110,.35)';
+    for (const sd of [-1, 1]) { c.beginPath(); c.ellipse(hx + sd * R * 0.6, hy + R * 0.48, R * 0.17, R * 0.1, 0, 0, Math.PI * 2); c.fill(); }
     if (age >= 50) {
-      c.strokeStyle = 'rgba(80,50,30,.55)'; c.lineWidth = Math.max(0.8, u * 0.07);
-      c.beginPath(); c.moveTo(hx - hr * 0.4, hy - hr * 0.45); c.lineTo(hx + hr * 0.4, hy - hr * 0.45);
-      if (age >= 58) { c.moveTo(hx - hr * 0.35, hy - hr * 0.58); c.lineTo(hx + hr * 0.35, hy - hr * 0.58); }
-      for (const sd of [-1, 1]) { c.moveTo(hx + sd * hr * 0.62, hy - hr * 0.1); c.lineTo(hx + sd * hr * 0.74, hy + hr * 0.04); }
+      c.strokeStyle = 'rgba(110,60,30,.55)'; c.lineWidth = Math.max(0.8, u * 0.08); c.beginPath();
+      for (const sd of [-1, 1]) { c.moveTo(hx + sd * R * 0.68, ey - R * 0.06); c.lineTo(hx + sd * R * 0.8, ey - R * 0.12); c.moveTo(hx + sd * R * 0.68, ey + R * 0.06); c.lineTo(hx + sd * R * 0.8, ey + R * 0.12); }
+      if (age >= 58) { c.moveTo(hx - R * 0.3, hy - R * 0.45); c.quadraticCurveTo(hx, hy - R * 0.52, hx + R * 0.3, hy - R * 0.45); }
       c.stroke();
     }
-    // 입 (웃음)
-    c.strokeStyle = '#6a2a1a'; c.lineWidth = Math.max(1, u * 0.09);
-    c.beginPath(); c.arc(hx, hy + hr * 0.28, hr * 0.25, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+    // 입 (작게 웃음)
+    c.strokeStyle = '#7a3020'; c.lineWidth = Math.max(1, u * 0.14); c.lineCap = 'round';
+    c.beginPath(); c.arc(hx, hy + R * 0.5, R * 0.12, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke(); c.lineCap = 'butt';
     // 수염
-    c.fillStyle = hair;
-    if (L.beard === 1) { c.fillRect(hx - hr * 0.35, hy + hr * 0.18, hr * 0.7, hr * 0.12); } // 콧수염
-    else if (L.beard >= 2) { c.beginPath(); c.moveTo(hx - hr * 0.8, hy + hr * 0.1); c.quadraticCurveTo(hx, hy + hr * (L.beard === 3 ? 1.9 : 1.4), hx + hr * 0.8, hy + hr * 0.1); c.quadraticCurveTo(hx, hy + hr * 0.6, hx - hr * 0.8, hy + hr * 0.1); c.fill(); }
-    // 머리카락 / 모자
-    const hs = L.hair || 0;
-    if (L.hat === 0 || L.hat === 4) {
-      c.fillStyle = hair;
-      if (hs === 1) { c.beginPath(); c.arc(hx, hy - hr * 0.15, hr * 1.02, Math.PI, 0); c.fill(); } // 짧은 머리
-      else if (hs === 2) { c.beginPath(); c.arc(hx, hy - hr * 0.2, hr * 1.02, Math.PI * 1.05, -0.05); c.fill(); c.beginPath(); c.arc(hx, hy - hr * 1.25, hr * 0.32, 0, Math.PI * 2); c.fill(); } // 상투
-      else if (hs === 3) { c.beginPath(); c.arc(hx, hy - hr * 0.1, hr * 1.05, Math.PI, 0); c.fill(); }
-      else if (hs === 4) { c.beginPath(); c.moveTo(hx - hr, hy - hr * 0.2); for (let i = 0; i <= 6; i++) c.lineTo(hx - hr + i * hr / 3, hy - hr * (i % 2 ? 1.45 : 0.95)); c.lineTo(hx + hr, hy - hr * 0.2); c.fill(); } // 삐죽 머리
-      else if (hs === 5 && age < 55) { c.beginPath(); c.arc(hx, hy - hr * 0.3, hr * 0.9, Math.PI * 1.15, -0.15); c.fill(); } // 이마가 넓은
-      // hs 0 = 민머리 (나이 든 손님은 정수리만 남음)
-      if (L.hat === 4) { c.fillStyle = this.CLOTH[(L.body + 2) % 6]; c.fillRect(hx - hr * 1.02, hy - hr * 0.75, hr * 2.04, hr * 0.32); } // 두건 띠
-    } else if (L.hat === 1) { // 삼각 모자
-      c.fillStyle = '#1e1a16'; c.beginPath(); c.moveTo(hx - hr * 1.6, hy - hr * 0.55); c.quadraticCurveTo(hx, hy - hr * 2.3, hx + hr * 1.6, hy - hr * 0.55); c.quadraticCurveTo(hx, hy - hr * 0.95, hx - hr * 1.6, hy - hr * 0.55); c.fill();
-      c.fillStyle = '#c9a050'; c.fillRect(hx - hr * 1.1, hy - hr * 0.82, hr * 2.2, hr * 0.08);
+    if (L.beard === 1) { c.fillStyle = hairHex; for (const sd of [-1, 1]) { c.beginPath(); c.ellipse(hx + sd * R * 0.16, hy + R * 0.42, R * 0.17, R * 0.07, sd * 0.3, 0, Math.PI * 2); c.fill(); } }
+    else if (L.beard >= 2) fillO(hairHex, () => { c.moveTo(hx - R * 0.7, hy + R * 0.35); c.quadraticCurveTo(hx, hy + R * (L.beard === 3 ? 1.55 : 1.2), hx + R * 0.7, hy + R * 0.35); c.quadraticCurveTo(hx, hy + R * 0.75, hx - R * 0.7, hy + R * 0.35); });
+    // 앞머리 / 모자
+    const hs = L.hair || 0, topHair = () => {
+      if (hs === 0 && age >= 45) return; // 민머리 (나이 들면)
+      fillO(hairHex, () => {
+        c.moveTo(hx - R * 1.02, hy + R * 0.05);
+        c.bezierCurveTo(hx - R * 1.15, hy - R * 1.3, hx + R * 1.15, hy - R * 1.3, hx + R * 1.02, hy + R * 0.05);
+        const n = hs === 4 ? 5 : 4; // 앞머리 톱니 (삐죽 머리는 더 많이)
+        for (let i = n; i >= 0; i--) { const px = hx - R * 0.95 + i * (R * 1.9 / n); c.lineTo(px, hy - R * (i % 2 ? 0.2 : (hs === 4 ? 0.55 : 0.38))); }
+        c.closePath();
+      });
+      if (hs === 2) fillO(hairHex, () => c.arc(hx, hy - R * 1.05, R * 0.3, 0, Math.PI * 2)); // 상투
+      if (hs === 5) fillO(hairHex, () => c.ellipse(hx + R * 1.05, hy + R * 0.6, R * 0.25, R * 0.45, -0.3, 0, Math.PI * 2)); // 옆 묶음
+    };
+    if (L.hat === 1) { // 삼각 해적 모자
+      topHair();
+      fillO('#2a2420', () => { c.moveTo(hx - R * 1.45, hy - R * 0.45); c.quadraticCurveTo(hx, hy - R * 1.95, hx + R * 1.45, hy - R * 0.45); c.quadraticCurveTo(hx, hy - R * 0.85, hx - R * 1.45, hy - R * 0.45); });
+      c.fillStyle = '#e8c060'; c.beginPath(); c.arc(hx, hy - R * 0.95, R * 0.16, 0, Math.PI * 2); c.fill();
     } else if (L.hat === 2) { // 밀짚 삿갓
-      c.fillStyle = '#d6b46a'; c.beginPath(); c.moveTo(hx - hr * 1.9, hy - hr * 0.45); c.lineTo(hx, hy - hr * 1.7); c.lineTo(hx + hr * 1.9, hy - hr * 0.45); c.closePath(); c.fill();
-      c.strokeStyle = '#a8864a'; c.lineWidth = 1; c.stroke();
+      topHair();
+      fillO('#e2c070', () => { c.moveTo(hx - R * 1.6, hy - R * 0.4); c.lineTo(hx, hy - R * 1.55); c.lineTo(hx + R * 1.6, hy - R * 0.4); c.quadraticCurveTo(hx, hy - R * 0.62, hx - R * 1.6, hy - R * 0.4); });
     } else if (L.hat === 3) { // 터번
-      c.fillStyle = this.CLOTH[(L.body + 3) % 6]; c.beginPath(); c.ellipse(hx, hy - hr * 0.7, hr * 1.15, hr * 0.7, 0, Math.PI, 0); c.fill();
-      c.beginPath(); c.arc(hx, hy - hr * 0.95, hr * 0.28, 0, Math.PI * 2); c.fillStyle = '#c9a050'; c.fill();
+      fillO(this.CLOTH[(L.body + 3) % 6], () => c.ellipse(hx, hy - R * 0.55, R * 1.08, R * 0.7, 0, Math.PI * 1.02, -0.02));
+      c.fillStyle = '#e8c060'; c.beginPath(); c.arc(hx, hy - R * 0.75, R * 0.17, 0, Math.PI * 2); c.fill();
+    } else {
+      topHair();
+      if (L.hat === 4) { // 두건
+        fillO(this.CLOTH[(L.body + 2) % 6], () => { c.moveTo(hx - R * 1.03, hy - R * 0.35); c.bezierCurveTo(hx - R * 1.0, hy - R * 1.3, hx + R * 1.0, hy - R * 1.3, hx + R * 1.03, hy - R * 0.35); c.quadraticCurveTo(hx, hy - R * 0.6, hx - R * 1.03, hy - R * 0.35); });
+        fillO(this.CLOTH[(L.body + 2) % 6], () => c.ellipse(hx + R * 1.1, hy - R * 0.2, R * 0.3, R * 0.15, 0.6, 0, Math.PI * 2));
+      }
     }
   },
 
@@ -161,12 +189,12 @@ G.Tavern = {
       const dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = 44 * dpr; cv.height = 52 * dpr;
       const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.fillStyle = '#3a2414'; c.fillRect(0, 0, 44, 52);
-      this.portrait(c, o, 22, 92, 100, 1);
+      this.portrait(c, o, 22, 74, 64, 1);
     });
   },
 
-  mix(a, b, k) {
+  mix(a, b, k) { // '#rrggbb' 두 색 섞기 → '#rrggbb'
     const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), A = p(a), B = p(b);
-    return 'rgb(' + A.map((v, i) => Math.round(v + (B[i] - v) * k)).join(',') + ')';
+    return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join('');
   },
 };

@@ -3,7 +3,28 @@ var G = globalThis.G = globalThis.G || {};
 
 G.Trade = {
   price(portId, goodId) {
-    return Math.round(G.DATA.goodById[goodId].base * G.DATA.portById[portId].price[goodId]);
+    return Math.round(G.DATA.goodById[goodId].base * G.DATA.portById[portId].price[goodId] * this.harvestMul(portId, goodId));
+  },
+
+  // ── 계절 (2026-12-09) ── 실제 시간 기준이라 앱을 꺼도 흐름. _season을 넣으면 고정 (테스트용)
+  seasonIdx(nowMs) { if (this._season != null) return this._season; const S = G.BAL.season; return Math.floor((nowMs == null ? Date.now() : nowMs) / (S.hours * 3600e3)) % S.list.length; },
+  season(nowMs) { return G.BAL.season.list[this.seasonIdx(nowMs)]; },
+  seasonLeft(nowMs) { const t = nowMs == null ? Date.now() : nowMs, L = G.BAL.season.hours * 3600e3; return (L - t % L) / 1000; },
+  // 산지 사는 값: 수확철 싸고, 반대 철(두 계절 뒤) 조금 비쌈
+  harvestMul(portId, goodId) {
+    if (this._noSeason) return 1; // 테스트: 계절 효과 끔
+    const S = G.BAL.season, i = this.seasonIdx();
+    if (G.DATA.portById[portId].price[goodId] > 0.7) return 1;
+    if (S.list[i].harvest === goodId) return S.harvestMul;
+    if (S.list[(i + 2) % S.list.length].harvest === goodId) return S.offMul;
+    return 1;
+  },
+  // 계절풍 속도 배율: from→to가 바람을 따라가면 with, 거스르면 against (wind -1 = 북쪽으로 부는 바람)
+  windMul(from, to) {
+    if (this._noSeason) return 1;
+    const w = this.season().wind; if (!w) return 1;
+    const dy = G.DATA.portById[to].y - G.DATA.portById[from].y; if (Math.abs(dy) < 0.05) return 1;
+    return Math.sign(dy) === w ? G.BAL.season.with : G.BAL.season.against;
   },
 
   // 'cheap'(싼 곳·산지) | 'dear'(비싼 곳) | 'normal'
@@ -137,9 +158,9 @@ G.Trade = {
     const d = G.State.derived(s), V = G.BAL.voyage;
     route = route || s.voyage.route;
     let loop = 0;
-    for (let i = 0; i < route.length; i++) loop += G.Routes.path(route[i], route[(i + 1) % route.length]).days / d.daysPerSec + V.dockSec;
+    for (let i = 0; i < route.length; i++) loop += G.Routes.path(route[i], route[(i + 1) % route.length]).days / (d.daysPerSec * this.windMul(route[i], route[(i + 1) % route.length])) + V.dockSec;
     const fr = G.DATA.ports.map(p => this.friendLv(s, p.id)).join('');
-    const key = [route.join('>'), fr, d.capacity, d.tradeBonus.toFixed(4), d.daysPerSec.toFixed(4), d.fire].join('|');
+    const key = [route.join('>'), fr, d.capacity, d.tradeBonus.toFixed(4), d.daysPerSec.toFixed(4), d.fire, this.seasonIdx()].join('|');
     if (!this._est || Object.keys(this._est).length > 300) this._est = {}; // 캐시 크기 제한
     let tradePerSec = this._est[key];
     if (tradePerSec == null) {

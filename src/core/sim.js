@@ -18,7 +18,7 @@ G.Sim = {
   depart(s) {
     const V = s.voyage, B = G.BAL.voyage;
     V.path = G.Routes.path(V.route[V.leg], this.nextStop(s));
-    V.prog = 0; V.sailing = true;
+    V.prog = 0; V.sailing = true; V.wind = G.Trade.windMul(V.route[V.leg], this.nextStop(s)); // 계절풍
     V.enc = G.State.rand(s) < B.encounterChance ? 0.3 + 0.4 * G.State.rand(s) : null; // 조우 지점(항로 비율)
   },
 
@@ -33,7 +33,7 @@ G.Sim = {
         if (V.dock <= 1e-9) this.depart(s);
         continue;
       }
-      const dps = G.State.derived(s).daysPerSec;
+      const dps = G.State.derived(s).daysPerSec * (V.wind || 1);
       const use = Math.min(dt, (V.path.days - V.prog) / dps);
       V.prog += use * dps; dt -= use; G.Trade.recover(s, use);
       if (V.enc != null && V.prog >= V.enc * V.path.days) {

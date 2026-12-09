@@ -15,6 +15,8 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed
 
 console.log('core tests');
 
+G.Trade._noSeason = true; // 계절(실제 시각)에 따라 결과가 바뀌지 않게. 계절 테스트에서만 켬
+
 test('데이터: 항구 4곳, 특산품 3종, 위험 해역 1곳, 항구마다 3종 시세', () => {
   assert(G.DATA.ports.length === 4 && G.DATA.goods.length === 3 && G.DATA.zones.length === 1);
   for (const p of G.DATA.ports) for (const g of G.DATA.goods) assert(p.price[g.id] > 0, p.id + g.id);
@@ -521,6 +523,22 @@ test("계약 기한이 지나면 사라지고 벌금 없음, 위험 항로 계�
   s.zoneLv = { pirate_sea: G.BAL.contract.risky.minLv };
   G.Trade.contractTick(s, G.BAL.contract.refresh + 1);
   const r = s.contracts.find(c => c.risky); assert(r && r.fame === r.k * 2);
+});
+
+test("계절: 여름엔 북쪽 구간이 빠르고 겨울엔 남쪽, 수확철 산지 값이 쌈", () => {
+  G.Trade._noSeason = false;
+  try {
+    G.Trade._season = 1; // 여름
+    assert(G.Trade.windMul("malacca", "nagasaki") === G.BAL.season.with && G.Trade.windMul("nagasaki", "malacca") === G.BAL.season.against);
+    G.Trade._season = 3; // 겨울
+    assert(G.Trade.windMul("nagasaki", "malacca") === G.BAL.season.with);
+    const win = G.Trade.price("quanzhou", "porcelain");
+    G.Trade._season = 1; const sum = G.Trade.price("quanzhou", "porcelain");
+    G.Trade._season = 0; assert(G.Trade.windMul("malacca", "nagasaki") === 1 && G.Trade.price("nagasaki", "silk") === Math.round(20 * 1.6));
+    assert(win < sum, win + " " + sum);
+    const s = G.State.create(0); G.Trade._season = 1; const e1 = G.Trade.estimate(s); G.Trade._season = 2; const e3 = G.Trade.estimate(s);
+    assert(e1.loopSec !== e3.loopSec || e1.goldPerSec !== e3.goldPerSec, "estimate depends on season");
+  } finally { G.Trade._season = null; G.Trade._noSeason = true; }
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

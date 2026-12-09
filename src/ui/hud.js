@@ -94,6 +94,17 @@ G.Hud = {
     if (this.$('g-rew').textContent !== rew) this.$('g-rew').textContent = rew;
   },
 
+  // 계절 카드: 지금 계절, 수확철 품목, 계절풍, 다음 계절까지
+  seasonCard() {
+    const S = G.BAL.season, se = G.Trade.season(), i = G.Trade.seasonIdx(), nx = S.list[(i + 1) % S.list.length];
+    const hv = se.harvest ? `${this.good(se.harvest)} 수확철 (산지 값 −${Math.round((1 - S.harvestMul) * 100)}%)` : '수확 없음';
+    const off = S.list[(i + 2) % S.list.length].harvest;
+    const wind = se.wind ? `${se.wind < 0 ? '남풍: 북쪽으로 가는 구간' : '북풍: 남쪽으로 가는 구간'} +${Math.round((S.with - 1) * 100)}%, 반대 −${Math.round((1 - S.against) * 100)}%` : '계절풍 없음';
+    const hrs = G.Trade.seasonLeft() / 3600;
+    return `<div class="card"><div class="row"><h3 class="grow">${se.icon} ${se.name}</h3><span class="muted">${hrs >= 1 ? `약 ${Math.floor(hrs)}시간` : `약 ${Math.max(1, Math.ceil(hrs * 60))}분`} 뒤 ${nx.icon}${nx.name}</span></div>
+      <div class="muted">${hv}${off ? ` · ${this.good(off)} 철 아님 (산지 값 +${Math.round((S.offMul - 1) * 100)}%)` : ''}<br>${wind}</div></div>`;
+  },
+
   // 계약 게시판 카드 (SPEC 2.5)
   contracts(s) {
     const K = s.contract, mins = x => Math.max(1, Math.ceil(x / 60));
@@ -144,6 +155,7 @@ G.Hud = {
         <div>${V.route.map(id => this.port(id)).join(' → ')} → (반복)</div><div class="muted">${status}</div></div>
         <button class="btn" data-act="route-edit">항로 편집</button></div>${legs}
         <div class="muted" style="margin-top:6px">적재량 ${d.capacity} · 상인 보너스 +${Math.round(d.tradeBonus * 100)}% · 물자는 입항 ${G.BAL.voyage.suppliesEvery}번마다 +1 (원정이 주 공급원) · 앱을 꺼도 최대 ${G.BAL.offline.maxHours}시간 수익이 쌓여요 (금화 ${Math.round(G.BAL.offline.efficiency * 100)}%)</div></div>`;
+      h += this.seasonCard();
       if ((s.quest || 0) >= G.BAL.contract.afterQuest) h += this.contracts(s);
     }
     for (const z of G.DATA.zones) {

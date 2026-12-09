@@ -40,6 +40,13 @@
 
 <!-- ▼ 새 항목은 이 줄 바로 아래에 추가 ▼ -->
 
+### [2026-12-09 오후] 작성자: Claude (계약 게시판 + 계절)
+
+- 계약 게시판: `G.Trade.contractMake/Tick/Take/Drop/Done/Route`, 상태 `contracts`·`contract`·`contractIn`·`fame`·`stats.contracts`. 계약 중엔 산지→계약 항구 구간에서 계약 품목을 우선 실음(`settle`). 기한은 메인 루프에서만 줄어듦(오프라인엔 멈춤). 항구 지도에 📜남은 수량. `G.Routes.insertBest`(항로에 연속 항구 끼우기)
+- 계절: `G.Trade.season/seasonIdx/seasonLeft/harvestMul/windMul`, 실제 시각 기준. `price()`에 수확철 배율, `Sim.depart`에서 `V.wind`. 추정 캐시 키에 계절. 테스트는 `G.Trade._noSeason = true`로 고정
+- 테스트 46개, 봇 90분 3,250금/분(전과 비슷). 토론 문서에 3차(구체 수치안) 추가
+- 다음: 간부 자리·능력치·급여 → 배 종류 → 질병·의사 → 재해·보험 → 나이·은퇴 → 상관
+
 ### [2026-12-09] 작성자: Claude (게임 방향 확정 + 2차 토론)
 
 - 사용자가 1차 토론 추천 4가지를 승인("응") → SPEC 2.5에 반영

@@ -424,6 +424,7 @@ G.Render = {
       }
     }
 
+    { const se = G.Trade.season(), w = se.wind ? (se.wind < 0 ? ' ↑남풍' : ' ↓북풍') : ''; this.text(c, `${se.icon} ${se.name}${w}`, 10, 16, '#cfe6ff', 11, 'left', true); } // 계절
     // 배
     if (!view.edit) {
       const sp = G.Sim.shipPos(s), q = this.mapXY(sp);

@@ -117,6 +117,14 @@ G.BAL = {
   news: { first: 90, every: [240, 420], dur: 180, mul: [1.4, 1.7] },
   // 떠다니는 화물(근해 지도): 가끔 항로 위에 나타나 탭하면 금화(현재 항로 수익 goldSec초치)·가끔 물자. 2026-12-09 라운드 41
   flotsam: { every: [70, 140], life: 30, goldSec: 30, minGold: 40, supChance: 0.35 },
+  // 계절·계절풍 (2026-12-09, 토론 문서 3차): 한 계절 = 실제 hours시간. 여름엔 북쪽으로 가는 구간이 빠르고(남풍) 겨울엔 남쪽(북풍)
+  // 수확철 품목은 산지 사는 값 harvest배, 반대 철엔 off배
+  season: { hours: 6, list: [
+    { id: 'spring', name: '봄',   icon: '🌸', wind: 0,  harvest: 'silk' },
+    { id: 'summer', name: '여름', icon: '☀️', wind: -1, harvest: null },
+    { id: 'autumn', name: '가을', icon: '🍂', wind: 0,  harvest: 'pepper' },
+    { id: 'winter', name: '겨울', icon: '❄️', wind: 1,  harvest: 'porcelain' },
+  ], with: 1.2, against: 0.9, harvestMul: 0.85, offMul: 1.1 },
   // 계약 게시판 (SPEC 2.5, 2026-12-09): 항구에 의뢰 3개. 받으면 기한(켜 둔 시간) 안에 산지에서 사서 그 항구에 qty만큼 팔기
   // 보상 = 지금 항로 수익 goldSec초치 × 크기, 물자, 상회 명성. 위험 해역을 제압할수록(bestLv) 큰 '위험 항로' 계약이 열림
   contract: { afterQuest: 3, first: 30, refresh: 600, offers: 3, goldSec: 100, minGold: 150, secPerLoad: 180, supplies: 2, risky: { minLv: 3, mulPerLv: 0.12, supplies: 4 } },
@@ -212,6 +220,7 @@ G.DATA.notes = {
   ver: 2, // 2026-12-09 (2: 계약 게시판)
   items: [
     '<b>📜 계약 게시판</b>: [항해] 탭에서 의뢰를 받아 기한 안에 배달하면 금화·물자·<b>상회 명성</b>. 위험도 3을 제압하면 ⚔️ 위험 항로 계약',
+    '<b>계절</b>이 실제 6시간마다 바뀌어요. 여름엔 북쪽, 겨울엔 남쪽 항해가 빠르고(계절풍), 수확철 특산품은 산지에서 싸요',
     '근해 지도에 가끔 <b>떠다니는 화물</b>이 떠요. 탭해서 주우세요',
     '<b>항구 소문</b>: 몇 분마다 한 항구에서 한 품목이 3분간 비싸게 팔려요 (지도에 금빛 고리)',
     '<b>항구 우호도</b>: 한 항구에 많이 팔수록 그 항구 값이 ★마다 +2%',

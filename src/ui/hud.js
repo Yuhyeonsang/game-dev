@@ -94,6 +94,26 @@ G.Hud = {
     if (this.$('g-rew').textContent !== rew) this.$('g-rew').textContent = rew;
   },
 
+  // 계약 게시판 카드 (SPEC 2.5)
+  contracts(s) {
+    const K = s.contract, mins = x => Math.max(1, Math.ceil(x / 60));
+    const line = c => `${this.good(c.good)} ${c.need}개 → ${this.port(c.port)} <span class="muted">(산지 ${this.port(c.from)})</span>`;
+    const pay = c => `💰${this.num(c.gold)} · 📦${c.supplies} · 명성 +${c.fame}`;
+    let h = `<div class="card"><div class="row"><h3 class="grow">📜 계약 게시판</h3><span class="muted">상회 명성 ${s.fame || 0}</span></div>`;
+    if (K) {
+      const R = s.voyage.route, ok = G.Trade.contractRoute(s), on = ok && ok.join() === R.join();
+      h += `<div><b>진행 중:</b> ${line(K)}</div><div class="bar"><i style="width:${Math.round(K.got / K.need * 100)}%"></i></div>
+        <div class="muted">${K.got}/${K.need}개 · 약 ${mins(K.left)}분 남음 · 보상 ${pay(K)}</div>
+        <div class="row"><div class="grow muted">${on ? '지금 항로로 배달 중이에요' : '항로에 산지 → 계약 항구가 연달아 있어야 배달돼요'}</div>${on ? '' : '<button class="btn gold" data-act="contract-route">항로 짜 보기</button>'}<button class="btn gray" data-act="contract-drop">포기</button></div>`;
+    } else if (!(s.contracts || []).length) {
+      h += `<div class="muted">곧 의뢰가 붙어요</div>`;
+    } else {
+      h += (s.contracts).map((c, i) => `<div class="row"><div class="grow">${c.risky ? '⚔️ <b>위험 항로</b> ' : ''}${line(c)}<div class="muted">기한 약 ${mins(c.left)}분 · ${pay(c)}</div></div><button class="btn ${c.risky ? 'gold' : ''}" data-act="contract-take" data-arg="${i}">받기</button></div>`).join('');
+      h += `<div class="muted">한 번에 하나만 받을 수 있어요. 기한은 앱을 켜 둔 동안만 흘러요. ${G.DATA.bestLv(s) >= G.BAL.contract.risky.minLv ? '' : `위험도 ${G.BAL.contract.risky.minLv}을 제압하면 보상이 큰 ⚔️ 위험 항로 계약이 열려요.`}</div>`;
+    }
+    return h + '</div>';
+  },
+
   // ── [항해/원정] ──
   voyage(s, view) {
     const V = s.voyage, d = G.State.derived(s);
@@ -124,6 +144,7 @@ G.Hud = {
         <div>${V.route.map(id => this.port(id)).join(' → ')} → (반복)</div><div class="muted">${status}</div></div>
         <button class="btn" data-act="route-edit">항로 편집</button></div>${legs}
         <div class="muted" style="margin-top:6px">적재량 ${d.capacity} · 상인 보너스 +${Math.round(d.tradeBonus * 100)}% · 물자는 입항 ${G.BAL.voyage.suppliesEvery}번마다 +1 (원정이 주 공급원) · 앱을 꺼도 최대 ${G.BAL.offline.maxHours}시간 수익이 쌓여요 (금화 ${Math.round(G.BAL.offline.efficiency * 100)}%)</div></div>`;
+      if ((s.quest || 0) >= G.BAL.contract.afterQuest) h += this.contracts(s);
     }
     for (const z of G.DATA.zones) {
       const sel = view.selected === z.id;
@@ -208,7 +229,7 @@ G.Hud = {
     const st = s.stats, best = Math.max(0, ...Object.values(s.zoneLv || {}));
     const tl = G.DATA.title(s), nt = G.DATA.titles[tl + 1];
     h += `<div class="card"><h3>📜 항해 일지 · 🎖 ${G.DATA.titles[tl].name}</h3>${nt ? `<div class="muted">다음 칭호 <b>${nt.name}</b>: ${nt.hint}</div>` : ''}<div class="muted" style="line-height:1.7">
-      교역 차익 <b>${this.num(st.tradeProfit)}</b>💰 · 근해 현상금 <b>${this.num(st.bounty)}</b>💰 · 입항 <b>${(s.docks || 0).toLocaleString()}</b>번 · 화물 줍기 <b>${st.flotsam || 0}</b>번<br>
+      교역 차익 <b>${this.num(st.tradeProfit)}</b>💰 · 근해 현상금 <b>${this.num(st.bounty)}</b>💰 · 입항 <b>${(s.docks || 0).toLocaleString()}</b>번 · 화물 줍기 <b>${st.flotsam || 0}</b>번 · 계약 <b>${st.contracts || 0}</b>건 (명성 ${s.fame || 0})<br>
       원정 <b>${st.expeditions}</b>번 · 기함 격침 <b>${st.clears}</b>번 · 해적선 격침 <b>${(st.sunk || 0).toLocaleString()}</b>척 · 최고 제압 위험도 <b>${best || '-'}</b><br>만난 해적: ${Object.keys(G.DATA.foes).map(k => (s.seen || {})[k] ? G.DATA.foes[k].name : '???').join(' · ')}</div></div>`;
     const vib = !(s.settings && s.settings.vibrate === false), snd = !(s.settings && s.settings.sound === false);
     h += `<div class="card"><h3>⚙ 설정</h3>

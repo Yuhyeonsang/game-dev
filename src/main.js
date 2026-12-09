@@ -126,12 +126,15 @@ G.App = {
         if (sold) view.fx.push({ x: p.x, y: p.y, text: `${sold.profit >= 0 ? '+' : '−'}${G.Hud.num(Math.abs(sold.profit))}💰`, color: sold.profit >= 0 ? '#ffd27a' : '#ff8a7a', t: 0, life: 1.8 });
         if (sold && !s.exp) this.mapTalk(s, view, e.port, sold);
         if (e.entry.friendUp) { view.fx.push({ x: p.x, y: p.y, dy: 32, text: `🤝 우호도 ${'★'.repeat(e.entry.friendUp)} (판매가 +${Math.round(e.entry.friendUp * G.BAL.friend.per * 100)}%)`, color: '#9fe8c0', t: -0.7, life: 2.6 }); if (!s.exp) G.Sfx.play('up'); }
+        if (e.entry.contract) { const K = e.entry.contract; view.fx.push({ x: p.x, y: p.y, dy: 48, text: `📜 계약 완료! +${G.Hud.num(K.gold)}💰 +${K.supplies}📦 명성+${K.fame}`, color: '#ffe08a', t: -0.5, life: 3.2 }); G.Sfx.play('up'); G.Hud.toast(`📜 ${G.DATA.portById[K.port].name} 계약 완료! 금화 ${G.Hud.num(K.gold)} · 물자 ${K.supplies} · 상회 명성 +${K.fame}`); this.save(); }
         if (e.entry.supplies) view.fx.push({ x: p.x, y: p.y, dy: 16, text: `+${e.entry.supplies}📦`, color: '#bfe6ff', t: -0.35, life: 1.8 }); // 금화 뒤에 살짝 늦게
       } else if (e.type === 'pirate') {
         view.fx.push({ x: e.pos.x, y: e.pos.y, text: `해적 격퇴 +${e.gold}`, color: '#8fe0a0', t: 0, life: 1.8 });
       }
     }
     this.flotsam(s, view, dt);
+    const ce = G.Trade.contractTick(s, dt);
+    if (ce && ce.failed) G.Hud.toast(`📜 ${G.DATA.portById[ce.failed.port].name} 계약 기한이 지났어요 (벌금은 없어요)`);
     const news = G.Trade.newsTick(s, dt);
     if (news && !s.exp && !(s.settings && s.settings.quiet)) {
       view.say = { name: "📜 소문", text: `${G.DATA.portById[news.port].name}에서 ${G.DATA.goodById[news.good].icon}${G.DATA.goodById[news.good].name} 값이 ×${news.mul}로 뛰었대요!`, t: 0 };
@@ -270,6 +273,9 @@ G.App = {
         if (best) { v.edit = best; v.tab = 'voyage'; v.sheetOpen = true; }
         break;
       }
+      case 'contract-take': { const r = G.Trade.contractTake(s, +arg); res(r); if (r.ok) { G.Sfx.play('up'); const R = G.Trade.contractRoute(s); if (R && R.join() !== s.voyage.route.join()) { v.edit = R; H.toast('계약을 이루는 항로를 편집란에 넣었어요. 저장하면 출항해요'); } else H.toast('지금 항로로 배달할 수 있어요'); this.save(); } break; }
+      case 'contract-route': { const R = G.Trade.contractRoute(s); if (R) { v.edit = R; v.tab = 'voyage'; v.sheetOpen = true; } break; }
+      case 'contract-drop': G.Trade.contractDrop(s); H.toast('계약을 포기했어요'); this.save(); break;
       case 'route-save':
         if (G.Sim.setRoute(s, v.edit)) { v.edit = null; H.toast('새 항로로 출항합니다'); this.save(); }
         else H.toast('항구를 2곳 이상, 같은 항구가 연달아 오지 않게');

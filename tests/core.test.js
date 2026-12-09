@@ -495,5 +495,33 @@ test("칭호 보상: 처음 확인은 보상 없음, 오르면 한 번만 금화
   assert(G.Quest.titleCheck(s) === null);
 });
 
+test("계약 게시판: 의뢰가 붙고, 받으면 산지→계약 항구 항로로 배달해 보상", () => {
+  const s = G.State.create(0); s.quest = 99;
+  G.Trade.contractTick(s, G.BAL.contract.first + 1);
+  assert(s.contracts.length === G.BAL.contract.offers, "offers");
+  for (const c of s.contracts) assert(G.Trade.tag(c.from, c.good) === "cheap" && G.Trade.tag(c.port, c.good) !== "cheap" && c.gold > 0 && c.need > 0);
+  assert(G.Trade.contractTake(s, 0).ok && s.contract && s.contracts.length === G.BAL.contract.offers - 1);
+  assert(!G.Trade.contractTake(s, 0).ok, "하나만");
+  const K = s.contract, R = G.Trade.contractRoute(s);
+  assert(R && G.Routes.validRoute(R) && R.some((id, i) => id === K.from && R[(i + 1) % R.length] === K.port), "route");
+  s.gold = 1e6; G.Sim.setRoute(s, R);
+  const f0 = s.fame; let done = null;
+  for (let i = 0; i < 4000 && !done; i++) for (const e of G.Sim.tick(s, 0.5)) if (e.type === "trade" && e.entry.contract) done = e.entry.contract;
+  assert(done && !s.contract && s.fame === f0 + K.fame && s.stats.contracts === 1, "done");
+  const s2 = G.State.deserialize(G.State.serialize(s)); assert(s2.fame === s.fame && s2.contracts.length === s.contracts.length);
+});
+
+test("계약 기한이 지나면 사라지고 벌금 없음, 위험 항로 계약은 위험도 제압 뒤에만", () => {
+  const s = G.State.create(0); s.quest = 99;
+  G.Trade.contractTick(s, G.BAL.contract.first + 1);
+  assert(!s.contracts.some(c => c.risky));
+  G.Trade.contractTake(s, 0); const g0 = s.gold;
+  const ev = G.Trade.contractTick(s, s.contract.left + 1);
+  assert(ev && ev.failed && !s.contract && s.gold === g0);
+  s.zoneLv = { pirate_sea: G.BAL.contract.risky.minLv };
+  G.Trade.contractTick(s, G.BAL.contract.refresh + 1);
+  const r = s.contracts.find(c => c.risky); assert(r && r.fame === r.k * 2);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

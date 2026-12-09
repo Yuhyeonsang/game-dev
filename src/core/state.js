@@ -21,10 +21,11 @@ G.State = {
       quest: 0,          // 첫 세션 안내 목표 진행 (G.Quest)
       docks: 0, clockDebt: 0, // 시계를 뒤로 돌린 만큼의 초 (Sim.elapsed)
       friend: {},        // 항구 id → 그 항구에 판 누적 수량 (우호도)
+      contracts: [], contract: null, contractIn: null, fame: 0, // 계약 게시판·상회 명성 (G.Trade.contract*)
       news: null, newsIn: null, // 항구 소문 {port, good, mul, left, dur} (G.Trade.newsTick)
       demand: {},        // 항구.품목 → 수요(판매가 배율, 없으면 1). 수요 포화
       zoneLv: {},        // 위험 해역별 제압한 최고 위험도 (0 = 아직 없음)          // 누적 입항 횟수 (물자 확정 주기용)    // 위험 해역 첫 클리어 여부
-      stats: { tradeProfit: 0, bounty: 0, expeditions: 0, clears: 0, routeEdits: 0, sunk: 0, flotsam: 0 },
+      stats: { tradeProfit: 0, bounty: 0, expeditions: 0, clears: 0, routeEdits: 0, sunk: 0, flotsam: 0, contracts: 0 },
       savedAt: nowMs || 0,
       exp: null,
     };
@@ -162,6 +163,10 @@ G.State = {
       const def = this.create(0); // base는 위에서 o로 덮였으니 새 기본값
       s.gold = num(o.gold, def.gold); s.supplies = Math.floor(num(o.supplies, def.supplies));
       if (s.news && !(G.DATA.portById[s.news.port] && G.DATA.goodById[s.news.good] && num(s.news.mul, 0) > 0 && num(s.news.left, 0) > 0)) s.news = null;
+      const okC = c => c && G.DATA.portById[c.port] && G.DATA.portById[c.from] && G.DATA.goodById[c.good] && num(c.need, 0) > 0 && num(c.gold, -1) >= 0 && num(c.left, 0) > 0;
+      s.contracts = Array.isArray(o.contracts) ? o.contracts.filter(okC).slice(0, G.BAL.contract.offers) : [];
+      s.contract = okC(o.contract) ? Object.assign({ got: 0 }, o.contract) : null; if (s.contract) s.contract.got = num(s.contract.got, 0);
+      s.contractIn = o.contractIn == null ? null : num(o.contractIn, null); s.fame = Math.floor(num(o.fame, 0));
       s.newsIn = o.newsIn == null ? null : num(o.newsIn, null);
       s.savedAt = num(o.savedAt, 0); s.docks = Math.floor(num(o.docks, 0)); s.clockDebt = num(o.clockDebt, 0);
       s.ship = Object.assign({ hull: 0, cannon: 0, sail: 0, hold: 0 }, o.ship);

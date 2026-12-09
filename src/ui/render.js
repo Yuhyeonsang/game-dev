@@ -416,6 +416,8 @@ G.Render = {
         c.strokeStyle = `rgba(255,210,122,${1 - pu})`; c.lineWidth = 2; c.beginPath(); c.arc(q.x, q.y, 12 + pu * 14, 0, Math.PI * 2); c.stroke();
         this.text(c, `📜${D.goodById[nw.good].icon}×${nw.mul}`, q.x, q.y + (sat ? 32 : 19), '#ffd27a', 11, 'center', true); // 이름 아래 (왼쪽 끝 항구에서 잘리지 않게)
       }
+      const ct = s.contract && s.contract.port === p.id ? s.contract : null; // 받은 계약의 배달 항구: 오른쪽 위에 📜 남은 수량
+      if (ct) this.text(c, `📜${D.goodById[ct.good].icon}${ct.need - ct.got}`, q.x + 22, q.y - 8, '#ffe08a', 10, 'left', true);
       if (view.edit) {
         const idx = []; view.edit.forEach((id, i) => { if (id === p.id) idx.push(i + 1); });
         if (idx.length) { c.fillStyle = '#ffd27a'; c.beginPath(); c.arc(q.x + 14, q.y + 12, 9, 0, Math.PI * 2); c.fill(); this.text(c, idx.join(','), q.x + 14, q.y + 12, '#000', 10, 'center', true); }

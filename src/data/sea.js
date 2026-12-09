@@ -117,6 +117,9 @@ G.BAL = {
   news: { first: 90, every: [240, 420], dur: 180, mul: [1.4, 1.7] },
   // 떠다니는 화물(근해 지도): 가끔 항로 위에 나타나 탭하면 금화(현재 항로 수익 goldSec초치)·가끔 물자. 2026-12-09 라운드 41
   flotsam: { every: [70, 140], life: 30, goldSec: 30, minGold: 40, supChance: 0.35 },
+  // 계약 게시판 (SPEC 2.5, 2026-12-09): 항구에 의뢰 3개. 받으면 기한(켜 둔 시간) 안에 산지에서 사서 그 항구에 qty만큼 팔기
+  // 보상 = 지금 항로 수익 goldSec초치 × 크기, 물자, 상회 명성. 위험 해역을 제압할수록(bestLv) 큰 '위험 항로' 계약이 열림
+  contract: { afterQuest: 3, first: 30, refresh: 600, offers: 3, goldSec: 100, minGold: 150, secPerLoad: 180, supplies: 2, risky: { minLv: 3, mulPerLv: 0.12, supplies: 4 } },
   upgrade: { goldBase: 300, goldGrowth: 2.0, suppliesBase: 2, suppliesPerLv: 2, maxLv: 20 }, // 2026-12-09 상한 10 → 20 (11부터는 비용이 매우 커서 끝없는 위험도용 긴 꼬리) // 2026-12-08: 80×1.6^lv → 300×2^lv (70분 만에 전부 최대가 되던 문제)
   crew: { slots: 3, officeSlots: 2, promoteGold: 500, promoteGrowth: 3, promoteSupplies: 8, maxLv: 5 }, // slots = 승선(원정) 자리, officeSlots = 상관(근해 교역) 자리 (2026-12-08). 승급 비용 = 금화 500×3^(Lv−1) · 물자 8×Lv (2026-12-08 여정 시뮬: 동료 승급이 너무 싸서 30분 만에 위험도 9)
 
@@ -206,8 +209,9 @@ G.DATA.title = s => { let t = 0; G.DATA.titles.forEach((x, i) => { if (x.ok(s)) 
 
 // ── 업데이트 소식 (이전 저장으로 들어올 때 한 번). 내용을 바꾸면 ver를 올림 ──
 G.DATA.notes = {
-  ver: 1, // 2026-12-09
+  ver: 2, // 2026-12-09 (2: 계약 게시판)
   items: [
+    '<b>📜 계약 게시판</b>: [항해] 탭에서 의뢰를 받아 기한 안에 배달하면 금화·물자·<b>상회 명성</b>. 위험도 3을 제압하면 ⚔️ 위험 항로 계약',
     '근해 지도에 가끔 <b>떠다니는 화물</b>이 떠요. 탭해서 주우세요',
     '<b>항구 소문</b>: 몇 분마다 한 항구에서 한 품목이 3분간 비싸게 팔려요 (지도에 금빛 고리)',
     '<b>항구 우호도</b>: 한 항구에 많이 팔수록 그 항구 값이 ★마다 +2%',

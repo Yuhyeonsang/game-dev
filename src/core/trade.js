@@ -83,6 +83,11 @@ G.Trade = {
       s.gold += got;
       s.stats.tradeProfit += profit;
       entry.sold = { good: c.good, qty: c.qty, revenue: got, profit };
+      const K = s.contract;
+      if (K && K.port === portId && K.good === c.good) {
+        K.got = Math.min(K.need, K.got + c.qty);
+        if (K.got >= K.need) entry.contract = this.contractDone(s);
+      }
       entry.gain = profit;
       V.cargo = null;
     }
@@ -91,10 +96,12 @@ G.Trade = {
     const sup = s.docks % G.BAL.voyage.suppliesEvery === 0 ? 1 : 0; // 입항 N번마다 물자 +1
     s.supplies += sup; entry.supplies = sup;
 
-    const best = nextId ? this.bestGood(portId, nextId, s) : null;
+    let best = nextId ? this.bestGood(portId, nextId, s) : null;
+    const K = s.contract; // 계약: 다음 기항지가 계약 항구이고 여기가 산지면 계약 품목을 우선 실음
+    if (K && nextId === K.port && portId === K.from) best = { good: K.good };
     if (best) {
       const p = this.price(portId, best.good);
-      const qty = Math.min(d.capacity, Math.floor(s.gold / p));
+      const qty = Math.min(d.capacity, Math.floor(s.gold / p), K && best.good === K.good && nextId === K.port ? Math.max(1, K.need - K.got) : Infinity);
       if (qty > 0) {
         s.gold -= qty * p;
         V.cargo = { good: best.good, qty, cost: qty * p };
@@ -152,6 +159,58 @@ G.Trade = {
     const bounty = V.encounterChance * (V.bountyBase + V.bountyPerFire * d.fire) * route.length / loop;
     return { goldPerSec: tradePerSec + bounty, suppliesPerSec: route.length / V.suppliesEvery / loop, loopSec: loop };
   },
+
+  // ── 계약 게시판 (2026-12-09, SPEC 2.5) ──
+  // 의뢰 하나 만들기. k = 크기(1~3, 적재량 k배). risky = 위험 항로 계약 (위험 해역 제압 단계만큼 보상↑)
+  contractMake(s, k, risky) {
+    const C = G.BAL.contract, rand = () => G.State.rand(s), d = G.State.derived(s);
+    const opts = [];
+    for (const p of G.DATA.ports) for (const g of G.DATA.goods) {
+      if (this.tag(p.id, g.id) === 'cheap') continue;
+      const src = G.DATA.ports.find(q => q.id !== p.id && this.tag(q.id, g.id) === 'cheap');
+      if (src && G.Routes.path(src.id, p.id)) opts.push([p.id, g.id, src.id]);
+    }
+    const taken = (s.contracts || []).map(c => c.port + c.good);
+    const pool = opts.filter(o => !taken.includes(o[0] + o[1]));
+    const o = (pool.length ? pool : opts)[Math.floor(rand() * (pool.length || opts.length))];
+    const lv = G.DATA.bestLv(s), mul = k * (risky ? 1 + lv * C.risky.mulPerLv : 1);
+    const gold = Math.max(C.minGold, Math.round(this.estimate(s).goldPerSec * C.goldSec * mul / 10) * 10);
+    return { port: o[0], good: o[1], from: o[2], need: d.capacity * k, k, risky: !!risky, gold,
+      supplies: C.supplies * k + (risky ? C.risky.supplies : 0), fame: k * (risky ? 2 : 1), left: C.secPerLoad * k * (risky ? 1.3 : 1) };
+  },
+  // dt초(켜 둔 시간) 진행: 게시판 채우기·새로 고침, 받은 계약 기한. 기한이 지나면 {failed} 돌려줌
+  contractTick(s, dt) {
+    const C = G.BAL.contract;
+    if (!s.contracts) s.contracts = [];
+    if ((s.quest || 0) < C.afterQuest) return null; // 첫 안내 목표 몇 개를 마친 뒤부터 (처음엔 한 번에 너무 많지 않게)
+    if (s.contractIn == null) s.contractIn = C.first;
+    let ev = null;
+    const K = s.contract;
+    if (K && (K.left -= dt) <= 0) { s.contract = null; ev = { failed: K }; }
+    if ((s.contractIn -= dt) <= 0) {
+      s.contractIn = C.refresh; s.contracts = [];
+      const risky = G.DATA.bestLv(s) >= C.risky.minLv;
+      for (let i = 0; i < C.offers; i++) s.contracts.push(this.contractMake(s, risky && i === C.offers - 1 ? 2 : i + 1, risky && i === C.offers - 1));
+      if (!ev) ev = { fresh: true };
+    }
+    return ev;
+  },
+  contractTake(s, i) {
+    const c = s.contracts && s.contracts[i];
+    if (!c) return { ok: false, reason: '없는 계약' };
+    if (s.contract) return { ok: false, reason: '이미 받은 계약이 있어요' };
+    s.contracts.splice(i, 1); s.contract = Object.assign({ got: 0 }, c);
+    return { ok: true };
+  },
+  contractDrop(s) { s.contract = null; },
+  contractDone(s) {
+    const K = s.contract; s.contract = null;
+    s.gold += K.gold; s.supplies += K.supplies; s.fame = (s.fame || 0) + K.fame;
+    s.stats.contracts = (s.stats.contracts || 0) + 1;
+    return { port: K.port, good: K.good, gold: K.gold, supplies: K.supplies, fame: K.fame };
+  },
+  // 계약을 이루는 항로 안 (지금 항로에 산지 → 계약 항구를 연달아 끼움)
+  contractRoute(s) { const K = s.contract; return K ? G.Routes.insertBest(s.voyage.route, [K.from, K.port]) : null; },
 
   // 떠다니는 화물 보상 (BAL.flotsam). rnd: 0~1 (테스트용으로 주입 가능)
   flotsam(s, rnd) {

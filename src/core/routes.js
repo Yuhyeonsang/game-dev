@@ -39,6 +39,20 @@ G.Routes = {
     return { nodes, segs, days: dist[to] };
   },
 
+  // 항로 R에 항구 순서 seq를 연달아 끼워 넣은 안 중 항해일 합이 가장 짧은 것 (이미 연달아 있으면 R 그대로). 없으면 null
+  insertBest(R, seq) {
+    const cyc = R.concat(R);
+    for (let i = 0; i < R.length; i++) if (seq.every((id, j) => cyc[i + j] === id)) return R.slice();
+    let best = null, bd = 1e9;
+    for (let i = 0; i <= R.length; i++) {
+      const r = R.slice(0, i).concat(seq, R.slice(i)).filter((id, k, a) => id !== a[(k + 1) % a.length] || a.length < 2);
+      if (!this.validRoute(r)) continue;
+      let d = 0; for (let j = 0; j < r.length; j++) d += this.path(r[j], r[(j + 1) % r.length]).days;
+      if (d < bd) { bd = d; best = r; }
+    }
+    return best;
+  },
+
   // 항로(기항 순서)가 유효한지: 2곳 이상, 모두 항구, 연속 중복 없음, 모든 구간 연결
   validRoute(route) {
     if (!Array.isArray(route) || route.length < 2) return false;

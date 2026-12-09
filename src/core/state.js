@@ -47,14 +47,14 @@ G.State = {
   derived(s) {
     const B = G.BAL.ship;
     let trade = 0, fire = 0, hp = 0, guns = B.baseGuns, gunLv = 0;
-    for (const id of (s.office || [])) {
-      const c = G.DATA.crewById[id], lv = s.crew[id] ? s.crew[id].lv : 0;
-      trade += (c.trade || 0) * lv;
-    }
-    for (const id of s.party) {
-      const c = G.DATA.crewById[id], lv = s.crew[id] ? s.crew[id].lv : 0;
-      fire += (c.fire || 0) * lv; hp += (c.hp || 0) * lv;
-      if (c.role === 'fighter' && lv > 0) { guns += 1 + Math.floor((lv - 1) / 2); gunLv += lv; } // 전투원 수·능력치 → 포탄 수·재장전
+    { // 배에 탄 내 선원 전원 (직책 + 선원실): 사람 수·포술 능력치 → 내구도·화력·포 수, 선원실 인원의 교역 능력치 → 교역 차익
+      const A = G.BAL.aboard, O = s.officers || {}, posted = Object.values(O).filter(Boolean), room = s.roster || [], all = posted.concat(room);
+      hp += A.hp * all.length;
+      fire += A.fire * all.reduce((a, o) => a + o.st.gun, 0);
+      guns += Math.floor(all.length / A.gunsEvery);
+      trade += A.trade * room.reduce((a, o) => a + o.st.trade, 0);
+      if (O.gunner) { guns += 1 + Math.floor(O.gunner.st.gun / A.gunnerGunsPer); gunLv += O.gunner.st.gun / A.gunnerReloadPer; }
+      fire = Math.round(fire);
     }
     const ob = G.Officer ? G.Officer.bonus(s) : { nav: 0, trade: 0, gun: 0, fix: 0 };
     guns += Math.floor(s.ship.cannon / B.gunsPerCannonLv); // 대포 증설 몇 단계마다 현당 포 +1 (포수를 더 태울 수 있음)
@@ -106,49 +106,34 @@ G.State = {
     return { ok: true };
   },
 
-  // ── 동료 ──
-  recruit(s, id) {
-    const c = G.DATA.crewById[id];
-    if (!c || c.special || c.cost == null) return { ok: false, reason: '영입 불가' };
-    if (s.crew[id]) return { ok: false, reason: '이미 영입함' };
-    if (s.gold < c.cost) return { ok: false, reason: '금화 부족' };
-    s.gold -= c.cost; s.crew[id] = { lv: 1 };
-    this.autoPlace(s, id);
-    return { ok: true };
-  },
-  // 새 동료 자동 배치: 상인은 상관 우선, 전투원은 승선 우선 (빈 자리가 있을 때)
-  autoPlace(s, id) {
-    const C = G.BAL.crew, merchant = G.DATA.crewById[id].role === 'merchant';
-    s.office = s.office || [];
-    const order = merchant ? ['office', 'party'] : ['party', 'office'];
-    for (const k of order) {
-      if (s[k].length < (k === 'office' ? C.officeSlots : C.slots)) { s[k].push(id); return k; }
+  // ── 옛 동료 → 선원 (2026-12-09) ──
+  // 예전 저장에 있던 동료를 같은 이름의 선원으로: 승급 단계가 높을수록 등급·능력치가 높음. 상관에 있던 상인은 회계사, 승선한 전투원은 포술장 자리 우선
+  legacy(s) {
+    const old = s.crew || {}, ids = Object.keys(old).filter(id => G.DATA.crewById[id]);
+    if (!ids.length) return [];
+    const out = [];
+    s.roster = s.roster || []; s.officers = s.officers || {};
+    ids.sort((a, b) => old[b].lv - old[a].lv);
+    for (const id of ids) {
+      const c = G.DATA.crewById[id], lv = Math.max(1, Math.min(5, old[id].lv || 1)), r = G.Officer.seeded('legacy' + id);
+      const st = { nav: 25 + Math.floor(r() * 20), trade: 25 + Math.floor(r() * 20), gun: 25 + Math.floor(r() * 20), fix: 25 + Math.floor(r() * 20) };
+      st[c.strong] = Math.min(95, 50 + lv * 9);
+      const o = G.Officer.clean({ name: c.name, nation: c.nation, age: 26 + lv * 2, grade: lv >= 4 ? 2 : lv >= 2 ? 1 : 0, st });
+      const post = c.role === 'merchant' ? 'purser' : 'gunner';
+      if (!s.officers[post]) s.officers[post] = o; else if (s.roster.length < G.BAL.officer.rosterMax) s.roster.push(o); else s.gold += (c.cost || 2000) * lv; // 선원실이 꽉 차면 금화로 보상
+      out.push(c.name);
     }
-    return null;
+    s.crew = {}; s.party = []; s.office = [];
+    return out;
   },
-  // 배치 전환: where = 'party'(승선) | 'office'(상관). 이미 그곳이면 해제, 다른 곳에 있으면 옮김
-  assign(s, id, where) {
-    if (!s.crew[id]) return { ok: false, reason: '소장하지 않은 동료' };
-    if (where !== 'party' && where !== 'office') return { ok: false, reason: '알 수 없는 자리' };
-    s.office = s.office || [];
-    const list = s[where], other = s[where === 'party' ? 'office' : 'party'];
-    const i = list.indexOf(id);
-    if (i >= 0) { list.splice(i, 1); return { ok: true, on: false }; }
-    const max = where === 'office' ? G.BAL.crew.officeSlots : G.BAL.crew.slots;
-    if (list.length >= max) return { ok: false, reason: (where === 'office' ? '상관' : '승선') + ' 자리 없음' };
-    const j = other.indexOf(id); if (j >= 0) other.splice(j, 1);
-    list.push(id); return { ok: true, on: true };
-  },
-  toggleParty(s, id) { return this.assign(s, id, 'party'); },
-  promoteCost(lv) { const C = G.BAL.crew; return { gold: Math.round(C.promoteGold * Math.pow(C.promoteGrowth, lv - 1)), supplies: C.promoteSupplies * lv }; },
-  promote(s, id) {
-    const m = s.crew[id];
-    if (!m) return { ok: false, reason: '소장하지 않은 동료' };
-    if (m.lv >= G.BAL.crew.maxLv) return { ok: false, reason: '최대 단계' };
-    const c = this.promoteCost(m.lv);
-    if (!this.canPay(s, c)) return { ok: false, reason: '금화/물자 부족' };
-    this.pay(s, c); m.lv++;
-    return { ok: true };
+  // 특수 선원 (원정 첫 돌파 보상): 명인 등급
+  special(s, id) {
+    const c = G.DATA.crewById[id]; if (!c) return null;
+    const r = G.Officer.seeded('special' + id), st = { nav: 40 + Math.floor(r() * 20), trade: 30 + Math.floor(r() * 20), gun: 40 + Math.floor(r() * 20), fix: 40 + Math.floor(r() * 20) };
+    st[c.strong] = 88;
+    const o = G.Officer.clean({ name: c.name, nation: c.nation, age: 30, grade: 2, st });
+    s.roster = s.roster || []; s.roster.push(o);
+    return o;
   },
 
   // ── 저장 ──
@@ -186,6 +171,7 @@ G.State = {
       for (const k in s.ship) s.ship[k] = Math.floor(num(s.ship[k], 0));
       s.stats = Object.assign(def.stats, o.stats); // 새로 생긴 통계 항목은 0으로
       s.settings = Object.assign(def.settings, o.settings);
+      s.legacyNote = this.legacy(s); // 옛 동료 → 선원 (한 번만, 바꾼 뒤엔 s.crew가 빔)
       s.party = (o.party || []).filter(id => s.crew[id] && G.DATA.crewById[id]);
       s.office = (o.office || []).filter(id => s.crew[id] && G.DATA.crewById[id] && !s.party.includes(id));
       if (!o.office) { // 2026-12-08 이전 저장: 한 편성에 있던 상인은 상관으로 옮김

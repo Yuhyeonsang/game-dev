@@ -75,10 +75,10 @@ G.Hud = {
 
   // 탭 빨간 점: 지금 살 수 있는 강화·영입·승급이 있으면
   dots(s) {
-    const U = G.BAL.upgrade, C = G.BAL.crew;
+    const U = G.BAL.upgrade;
     const ship = Object.keys(s.ship).some(k => s.ship[k] < U.maxLv && G.State.canPay(s, G.State.upgradeCost(s.ship[k])));
-    const crew = G.DATA.crew.some(c => !s.crew[c.id] && !c.special && c.cost != null && s.gold >= c.cost)
-      || Object.keys(s.crew).some(id => s.crew[id].lv < C.maxLv && G.State.canPay(s, G.State.promoteCost(s.crew[id].lv)));
+    // 주점에 고용할 수 있는 손님이 있고 선원실에 자리가 있으면
+    const crew = (s.quest || 0) >= G.BAL.officer.afterQuest && (s.roster || []).length < G.BAL.officer.rosterMax && (s.tavern || []).some(o => s.gold >= G.Officer.hireCost(s, o));
     return { ship, crew, voyage: false };
   },
 
@@ -209,32 +209,12 @@ G.Hud = {
 
   // ── [함대/동료] ──
   crew(s) {
-    const C = G.BAL.crew, d = G.State.derived(s);
-    const office = s.office || [];
-    let h = `<div class="card"><h3>🏛 상관 (근해 교역) ${office.length}/${C.officeSlots} · ⚔ 승선 (원정) ${s.party.length}/${C.slots}</h3>
-      <div class="muted">상관에 둔 동료는 교역 차익을, 승선한 동료는 원정 전투력(과 근해 해적 현상금)을 올립니다. 한 동료는 한 곳에만. 영입한 동료는 영구 소장 (은퇴·사망 없음)</div>
-      <div class="muted">⚔ 선단 전투력 <b>${G.State.power(s).toLocaleString()}</b> (승선 동료·대포·선체로 오름) · 교역 보너스 +${Math.round(d.tradeBonus * 100)}% (항로 안전도 +${Math.round(d.safety * 100)}% 포함) · 화력 ${d.fire} · 내구도 ${d.maxHp} · 현당 포 ${d.guns}문 · 재장전 ${d.reload.toFixed(1)}초</div>
-      <div class="muted">전투원은 승선 1명마다 현당 포 +1문(Lv.3·5에 +1씩 더), 대포 증설 ${G.BAL.ship.gunsPerCannonLv}단계마다 +1문(현당 최대 ${G.BAL.ship.maxGuns}문). 포는 무작위 순서로 한 문씩 연달아 쏴요. 레벨이 오를수록 재장전이 빨라집니다</div></div>`;
+    const d = G.State.derived(s), A = G.BAL.aboard, n = (s.roster || []).length + Object.values(s.officers || {}).filter(Boolean).length;
+    let h = `<div class="card"><h3>⚓ 선원 ${n}명 승선 중</h3>
+      <div class="muted">주점에서 고용한 선원은 모두 배에 타요. 한 명마다 내구도 +${A.hp}, 포술이 높을수록 화력이 오르고, ${A.gunsEvery}명마다 현당 포 +1문. 선원실에 있는 선원은 교역 능력치만큼 교역 차익도 올려요</div>
+      <div class="muted">⚔ 선단 전투력 <b>${G.State.power(s).toLocaleString()}</b> · 교역 보너스 +${Math.round(d.tradeBonus * 100)}% (항로 안전도 +${Math.round(d.safety * 100)}% 포함) · 화력 ${d.fire} · 내구도 ${d.maxHp} · 현당 포 ${d.guns}문 · 재장전 ${d.reload.toFixed(1)}초</div></div>`;
     if ((s.quest || 0) >= G.BAL.officer.afterQuest) h += this.officers(s);
-    for (const c of G.DATA.crew) {
-      const own = s.crew[c.id], lv = own ? own.lv : 1;
-      const role = G.DATA.roleName[c.role];
-      const eff = c.role === 'merchant' ? `교역 차익 +${Math.round(c.trade * lv * 100)}%` : `화력 +${c.fire * lv} · 내구도 +${c.hp * lv}`;
-      let btns = '';
-      if (own) {
-        const inParty = s.party.includes(c.id), inOffice = office.includes(c.id), pc = G.State.promoteCost(own.lv), max = own.lv >= C.maxLv;
-        btns = `<button class="btn ${inOffice ? 'gray' : ''}" data-act="office" data-arg="${c.id}" ${!inOffice && office.length >= C.officeSlots ? 'disabled' : ''}>${inOffice ? '상관 해제' : '🏛 상관'}</button>
-          <button class="btn ${inParty ? 'gray' : ''}" data-act="party" data-arg="${c.id}" ${!inParty && s.party.length >= C.slots ? 'disabled' : ''}>${inParty ? '승선 해제' : '⚔ 승선'}</button>
-          <button class="btn gold" data-act="promote" data-arg="${c.id}" ${max || !G.State.canPay(s, pc) ? 'disabled' : ''}>${max ? '최대' : `승급 ${this.num(pc.gold)}💰 ${pc.supplies}📦`}</button>`;
-      } else if (c.special) {
-        btns = `<span class="muted">🔒 원정 보상</span>`;
-      } else {
-        btns = `<button class="btn gold" data-act="recruit" data-arg="${c.id}" ${s.gold < c.cost ? 'disabled' : ''}>영입 ${c.cost}💰</button>`;
-      }
-      h += `<div class="card" style="${own ? '' : 'opacity:.8'}"><div class="row"><div class="grow">
-        <b>${c.name}</b> <span class="tag normal">${role}</span> ${own ? `Lv.${own.lv}` : ''} ${s.party.includes(c.id) ? '<span class="tag cheap">⚔ 승선</span>' : ''}${office.includes(c.id) ? '<span class="tag cheap">🏛 상관</span>' : ''}
-        <div class="muted">${c.desc} · ${eff}</div></div></div><div class="btns">${btns}</div></div>`;
-    }
+    else h += '<div class="card muted">첫 목표를 마치면 주점이 열려요</div>';
     return h;
   },
 

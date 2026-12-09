@@ -47,7 +47,8 @@ G.App = {
     const N = G.DATA.notes;
     if ((this.s.notesSeen || 0) < N.ver) {
       if (main) {
-        const html = `<h2>📜 새 소식</h2>${N.items.map(t => `<p style="text-align:left">· ${t}</p>`).join('')}`;
+        const lg = (this.s.legacyNote || []).length ? `<p style="text-align:left">⚓ 예전 동료 <b>${this.s.legacyNote.join(', ')}</b>은(는) 같은 이름의 선원이 됐어요. 승급했던 만큼 능력치가 높고, 상인은 회계사·전투원은 포술장 자리에 먼저 앉았어요</p>` : '';
+        const html = `<h2>📜 새 소식</h2>${lg}${N.items.map(t => `<p style="text-align:left">· ${t}</p>`).join('')}`;
         if (document.getElementById('modal').classList.contains('on')) this.view.queue = [html]; else G.Hud.modal(html, '좋아요');
       }
       this.s.notesSeen = N.ver;
@@ -191,11 +192,11 @@ G.App = {
   mapTalk(s, view, port, sold) {
     if ((view.mapTalkAt || 0) > performance.now()) return;
     view.mapTalkAt = performance.now() + 40000 + Math.random() * 30000;
-    const who = s.office.filter(id => G.DATA.mapLines[id]), id = who.length ? who[Math.floor(Math.random() * who.length)] : '_';
-    const L = G.DATA.mapLines[id], dm = G.Trade.demand(s, port, sold.good);
+    const ids = Object.keys(G.DATA.mapLines).filter(k => k !== '_'), id = ids[Math.floor(Math.random() * ids.length)] || '_', off = (s.officers || {}).purser || (s.officers || {}).nav;
+    const L = G.DATA.mapLines[id] || G.DATA.mapLines._, dm = G.Trade.demand(s, port, sold.good);
     const k = sold.profit < 0 ? 'loss' : dm < 0.7 ? 'sat' : sold.profit > 0 && Math.random() < 0.5 ? 'good' : 'idle';
     const text = Array.isArray(L[k]) ? L[k][Math.floor(Math.random() * L[k].length)] : L[k];
-    view.say = { name: id === '_' ? '항해사' : G.DATA.crewById[id].name, text, t: 0 };
+    view.say = { name: off ? off.name : '항해사', text, t: 0 }; // 말투는 옛 동료 대사에서, 말하는 사람은 내 회계사·항해사
   },
 
   // 떠다니는 화물: 근해 지도 항로 위에 가끔 떠오름 (저장 안 함, 지도를 볼 때만 시간이 흐름)
@@ -221,9 +222,10 @@ G.App = {
     for (const k in when) {
       if (!when[k] || view.talkDone[k]) continue;
       view.talkDone[k] = true;
-      const who = s.party.filter(id => G.DATA.lines[id]);
-      const id = who.length ? who[view.talkN++ % who.length] : '_';
-      view.say = { name: id === '_' ? '갑판장' : G.DATA.crewById[id].name, text: G.DATA.lines[id][k], t: 0 };
+      const O = s.officers || {}, crew = ['gunner', 'carpenter', 'nav', 'purser'].map(p => O[p]).filter(Boolean).concat(s.roster || []);
+      const ids = Object.keys(G.DATA.lines).filter(x => x !== '_'), n = view.talkN++, who = crew.length ? crew[n % crew.length] : null;
+      const id = who ? ids[(who.name.length + n) % ids.length] : '_';
+      view.say = { name: who ? who.name : '갑판장', text: G.DATA.lines[id][k], t: 0 };
       break; // 한 번에 하나
     }
   },
@@ -260,7 +262,7 @@ G.App = {
     let html = `<h2>${title}</h2><p class="muted">${note} · ${Math.round(r.time)}초 · 격침 ${r.kills}척${r.barrels ? ` · 보급 통 ${r.barrels}개` : ''}${r.fixed ? ` · 🔨 수리 ${r.fixed}` : ''}</p><p style="font-size:18px">💰 +${r.gold} &nbsp; 📦 +${r.supplies}</p>`;
     if (r.newSafety) html += `<p>🛡 위험도 ${r.lv} 제압 · 근해 항로 안전도 +${Math.round(G.State.safetyGain(r.lv) * 100)}% (방치 교역 수익 영구 증가)${r.unlocked ? `<br>위험도 ${r.unlocked} 개방!` : ''}</p>`;
     if (r.daily) html += `<p>☀ 오늘의 첫 기함 격침 보너스 +${G.Hud.num(r.daily.gold)}💰 +${r.daily.supplies}📦</p>`;
-    if (r.newCrew) html += `<p>🎉 특수 동료 <b>${G.DATA.crewById[r.newCrew].name}</b> 영입!${this.s.party.includes(r.newCrew) ? ' (승선 편성됨)' : ' ([함대/동료]에서 승선 편성)'}</p>`;
+    if (r.newCrew) html += `<p>🎉 명인 선원 <b>${G.DATA.crewById[r.newCrew].name}</b>이(가) 합류했어요! ([함대] 탭에서 직책에 앉혀 보세요)</p>`;
     // 바로 다음 원정: 새로 열린 위험도가 있으면 그 단계, 아니면 같은 단계 다시
     const nextLv = r.unlocked || r.lv;
     html += `<div class="btns" style="justify-content:center"><button class="btn red" data-act="exp-again" data-arg="${r.zone}:${nextLv}" style="min-width:150px">☠ 위험도 ${nextLv} ${r.unlocked ? '도전' : '다시'}</button></div>`;
@@ -342,10 +344,6 @@ G.App = {
           <div class="btns" style="justify-content:center"><button class="btn red" data-act="retreat" style="min-width:110px">⚓ 귀환</button></div>`, '▶ 계속');
         break;
       case 'retreat': if (s.exp) { H.closeModal(); v.paused = false; this.endExpedition('retreat'); } break;
-      case 'recruit': { const r = G.State.recruit(s, arg); res(r); if (r && r.ok) { G.Sfx.play('up'); H.toast(`${G.DATA.crewById[arg].name} 영입!`); } break; }
-      case 'party': res(G.State.assign(s, arg, 'party')); break;
-      case 'office': res(G.State.assign(s, arg, 'office')); break;
-      case 'promote': { const r = G.State.promote(s, arg); res(r); if (r && r.ok) { G.Sfx.play('up'); H.toast(`${G.DATA.crewById[arg].name} Lv.${s.crew[arg].lv} 승급!`); } break; }
       case 'upgrade': {
         const t0 = G.DATA.shipTier(s), r = G.State.upgradeShip(s, arg); res(r);
         if (r && r.ok) {

@@ -54,10 +54,10 @@ test('큰 dt 한 번 = 작은 dt 여러 번 (결정적)', () => {
   assert(a.gold === b.gold && a.supplies === b.supplies, `${a.gold} vs ${b.gold}`);
 });
 
-test('상인 동료 편성 → 정산 차익 증가', () => {
+const mkSailor = (st, name) => G.Officer.clean({ name: name || '선원', nation: 'ming', age: 25, grade: 0, st: Object.assign({ nav: 30, trade: 30, gun: 30, fix: 30 }, st) });
+test('선원실 선원의 교역 능력치 → 정산 차익 증가', () => {
   const a = G.State.create(0), b = G.State.create(0);
-  b.gold += 400; assert(G.State.recruit(b, 'jinseo').ok); b.gold = a.gold;
-  assert(b.office.includes('jinseo') && !b.party.includes('jinseo'), '상인은 상관에 자동 배치');
+  b.roster = [mkSailor({ trade: 80 })];
   assert(G.Trade.estimate(b).goldPerSec > G.Trade.estimate(a).goldPerSec);
 });
 
@@ -81,26 +81,15 @@ test('함선 강화: 비용 지불, 적재량 증가, 부족하면 실패', () =
   assert(!G.State.upgradeShip(s, 'hull').ok);
 });
 
-test('동료: 영입 → 편성 해제/재편성 → 승급, 특수 동료는 영입 불가', () => {
-  const s = G.State.create(0);
-  s.gold = 20000; s.supplies = 100;
-  assert(G.State.recruit(s, 'bau').ok && s.party.includes('bau'));
-  const f1 = G.State.derived(s).fire;
-  assert(G.State.toggleParty(s, 'bau').ok && !s.party.includes('bau'));
-  assert(G.State.derived(s).fire === f1 - G.DATA.crewById.bau.fire);
-  G.State.toggleParty(s, 'bau');
-  assert(G.State.promote(s, 'bau').ok && s.crew.bau.lv === 2);
-  assert(!G.State.recruit(s, 'heuksu').ok);
-  G.State.recruit(s, 'jinseo'); G.State.recruit(s, 'aya'); G.State.recruit(s, 'luis');
-  assert(s.party.join() === 'bau,luis' && s.office.join() === 'jinseo,aya' && Object.keys(s.crew).length === 4, '상인은 상관, 전투원은 승선');
-  assert(!G.State.assign(s, 'bau', 'office').ok, '상관 2자리 제한');
-  assert(G.State.assign(s, 'jinseo', 'party').ok && s.party.includes('jinseo') && !s.office.includes('jinseo'), '상관→승선으로 옮기기');
-  const t0 = G.State.derived(s).tradeBonus;
-  assert(G.State.assign(s, 'bau', 'office').ok && G.State.derived(s).tradeBonus === t0, '전투원은 상관에 둬도 교역 보너스 없음');
-  // 이전 저장(한 편성) 이전: 상인은 상관으로
-  const old = JSON.parse(G.State.serialize(s)); delete old.office; old.party = ['jinseo', 'bau', 'aya'];
-  const m = G.State.deserialize(JSON.stringify(old));
-  assert(m.party.join() === 'bau' && m.office.join() === 'jinseo,aya', 'migrate ' + m.party + '/' + m.office);
+test('옛 동료 → 같은 이름 선원 (승급 단계만큼 능력치), 상인은 회계사·전투원은 포술장 먼저', () => {
+  const s = G.State.create(0), o = JSON.parse(G.State.serialize(s));
+  o.crew = { jinseo: { lv: 5 }, bau: { lv: 1 }, luis: { lv: 3 } }; o.party = ['bau', 'luis']; o.office = ['jinseo'];
+  const m = G.State.deserialize(JSON.stringify(o));
+  assert(m.officers.purser.name === '진서' && m.officers.purser.st.trade >= 90 && m.officers.purser.grade === 2, 'purser');
+  assert(m.officers.gunner.name === '루이스' && m.officers.gunner.st.gun === 77, 'gunner = 높은 단계 전투원');
+  assert(m.roster.length === 1 && m.roster[0].name === '바우' && Object.keys(m.crew).length === 0 && m.legacyNote.length === 3);
+  const again = G.State.deserialize(G.State.serialize(m));
+  assert(again.roster.length === 1 && again.legacyNote.length === 0, '한 번만 바뀜');
 });
 
 test('밸런스(2026-12-08): 물자는 입항 4번마다 확정 +1, 오프라인 물자는 30%', () => {
@@ -158,7 +147,7 @@ test('추천 항로: 초반엔 2항구, 적재량이 크면 4항구', () => {
 
 test('전투력: 강화·전투원으로 오르고, 권장치는 위험도마다 증가', () => {
   const s = G.State.create(0), p0 = G.State.power(s);
-  s.ship.cannon = 2; s.crew.bau = { lv: 1 }; s.party = ['bau'];
+  s.ship.cannon = 2; s.officers.gunner = mkSailor({ gun: 50 }); s.roster = [mkSailor({})];
   assert(G.State.power(s) > p0 * 1.5, `${G.State.power(s)} vs ${p0}`);
   for (let lv = 2; lv <= 10; lv++) assert(G.Exp.recPower(lv) > G.Exp.recPower(lv - 1));
 });
@@ -166,7 +155,7 @@ test('전투력: 강화·전투원으로 오르고, 권장치는 위험도마다
 test('HUD 시트 HTML: 세 탭·항로 편집·원정 카드가 오류 없이 만들어짐', () => {
   require(path.join(__dirname, '..', 'src', 'ui', 'hud.js'));
   const s = G.State.create(0), v = { expLv: {}, edit: null };
-  s.zoneLv = { pirate_sea: 3 }; s.crew.bau = { lv: 2 }; s.party = ['bau'];
+  s.zoneLv = { pirate_sea: 3 }; s.roster = [mkSailor({})];
   const h = G.Hud.voyage(s, v) + G.Hud.crew(s) + G.Hud.ship(s, v);
   assert(/위험도 4/.test(h) && /권장/.test(h) && /선단 전투력/.test(h) && !/undefined|NaN/.test(h), 'sheet');
   v.edit = ['ningbo', 'nagasaki', 'quanzhou'];
@@ -217,14 +206,15 @@ test('비유도 포탄: 쏜 뒤 목표가 움직이면 빗나감', () => {
   assert(e.hp === 30, '피해 없음 hp=' + e.hp);
 });
 
-test('전투원 수·능력치 → 현당 포탄 수 증가, 재장전 단축', () => {
-  const s = G.State.create(0), d0 = G.State.derived(s);
-  s.crew.bau = { lv: 1 }; s.party = ['bau'];
+test('선원 수·포술장 → 현당 포탄 수 증가, 재장전 단축, 내구도 증가', () => {
+  const s = G.State.create(0), d0 = G.State.derived(s), A = G.BAL.aboard;
+  s.roster = [mkSailor({}), mkSailor({})];
   const d1 = G.State.derived(s);
-  s.crew.bau.lv = 3; s.crew.luis = { lv: 1 }; s.party = ['bau', 'luis'];
+  s.officers.gunner = mkSailor({ gun: 80 });
   const d2 = G.State.derived(s);
-  assert(d1.guns === d0.guns + 1 && d2.guns === d0.guns + 3, `${d0.guns} ${d1.guns} ${d2.guns}`);
-  assert(d2.reload < d1.reload && d1.reload < d0.reload, `${d0.reload} ${d1.reload} ${d2.reload}`);
+  assert(d1.guns === d0.guns + 1 && d2.guns === d1.guns + 1 + 2, `${d0.guns} ${d1.guns} ${d2.guns}`);
+  assert(d2.reload < d1.reload && d1.reload === d0.reload, `${d0.reload} ${d1.reload} ${d2.reload}`);
+  assert(d1.maxHp === d0.maxHp + A.hp * 2 && d2.fire > d1.fire && d1.fire > d0.fire);
 });
 
 test('적 포탄: 낙하 지점을 미리 정하고, 피하면 무피해 / 맞으면 피해 / 회피 중 무피해', () => {
@@ -302,10 +292,11 @@ test('원정: 기함 격침 = 완료 → 보너스 + 첫 돌파 특수 동료 + 
   for (let i = 0; i < 40 && !s.exp.done; i++) G.Exp.step(s, 1 / 30, {});
   assert(s.exp.done === 'clear');
   const r = G.Exp.finish(s);
-  assert(r.newCrew === 'heuksu' && s.crew.heuksu && s.party.includes('heuksu'));
+  assert(r.newCrew === 'heuksu' && s.roster.length === 1 && s.roster[0].name === '흑수' && s.roster[0].grade === 2, '첫 돌파 명인 선원');
+  const rt = G.BAL.aboard.trade * s.roster[0].st.trade;
   assert(r.unlocked === 2 && s.zoneLv.pirate_sea === 1 && G.Exp.maxLv(s, 'pirate_sea') === 2);
   assert(s.gold >= g0 + G.BAL.exp.clear.gold && r.supplies >= G.BAL.exp.clear.supplies && s.exp === null);
-  assert(Math.abs(G.State.derived(s).tradeBonus - tb0 - G.BAL.exp.threat.safetyPerLv) < 1e-9, '항로 안전도 +5%');
+  assert(Math.abs(G.State.derived(s).tradeBonus - tb0 - rt - G.BAL.exp.threat.safetyPerLv) < 1e-9, '항로 안전도 +5%');
   G.Exp.start(s, 'pirate_sea', 1); s.exp.done = 'clear';
   const r2 = G.Exp.finish(s);
   assert(r2.newCrew === null && r2.unlocked === 0 && s.zoneLv.pirate_sea === 1, '낮은 단계 재완료는 개방·동료 없음');
@@ -349,10 +340,10 @@ test('원정 실패: 노획물 30%만 귀환, 근해 진행은 유지', () => {
 
 test('저장/불러오기 왕복 (원정 상태는 저장 안 함)', () => {
   const s = G.State.create(1234);
-  s.gold = 777; s.ship.cannon = 2; s.crew.bau = { lv: 2 }; s.party = ['bau'];
+  s.gold = 777; s.ship.cannon = 2; s.roster = [mkSailor({ gun: 70 }, '바우')];
   G.Exp.start(s, 'pirate_sea');
   const t = G.State.deserialize(G.State.serialize(s));
-  assert(t.gold === 777 && t.ship.cannon === 2 && t.crew.bau.lv === 2 && t.party[0] === 'bau' && t.exp === null);
+  assert(t.gold === 777 && t.ship.cannon === 2 && t.roster[0].name === '바우' && t.roster[0].st.gun === 70 && t.exp === null);
   assert(G.State.deserialize('{bad') === null && G.State.deserialize('{"v":99}') === null);
 });
 
@@ -553,7 +544,7 @@ test("간부: 주점 후보는 교역한 나라에서, 고용하면 효과·급�
   const o = { name: "테스트", nation: "ming", age: 20, st: { nav: 50, trade: 100, gun: 50 } }; s.tavern[0] = o;
   const r = G.Officer.hire(s, 0, "purser"); assert(r.ok && s.officers.purser === o && r.fee >= G.BAL.officer.minFee);
   const d1 = G.State.derived(s);
-  assert(Math.abs(d1.tradeBonus - d0.tradeBonus - 0.25) < 1e-9, "bonus");
+  assert(Math.abs(d1.tradeBonus - d0.tradeBonus - 0.5) < 1e-9, "bonus");
   assert(G.Officer.wage(s, 1000) === 80 && G.Officer.wage(s, -5) === 0);
   assert(G.Trade.estimate(s).goldPerSec > e0, "net gain");
   s.tavern[0] = { name: "나", nation: "malay", age: 30, st: { nav: 60, trade: 10, gun: 10 } }; G.Officer.hire(s, 0, "nav");

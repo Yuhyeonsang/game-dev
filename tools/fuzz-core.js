@@ -12,7 +12,7 @@ const check = (where) => {
   if (!Number.isFinite(s.gold) || s.gold < 0) errs.push('gold ' + s.gold);
   if (!Number.isInteger(s.supplies) || s.supplies < 0) errs.push('supplies ' + s.supplies);
   if (s.party.some(id => s.office.includes(id))) errs.push('party∩office');
-  if (s.party.length > G.BAL.crew.slots || s.office.length > G.BAL.crew.officeSlots) errs.push('slots');
+  if ((s.roster || []).length > G.BAL.officer.rosterMax) errs.push('roster');
   for (const k in s.demand) if (!(s.demand[k] >= G.BAL.market.floor - 1e-9 && s.demand[k] <= 1)) errs.push('demand ' + k + s.demand[k]);
   const e = G.Trade.estimate(s); if (!Number.isFinite(e.goldPerSec) || e.goldPerSec < 0) errs.push('estimate');
   if (errs.length) { bad++; if (bad < 10) console.log(where, errs.join(', ')); }
@@ -20,9 +20,9 @@ const check = (where) => {
 for (let i = 0; i < N; i++) {
   const a = Math.floor(rnd() * 9);
   if (a === 0) G.State.upgradeShip(s, pick(Object.keys(s.ship)));
-  else if (a === 1) { s.gold += 2000; s.supplies += 10; G.State.recruit(s, pick(crew)); }
-  else if (a === 2) G.State.assign(s, pick(crew), pick(['party', 'office']));
-  else if (a === 3) G.State.promote(s, pick(crew));
+  else if (a === 1) { s.gold += 2000; s.supplies += 10; s.quest = Math.max(s.quest || 0, G.BAL.officer.afterQuest); G.Officer.tick(s, 30); if ((s.tavern || []).length) G.Officer.hire(s, Math.floor(rnd() * s.tavern.length)); }
+  else if (a === 2) { if ((s.roster || []).length) G.Officer.assign(s, Math.floor(rnd() * s.roster.length), pick(G.BAL.officer.posts).id); }
+  else if (a === 3) { if (rnd() < 0.5) G.Officer.unassign(s, pick(G.BAL.officer.posts).id); else if ((s.roster || []).length) G.Officer.dismiss(s, Math.floor(rnd() * s.roster.length)); }
   else if (a === 4) { const r = [pick(ports), pick(ports), pick(ports)].slice(0, 2 + Math.floor(rnd() * 2)); G.Sim.setRoute(s, r); }
   else if (a === 5) G.Sim.tick(s, rnd() * 120);
   else if (a === 6) {

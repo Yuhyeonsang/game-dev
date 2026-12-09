@@ -6,12 +6,12 @@ G.Quest = {
   // tab = 목표 줄을 탭했을 때 열 탭. 보상은 경제(SPEC 3.8) 기준 소액 — 다음 구매를 앞당기는 정도
   list: [
     { id: 'hold1',   text: '화물칸 확장 1단계',   tab: 'ship',   reward: { gold: 150, supplies: 2 }, done: s => s.ship.hold >= 1 },
-    { id: 'fighter', text: '전투원 동료 영입',    tab: 'crew',   reward: { gold: 200, supplies: 2 }, done: s => Object.keys(s.crew).some(id => G.DATA.crewById[id] && G.DATA.crewById[id].role === 'fighter') },
+    { id: 'fighter', text: '주점에서 선원 1명 고용',    tab: 'crew',   reward: { gold: 200, supplies: 2 }, done: s => (s.roster || []).length + Object.values(s.officers || {}).filter(Boolean).length >= 1 }, // 2026-12-09 옛 동료 폐지
     { id: 'cannon1', text: '대포 증설 1단계',                    tab: 'ship',   reward: { gold: 200, supplies: 3 }, done: s => s.ship.cannon >= 1 },
     { id: 'tryexp',  text: '해적 해역 원정 도전 (결과 무관)',  tab: 'voyage', reward: { gold: 150, supplies: 3 }, done: s => s.stats.expeditions >= 1 },
     { id: 'clear1',  text: '위험도 1에서 해적 기함 격침',        tab: 'voyage', reward: { gold: 500, supplies: 5 }, done: s => ((s.zoneLv || {}).pirate_sea || 0) >= 1 },
     { id: 'route',   text: '항로 편집: 예상 수익을 비교해 새 항로 저장', tab: 'voyage', reward: { gold: 300, supplies: 5 }, done: s => (s.stats.routeEdits || 0) >= 1 },
-    { id: 'promote', text: '동료 1명 승급 (Lv.2)',               tab: 'crew',   reward: { gold: 800, supplies: 5 }, done: s => Object.values(s.crew).some(m => m.lv >= 2) },
+    { id: 'promote', text: '선원 3명을 직책에 앉히기',            tab: 'crew',   reward: { gold: 800, supplies: 5 }, done: s => Object.values(s.officers || {}).filter(Boolean).length >= 3 },
     // 2026-12-09: 새 요소 알려 주기 (목록 끝에 붙여 기존 저장의 진행 번호가 밀리지 않게)
     { id: 'flot',    text: '지도에 떠다니는 화물 상자를 탭해서 줍기', tab: null, reward: { gold: 300, supplies: 3 }, done: s => (s.stats.flotsam || 0) >= 1 || !!(s.settings && s.settings.quiet) },
   ],

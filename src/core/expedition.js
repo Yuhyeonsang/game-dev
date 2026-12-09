@@ -472,10 +472,7 @@ G.Exp = {
       if (!s.firstClear[X.zone]) {
         s.firstClear[X.zone] = true;
         const cid = G.DATA.zoneById[X.zone].firstClearCrew;
-        if (cid && !s.crew[cid]) {
-          s.crew[cid] = { lv: 1 }; r.newCrew = cid;
-          G.State.autoPlace(s, cid);
-        }
+        if (cid && G.State.special(s, cid)) r.newCrew = cid; // 특수 선원 (명인)
       }
     } else if (how === 'retreat' || how === 'escape') {
       r.gold = X.loot.gold; r.supplies = X.loot.supplies;

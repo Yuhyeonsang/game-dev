@@ -1,7 +1,7 @@
 // 원정 봇 승률 표. 사용: node tools/sim-bot.js [판 수] [숙련도 0~1] [위험도]
 // 원정 봇: 가까운 적을 옆구리에 두도록 조타, 낙하 원 회피, 돛/노 자동 선택
 const path=require('path');const root=require('path').join(__dirname,'..');
-for (const f of ['data/sea','core/routes','core/trade','core/state','core/sim','core/expedition']) require(path.join(root,'src',f+'.js'));
+for (const f of ['data/sea','core/routes','core/trade','core/state','core/officer','core/sim','core/expedition']) require(path.join(root,'src',f+'.js'));
 const G=globalThis.G;
 function botInput(X,skill){
   const P=X.p;let mx=0,my=0,dash=false;
@@ -29,9 +29,9 @@ function run(setup,skill,seed){const s=G.State.create(0);s.seed=seed;setup(s);s.
   const X=s.exp;return {res:X.done,t:X.t,hp:X.p.hp/X.p.maxHp,kills:X.kills,flag:X.flagDown};}
 const setups={
  'lv0':s=>{},
- 'early(hull1 cannon1 +bau1)':s=>{s.ship.hull=1;s.ship.cannon=1;s.crew.bau={lv:1};s.party=['bau'];},
- 'mid(h3 c3 s2 +bau2 luis2)':s=>{Object.assign(s.ship,{hull:3,cannon:3,sail:2});s.crew.bau={lv:2};s.crew.luis={lv:2};s.party=['bau','luis'];},
- 'late(h6 c6 s5 bau4 luis4 heuksu3)':s=>{Object.assign(s.ship,{hull:6,cannon:6,sail:5});s.crew.bau={lv:4};s.crew.luis={lv:4};s.crew.heuksu={lv:3};s.party=['bau','luis','heuksu'];},
+ 'early(hull1 cannon1 +2 sailors)':s=>{s.ship.hull=1;s.ship.cannon=1;s.roster=Array.from({length:2},(_,i)=>G.Officer.clean({name:'s'+i,nation:'ming',age:25,grade:0,st:{nav:40,trade:40,gun:40,fix:40}}));},
+ 'mid(h3 c3 s2 +6 sailors)':s=>{Object.assign(s.ship,{hull:3,cannon:3,sail:2});s.roster=Array.from({length:5},(_,i)=>G.Officer.clean({name:'s'+i,nation:'ming',age:25,grade:0,st:{nav:40,trade:40,gun:50,fix:40}}));s.officers.gunner=Array.from({length:1},(_,i)=>G.Officer.clean({name:'s'+i,nation:'ming',age:25,grade:0,st:{nav:40,trade:40,gun:55,fix:40}}))[0];},
+ 'late(h6 c6 s5 10 sailors)':s=>{Object.assign(s.ship,{hull:6,cannon:6,sail:5});s.roster=Array.from({length:8},(_,i)=>G.Officer.clean({name:'s'+i,nation:'ming',age:25,grade:0,st:{nav:40,trade:40,gun:55,fix:40}}));s.officers.gunner=Array.from({length:1},(_,i)=>G.Officer.clean({name:'s'+i,nation:'ming',age:25,grade:0,st:{nav:40,trade:40,gun:80,fix:40}}))[0];s.officers.carpenter=Array.from({length:1},(_,i)=>G.Officer.clean({name:'s'+i,nation:'ming',age:25,grade:0,st:{nav:40,trade:40,gun:50,fix:40}}))[0];},
 };
 const N=+process.argv[2]||30,skill=+process.argv[3]||0.8,LV=+process.argv[4]||1;
 for(const k in setups){let fails=0,w=0,flag=0,t=0,hp=0,kills=0;for(let i=0;i<N;i++){Math.random=(()=>{let x=i*9301+49297;return()=>((x=(x*9301+49297)%233280)/233280);})();const r=run(setups[k],skill,1000+i*77);if(r.res==='clear')w++;if(r.res==='fail')fails++;if(r.flag)flag++;t+=r.t;hp+=r.res==='clear'?r.hp:0;kills+=r.kills;}

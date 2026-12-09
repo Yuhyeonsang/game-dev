@@ -3,8 +3,8 @@ const path=require('path');const root=require('path').join(__dirname,'..');const
 for (const f of ['data/sea','core/routes','core/trade','core/state','core/officer','core/sim','core/expedition','core/quest']) require(path.join(root,'src',f+'.js'));
 const G=globalThis.G;const s=G.State.create(0);let t=0;const log=[];const mark={};
 function tryBuy(){const opts=[];for(const k of ['hold','sail','hull','cannon'])if(s.ship[k]<10)opts.push(['up',k,G.State.upgradeCost(s.ship[k]).gold]);
- for(const c of G.DATA.crew)if(!c.special&&!s.crew[c.id])opts.push(['rec',c.id,c.cost]);
- for(const id in s.crew)if(s.crew[id].lv<5)opts.push(['pro',id,G.State.promoteCost(s.crew[id].lv).gold]);
+ 
+
  opts.sort((a,b)=>a[2]-b[2]);
  for(const o of opts){const r=o[0]==='up'?G.State.upgradeShip(s,o[1]):o[0]==='rec'?G.State.recruit(s,o[1]):G.State.promote(s,o[1]);if(r.ok){log.push(`${(t/60).toFixed(1)}m ${o[0]} ${o[1]} -> g/min=${(G.Trade.estimate(s).goldPerSec*60).toFixed(0)}`);return true;}}return false;}
 const RT=[['ningbo','nagasaki'],['nagasaki','quanzhou','ningbo'],['nagasaki','quanzhou','malacca','ningbo'],['nagasaki','ningbo','malacca','quanzhou']];

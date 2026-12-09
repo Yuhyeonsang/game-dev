@@ -69,14 +69,14 @@ G.DATA = {
     { id: 'malay', name: '말레이', icon: '🌴', strong: 'nav',   names: ['하산', '아마드', '라자', '이스칸', '무사'] },
   ],
 
-  // ── 동료 (TEMP 이름·수치) ── 영구 소장 원칙: 영입한 동료는 사라지지 않음 ──
-  // trade = 레벨당 교역 차익 보너스, fire = 레벨당 화력, hp = 레벨당 내구도
+  // ── 옛 동료 (2026-12-09 폐지: 주점 선원으로 통합). 예전 저장의 동료를 같은 이름의 선원으로 바꿀 때만 씀 ──
+  // conv = 바뀔 선원의 출신·강한 능력치
   crew: [
-    { id: 'jinseo',  name: '진서',   role: 'merchant', cost: 400, trade: 0.10, desc: '꼼꼼한 장부 담당' },
-    { id: 'bau',     name: '바우',   role: 'fighter',  cost: 600, fire: 2, hp: 15, desc: '힘센 포수' },
-    { id: 'aya',     name: '아야',   role: 'merchant', cost: 1800, trade: 0.15, desc: '항구마다 단골이 있는 상인' },
-    { id: 'luis',    name: '루이스', role: 'fighter',  cost: 2400, fire: 3, hp: 20, desc: '노련한 검객' },
-    { id: 'heuksu',  name: '흑수',   role: 'fighter',  cost: null, special: true, fire: 4, hp: 30, desc: '해적 해역 첫 돌파 보상 (특수 동료)' },
+    { id: 'jinseo',  name: '진서',   role: 'merchant', nation: 'ming', strong: 'trade', cost: 400, trade: 0.10, desc: '꼼꼼한 장부 담당' },
+    { id: 'bau',     name: '바우',   role: 'fighter', nation: 'malay', strong: 'gun', cost: 600, fire: 2, hp: 15, desc: '힘센 포수' },
+    { id: 'aya',     name: '아야',   role: 'merchant', nation: 'japan', strong: 'trade', cost: 1800, trade: 0.15, desc: '항구마다 단골이 있는 상인' },
+    { id: 'luis',    name: '루이스', role: 'fighter', nation: 'malay', strong: 'gun', cost: 2400, fire: 3, hp: 20, desc: '노련한 검객' },
+    { id: 'heuksu',  name: '흑수',   role: 'fighter', nation: 'ming', strong: 'gun', cost: null, special: true, fire: 4, hp: 30, desc: '해적 해역 첫 돌파 보상 (특수 동료)' },
   ],
 
   // ── 함선 강화 항목 ──
@@ -134,8 +134,12 @@ G.BAL = {
   ], with: 1.2, against: 0.9, harvestMul: 0.85, offMul: 1.1 },
   // 간부(고용 선원) 2026-12-09: 자리 효과 = 능력치/100 × max. 급여 = 정산 차익 × wageRate × 능력치/100
   // 고용비 = 지금 수입 feeMin분치 × 능력치/100. 일한 시간 1시간마다 그 자리 능력치 +growPerHour
-  officer: { afterQuest: 4, first: 20, refresh: 600, candidates: 3, stat: [20, 60], natBonus: 15, age: [18, 35],
-    wageRate: 0.08, feeMin: 20, minFee: 300, growPerHour: 1,
+  // 배에 탄 선원 (2026-12-09 옛 동료 대신): 내 선원 전원(직책 + 선원실)이 원정에 함께 탐
+  // 한 명마다 내구도 +hp, 포술 능력치 합 × fire 만큼 화력, gunsEvery명마다 현당 포 +1, 교역 능력치 합 × trade 만큼 교역 차익(선원실 인원만)
+  // 포술장: 현당 포 +1 + floor(포술/gunnerGunsPer), 재장전 단계 = 포술/gunnerReloadPer
+  aboard: { hp: 25, fire: 0.08, gunsEvery: 2, trade: 0.003, gunnerGunsPer: 40, gunnerReloadPer: 5 },
+  officer: { afterQuest: 1, first: 20, refresh: 600, candidates: 3, stat: [20, 60], natBonus: 15, age: [18, 35],
+    wageRate: 0.08, feeMin: 8, minFee: 200, growPerHour: 1,
     // 2026-12-09 주점 뽑기: 등급(확률·능력치 범위), 다시 둘러보기 비용 = max(rollMin, 근해 수입 rollIncomeMin분치) × rollGrowth^(이번 손님 뒤 돌린 횟수), 무료 갱신(refresh) 때 초기화
     grades: [{ id: 'common', name: '일반', stars: 1, p: 0.72, stat: [20, 60] }, { id: 'skilled', name: '숙련', stars: 2, p: 0.24, stat: [40, 75] }, { id: 'master', name: '명인', stars: 3, p: 0.04, stat: [60, 90] }],
     rollMin: 100, rollIncomeMin: 1.5, rollGrowth: 1.5, ageMax: 50, rosterMax: 8, // rosterMax = 자리에 없는 내 선원 최대 수
@@ -143,7 +147,7 @@ G.BAL = {
     hoursPerYear: 12, peak: 45, decline: 55, declinePerHour: 1, retire: 65,
     posts: [
       { id: 'nav',    name: '항해사', icon: '🧭', stat: 'nav',   max: 0.2,  eff: '근해 항해 속도' },
-      { id: 'purser', name: '회계사', icon: '📒', stat: 'trade', max: 0.25, eff: '교역 차익' },
+      { id: 'purser', name: '회계사', icon: '📒', stat: 'trade', max: 0.5, eff: '교역 차익' },
       { id: 'gunner', name: '포술장', icon: '💥', stat: 'gun',   max: 0.3,  eff: '원정 화력' },
       { id: 'carpenter', name: '수리공', icon: '🔨', stat: 'fix', max: 0.012, eff: '원정 중 선체 수리 (초당 체력 %)' },
     ] },
@@ -241,8 +245,9 @@ G.DATA.title = s => { let t = 0; G.DATA.titles.forEach((x, i) => { if (x.ok(s)) 
 
 // ── 업데이트 소식 (이전 저장으로 들어올 때 한 번). 내용을 바꾸면 ver를 올림 ──
 G.DATA.notes = {
-  ver: 5, // 2026-12-09 (2: 계약 게시판, 3: 간부, 4: 선원 고용·파손·랭킹, 5: 새 화풍)
+  ver: 6, // 2026-12-09 (2: 계약 게시판, 3: 간부, 4: 선원 고용·파손·랭킹, 5: 새 화풍, 6: 동료→선원 통합)
   items: [
+    '<b>⚓ 선원 하나로</b>: 예전 동료(영입·승급·상관·승선)는 없어지고 주점 선원으로 합쳤어요. 고용한 선원은 모두 배에 타서 내구도·화력·포 수를 올리고, 직책에 앉히면 그 능력이 더 크게 들어가요',
     '<b>🎨 새 화풍</b>: 해전·항구·주점이 로우폴리 쿼터뷰로 바뀌었어요. 선원도 입체 캐릭터 (머리·몸·옷·모자·수염이 랜덤, 나이 들면 머리가 세고 허리가 굽어요)',
     '<b>🍺 주점</b>: [함대] 탭에서 선원을 고용해 항해사·회계사·포술장·🔨수리공 자리에 앉히세요. 등급·나이·생김새가 랜덤, 마음에 안 들면 🎲 다시 둘러보기. 나이가 들면 늙고 65세에 은퇴',
     '<b>💥 해전</b>: 포가 한 문씩 연달아 나가고, 맞은 배는 구멍·연기·불이 나며 돛이 찢기고 돛대가 꺾여요. 수리공이 고쳐요',

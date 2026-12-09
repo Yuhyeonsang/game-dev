@@ -40,6 +40,15 @@
 
 <!-- ▼ 새 항목은 이 줄 바로 아래에 추가 ▼ -->
 
+### [2026-12-09 밤 7] 작성자: Claude (그림 에셋 화풍 전환 1단계: 해전)
+
+- 사용자 결정: 화풍을 다른 스레드 데모(https://claude.ai/artifact/5ey2gDws5icN4qpWsnYQjy)처럼 Kenney CC0 로우폴리 쿼터뷰로 통일(해전 → 주점 → 항구)
+- 에셋: `assets/kenney/atlas.png`(데모의 아틀라스 그대로), 좌표 `src/data/atlas.js`(G.ATLAS), 라이선스 `assets/kenney/LICENSE.txt`. 앱 빌드(`tools/build-www.js`)가 assets 폴더도 복사
+- `src/ui/art.js`(G.Art): 아틀라스 불러오기, 8방향 범선(`dirOf`: 3=오른쪽 5=아래 7=왼쪽 1=위), 파손(돛 구멍은 그림을 뚫음·그을림·30% 아래 돛대 꼭대기 없어짐·연기/불 스프라이트), 폭발 `boom`, 연기 `puff`. 아틀라스가 안 불러지면 예전 코드 그림으로 그림
+- 해전: 내 배 gal007(흰 돛), 적 범선·기함 gal003(검은 돛, 기함은 크게), 돌격선 gal028(노배). gal001은 배가 아니라 해안 포대 건물(항구에 쓸 것). 명중·격침·포구 효과가 스프라이트
+- 미리보기: 아틀라스가 커서 인라인 미리보기 대신 `python -m http.server 8765` 후 브라우저로 확인
+- 다음: 주점·항구(근해 지도)를 같은 화풍으로
+
 ### [2026-12-09 밤 6] 작성자: Claude (선원 고용·주점 화면·나이)
 
 - 사용자 방침: 간부를 따로 뽑지 않고 주점에서 '선원'을 고용 → 내 선원(`s.roster`, 최대 `rosterMax` 8) → 직책 자리(`s.officers[post]`)에 배치·교체·내리기(`G.Officer.hire/assign/unassign/dismiss`). 모든 직책이 같은 방식

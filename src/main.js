@@ -33,6 +33,7 @@ G.App = {
     const now = Date.now();
     const main = G.Storage.load(), bak = G.Storage.loadBackup();
     this.s = (main && G.State.deserialize(main)) || (bak && G.State.deserialize(bak)) || G.State.create(now);
+    if (G.Art) G.Art.load();
     G.Render.setup(document.getElementById('cv'));
     G.Input.init(document.getElementById('cv'), this);
     G.Hud.init(this);

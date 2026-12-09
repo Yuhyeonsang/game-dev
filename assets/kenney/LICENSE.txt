@@ -1,0 +1,5 @@
+These sprites come from Kenney (www.kenney.nl) asset packs, released under Creative Commons Zero (CC0 1.0):
+Pirate Pack, Isometric Tiles Base, Isometric Nature, Smoke Particles, Explosion Pack, Tiny Town, Tiny Dungeon.
+CC0: free for personal and commercial use, modification allowed, attribution not required (credit "Kenney" is appreciated).
+https://creativecommons.org/publicdomain/zero/1.0/
+atlas.png packs the needed sprites into one image; coordinates are in src/data/atlas.js.

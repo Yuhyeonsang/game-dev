@@ -685,7 +685,10 @@ G.Render = {
         c.globalAlpha = blink ? 0.55 : 1;
         const lk = this.myLook(s);
         const rl = P.roll || 0, hx = Math.sin(P.ang) * rl * 2.4, hy = -Math.cos(P.ang) * rl * 2.4; // 포 반동: 쏜 반대쪽으로 살짝 밀렸다 돌아옴
-        this.ship(c, 'me', P.x + hx, P.y + hy, P.ang + rl * 0.05, 17 + lk.grow, lk.hull, lk.sail, time,
+        if (G.Art && G.Art.ready) { // 그림 에셋 범선 (흰 돛)
+          G.Art.ship(c, 'gal007', P.x + hx, P.y + hy, P.ang, (17 + lk.grow) * 3.8, time, { scars: P.scars, hpK: P.hp / P.maxHp });
+          if (P.fixing && Math.floor(time * 3) % 2 === 0) this.text(c, '🔨', P.x + 18, P.y - 46, '#fff', 13, 'center', false);
+        } else this.ship(c, 'me', P.x + hx, P.y + hy, P.ang + rl * 0.05, 17 + lk.grow, lk.hull, lk.sail, time,
           Object.assign({}, lk, { ref: P.speed, sails: P.sailK, oars: 1 - P.sailK, wind: Wd.ang, guns: P.guns, swell: P.swell, scars: P.scars, hpK: P.hp / P.maxHp, fixing: P.fixing }));
         // 현측 재장전 게이지: 배 양옆 짧은 막대 (가득 차면 금색 = 그 현이 쏠 준비됨)
         const fx2 = Math.cos(P.ang), fy2 = Math.sin(P.ang);
@@ -708,6 +711,7 @@ G.Render = {
             c.beginPath(); c.moveTo(e.x, e.y); c.lineTo(e.x + Math.cos(e.ang) * L, e.y + Math.sin(e.ang) * L); c.stroke(); c.setLineDash([]);
             if (e.st === 'windup') this.text(c, '!', e.x, e.y - 26, '#ff5a3c', 20, 'center', true);
           }
+          if (G.Art && G.Art.ready) G.Art.ship(c, 'gal028', e.x, e.y, e.ang, 13 * 3.0, time, { scars: e.scars, hpK: e.hp / e.maxHp, flash: e.flash > 0 }); else
           this.ship(c, 'e' + e.id, e.x, e.y, e.ang, 13, e.flash > 0 ? '#ffffff' : '#3a2418', '#2a2724', time,
             { ref: 60, wind: Wd.ang, guns: 1, masts: 1, sails: 0, oars: 1, oarN: 5, len: 1.15, flag: '#c22', trim: '#c22', scars: e.scars, hpK: e.hp / e.maxHp });
           const bw = e.r * 2, top = e.y - e.r * 2.1;
@@ -715,6 +719,7 @@ G.Render = {
           c.fillStyle = '#ff6b5a'; c.fillRect(e.x - bw / 2, top, bw * Math.max(0, e.hp / e.maxHp), 4);
           continue;
         }
+        if (G.Art && G.Art.ready) G.Art.ship(c, 'gal003', e.x, e.y, e.ang, (big ? 23 * 3.8 : 14 * 3.4), time, { scars: e.scars, hpK: e.hp / e.maxHp, flash: e.flash > 0 }); else
         this.ship(c, 'e' + e.id, e.x, e.y, e.ang, big ? 23 : 14, e.flash > 0 ? '#ffffff' : (big ? '#4a1c1c' : '#5a3a26'), big ? '#b52a2a' : '#2a2724', time,
           Object.assign({ ref: 40, wind: Wd.ang, guns: big ? 4 : 2, masts: big ? 3 : 1, flag: '#111', scars: e.scars, hpK: e.hp / e.maxHp },
             big ? { len: 1.2, castle: true, top: true, trim: '#b8902a', pennant: true, lamp: (X.lv || 1) >= 5 } : {})); // 기함: 높은 고물 성채·윗돛·금빛 띠 (위험도 5+ 등불)
@@ -737,7 +742,8 @@ G.Render = {
     for (const fx of X.fx) {
       const k = fx.t / fx.life;
       if (fx.type === 'splash') {
-        if (fx.hit) {
+        if (fx.hit && G.Art && G.Art.ready) G.Art.boom(c, 'sexp', fx.x, fx.y - 6, 38, k);
+        else if (fx.hit) {
           c.fillStyle = `rgba(255,150,60,${1 - k})`; c.beginPath(); c.arc(fx.x, fx.y, 6 + k * 12, 0, Math.PI * 2); c.fill();
           c.fillStyle = `rgba(120,78,40,${1 - k})`; // 나무 파편
           for (let i = 0; i < 5; i++) {
@@ -750,6 +756,7 @@ G.Render = {
         if (!fx.hit && !fx.rock) { c.fillStyle = `rgba(235,250,255,${0.8 * (1 - k)})`; c.fillRect(fx.x - 1.5, fx.y - 14 * Math.sin(k * Math.PI), 3, 14 * Math.sin(k * Math.PI)); }
       } else if (fx.type === 'muzzle' && fx.one) { // 한 문씩: 불꽃 + 바깥으로 퍼지며 떠오르는 포연
         const ca = Math.cos(fx.ang), sa = Math.sin(fx.ang);
+        if (G.Art && G.Art.ready) { if (fx.t < 0.08) G.Art.boom(c, 'pexp', fx.x + ca * 5, fx.y + sa * 5, 14, fx.t / 0.3); G.Art.puff(c, fx.x + ca * (4 + k * 14), fx.y + sa * (4 + k * 14) - k * 10, 10 + k * 16, k, 0.75 * (1 - k)); continue; }
         if (fx.t < 0.07) { c.fillStyle = `rgba(255,214,120,${1 - fx.t / 0.07})`; c.beginPath(); c.arc(fx.x + ca * 4, fx.y + sa * 4, 4.5, 0, Math.PI * 2); c.fill(); }
         for (let i = 0; i < 3; i++) {
           const d = 3 + k * (10 + i * 6), r = 2.5 + k * (6 + i * 2);
@@ -767,6 +774,7 @@ G.Render = {
         this.text(c, fx.text, fx.x, fx.y - 10 - k * 22, `rgba(255,233,168,${1 - k * k})`, 12, 'center', true);
         c.strokeStyle = `rgba(255,233,168,${1 - k})`; c.lineWidth = 2; c.beginPath(); c.arc(fx.x, fx.y, 8 + k * 14, 0, Math.PI * 2); c.stroke();
       } else if (fx.type === 'sink') {
+        if (G.Art && G.Art.ready) G.Art.boom(c, 'sexp', fx.x, fx.y - 10, fx.big ? 90 : 55, Math.min(1, k * 1.6));
         c.fillStyle = `rgba(255,150,60,${1 - k})`; c.beginPath(); c.arc(fx.x, fx.y, (fx.big ? 30 : 16) * (0.5 + k), 0, Math.PI * 2); c.fill();
         if (fx.gold > 0) {
           this.text(c, '+' + fx.gold, fx.x, fx.y - 18 - k * 20, '#ffd27a', 12, 'center', true);

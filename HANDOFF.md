@@ -40,6 +40,12 @@
 
 <!-- ▼ 새 항목은 이 줄 바로 아래에 추가 ▼ -->
 
+### [2026-12-09 밤 3] 작성자: Claude (main 상시 허락, 업데이트 기록 엑셀)
+
+- 사용자 상시 지시: 끝나고 테스트한 작업은 묻지 말고 main에 올리고 변경 내용만 알려 줄 것
+- 업데이트 기록: `python tools/update_log.py` → 루트 `업데이트기록.xlsx`(요약 시트 + 날짜별 시트, origin/main 커밋 기준, '문서'로 시작하는 커밋 제외). main에 올릴 때마다 다시 만들어 커밋. 커밋 메시지는 "분류: 내용" 한국어로
+- 라이브 확인 결과: 익명 로그인이 `auth/admin-restricted-operation` → Firebase 콘솔에서 익명 로그인이 아직 꺼져 있음(사용자에게 요청). 그 뒤 클라우드 저장 확인 → 주간 랭킹
+
 ### [2026-12-09 밤 2] 작성자: Claude (Firebase 시작 — 진행 중)
 
 - 사용자가 Firebase 프로젝트 생성: projectId `game1-f1a85`, 웹 앱 `game1`. 웹 설정값(공개 값)은 `src/net/cloud.js`의 cfg. 사용자가 Google·익명 로그인, 승인 도메인 `yuhyeonsang.github.io`, Firestore(서울, 프로덕션 모드) 켜는 중

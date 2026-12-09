@@ -567,7 +567,8 @@ G.Render = {
       c.setLineDash(on ? [10, 7] : [4, 7]); c.lineDashOffset = on ? -time * 18 : 0;
       c.strokeStyle = on ? '#ffd27a' : open ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.12)'; c.lineWidth = on ? 3 : 2;
       c.beginPath(); P.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.stroke();
-      if (!on && open && this.cam.z > 0.4) { const k = Math.floor((P.length - 1) / 2), m = P.length % 2 ? P[k] : { x: (P[k].x + P[k + 1].x) / 2, y: (P[k].y + P[k + 1].y) / 2 }; this.text(c, l.days + '일', m.x, m.y, 'rgba(255,255,255,.6)', 10); }
+      if (!on && open && this.cam.z > 0.4) { const k = Math.floor((P.length - 1) / 2), m = P.length % 2 ? P[k] : { x: (P[k].x + P[k + 1].x) / 2, y: (P[k].y + P[k + 1].y) / 2 }; const fa = G.Routes.seasonFx(l, l.a, l.b), fb = G.Routes.seasonFx(l, l.b, l.a), pc = f => (f.mul > 1 ? '+' : '') + Math.round((f.mul - 1) * 100) + '%';
+        this.text(c, l.days + '일' + (fa ? ' ' + fa.icon + (fb && fb.mul !== fa.mul ? (G.DATA.portById[l.a].lon > G.DATA.portById[l.b].lon ? '←' : '→') + pc(fa) : pc(fa)) : ''), m.x, m.y, fa ? '#bfe3ff' : 'rgba(255,255,255,.6)', 10); }
     }
     // 위험 해역 연결(빨간 점선)
     for (const z of D.zones) {

@@ -13,8 +13,18 @@ G.Routes = {
     for (const l of G.DATA.lanes) { if (l.a === a && l.b === b) return l.pts; if (l.a === b && l.b === a) return l.pts.slice().reverse(); }
     return [G.DATA.portById[a], G.DATA.portById[b]];
   },
+  // 계절 배율: 이 항로를 from → to로 갈 때 (계절풍·태풍철). 효과 없으면 null
+  seasonFx(l, from, to) {
+    const T = G.Trade; if (!T || T._noSeason || !G.BAL.monsoon) return null;
+    const id = T.season().id, M = G.BAL.monsoon;
+    if (l.typhoon && id === 'summer') return { mul: M.typhoon, icon: '🌀' };
+    if (!l.monsoon) return null;
+    const west = G.DATA.portById[to].lon < G.DATA.portById[from].lon, fastWest = id === 'summer' || id === 'autumn';
+    return west === fastWest ? { mul: M.fast, icon: '🌬️' } : { mul: M.slow, icon: '🌬️' };
+  },
+  sdays(l, from, to) { const f = this.seasonFx(l, from, to); return f ? l.days * f.mul : l.days; },
   laneDays(a, b) {
-    for (const l of G.DATA.lanes) if ((l.a === a && l.b === b) || (l.a === b && l.b === a)) return l.days;
+    for (const l of G.DATA.lanes) if ((l.a === a && l.b === b) || (l.a === b && l.b === a)) return this.sdays(l, a, b);
     return null;
   },
 
@@ -22,8 +32,8 @@ G.Routes = {
     const out = [];
     for (const l of G.DATA.lanes) {
       if (!this.isOpen(l.a) || !this.isOpen(l.b)) continue;
-      if (l.a === id) out.push({ id: l.b, days: l.days });
-      else if (l.b === id) out.push({ id: l.a, days: l.days });
+      if (l.a === id) out.push({ id: l.b, days: this.sdays(l, l.a, l.b) });
+      else if (l.b === id) out.push({ id: l.a, days: this.sdays(l, l.b, l.a) });
     }
     return out;
   },

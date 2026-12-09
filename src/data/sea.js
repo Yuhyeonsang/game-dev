@@ -54,19 +54,19 @@ G.DATA = {
 
   // ── 항로 ── 항구 사이 연결선. days 없으면 거리로 계산. via = 땅을 돌아가는 경유점 [경도, 위도]
   lanes: [
-    { a: 'ningbo',   b: 'nagasaki', days: 4 },
+    { a: 'ningbo',   b: 'nagasaki', days: 4, typhoon: true },
     { a: 'ningbo',   b: 'quanzhou', days: 3, via: [[121.2, 27.5], [120.2, 25.9]] },
-    { a: 'quanzhou', b: 'nagasaki', days: 5 },
+    { a: 'quanzhou', b: 'nagasaki', days: 5, typhoon: true },
     { a: 'quanzhou', b: 'malacca',  days: 8, via: [[110.2, 12.5], [105.8, 5.0], [104.5, 1.3]] },
     { a: 'nagasaki', b: 'busan' },
     { a: 'ningbo',   b: 'busan' },
     { a: 'nagasaki', b: 'sakai', via: [[129.7, 31.3], [131.9, 30.9], [133.2, 32.3], [135.0, 33.6]] },
     { a: 'nagasaki', b: 'naha' },
     { a: 'ningbo',   b: 'naha' },
-    { a: 'naha',     b: 'manila', via: [[123.0, 19.2], [120.3, 19.0], [119.5, 16.5], [120.2, 14.6]] },
+    { a: 'naha',     b: 'manila', typhoon: true, via: [[123.0, 19.2], [120.3, 19.0], [119.5, 16.5], [120.2, 14.6]] },
     { a: 'quanzhou', b: 'guangzhou', via: [[117.8, 23.5], [115.6, 22.4], [114.0, 22.0]] },
     { a: 'guangzhou', b: 'macau' },
-    { a: 'macau',    b: 'manila', via: [[120.2, 14.6]] },
+    { a: 'macau',    b: 'manila', typhoon: true, via: [[120.2, 14.6]] },
     { a: 'quanzhou', b: 'manila', via: [[119.4, 16.5], [120.2, 14.6]] },
     { a: 'macau',    b: 'hoian', via: [[111.8, 18.0]] },
     { a: 'hoian',    b: 'ayutthaya', via: [[109.6, 12.2], [107.2, 9.6], [104.6, 8.0], [102.2, 10.6], [100.9, 12.6]] },
@@ -78,10 +78,10 @@ G.DATA = {
     { a: 'malacca',  b: 'banten', via: [[104.5, 1.3], [105.2, 0.0], [106.6, -3.0]] },
     { a: 'brunei',   b: 'banten', via: [[110.2, 3.0], [108.2, 1.0], [108.2, -3.5]] },
     { a: 'ternate',  b: 'banten', via: [[127.2, -1.6], [123.6, -5.6], [115.0, -5.4], [109.0, -5.4]] },
-    { a: 'malacca',  b: 'aceh', via: [[101.0, 2.8], [99.6, 4.4], [97.6, 6.1]] },
-    { a: 'aceh',     b: 'colombo' },
-    { a: 'colombo',  b: 'calicut', via: [[77.6, 7.3], [76.0, 9.0]] },
-    { a: 'calicut',  b: 'goa', via: [[74.6, 12.0], [73.5, 14.5]] },
+    { a: 'malacca',  b: 'aceh', monsoon: true, via: [[101.0, 2.8], [99.6, 4.4], [97.6, 6.1]] },
+    { a: 'aceh',     b: 'colombo', monsoon: true },
+    { a: 'colombo',  b: 'calicut', monsoon: true, via: [[77.6, 7.3], [76.0, 9.0]] },
+    { a: 'calicut',  b: 'goa', monsoon: true, via: [[74.6, 12.0], [73.5, 14.5]] },
   ],
 
   // ── 위험 해역 1곳 (TEMP) ─────────────────────────────────────────
@@ -157,6 +157,8 @@ G.DATA = {
 
 // ── 밸런스 수치 (전부 TEMP) ──────────────────────────────────────────
 G.BAL = {
+  // 계절 항로 (2026-12-10, 게임용 각색): monsoon 항로(인도양)는 여름·가을에 서쪽행 ×fast·동쪽행 ×slow, 겨울·봄엔 반대. typhoon 항로(동아시아)는 여름에 ×typhoon
+  monsoon: { fast: 0.8, slow: 1.2, typhoon: 1.25 },
   // 구역 개방: 해적 해역(pirate_sea) 위험도 need를 제압하면 그 구역 항구가 열림 (2026-12-10 넓은 지도)
   areas: [
     { id: 1, name: '동중국해', need: 0 },

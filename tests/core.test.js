@@ -35,6 +35,16 @@ test('품목 무게: 무게 2 품목은 적재량의 절반만 실리고, 비교
   assert(G.DATA.goodById.cotton.w === 2 && s.voyage.cargo && s.voyage.cargo.qty === Math.floor(d.capacity / 2), JSON.stringify(s.voyage.cargo));
 });
 
+test('계절 항로: 인도양 계절풍은 방향·계절 따라 ±20%, 여름 태풍 구간은 지연', () => {
+  const T = G.Trade, s = G.State.create(0); s.zoneLv = { pirate_sea: 7 }; G.Routes.sync(s);
+  T._season = 1; // 여름
+  const w = G.Routes.laneDays('calicut', 'goa'), e = G.Routes.laneDays('goa', 'calicut'), ty = G.Routes.laneDays('ningbo', 'nagasaki');
+  assert(Math.abs(w - 2 * 1.2) < 1e-9 || Math.abs(w - 2 * 0.8) < 1e-9, 'w ' + w); assert(Math.abs(w * e - 2 * 2 * 0.96) < 1e-9, 'e ' + e);
+  assert(Math.abs(ty - 5) < 1e-9, 'ty ' + ty);
+  T._season = 3; const w2 = G.Routes.laneDays('calicut', 'goa'); assert(Math.abs(w2 - e) < 1e-9, '반대 계절'); assert(G.Routes.laneDays('ningbo', 'nagasaki') === 4);
+  T._season = null; G.Routes.maxArea = 1;
+});
+
 test('넓은 지도: 구역은 해적 해역 제압으로 열리고, 잠긴 항구는 항로에서 빠짐', () => {
   const s = G.State.create(0);
   G.Routes.sync(s); assert(G.Routes.maxArea === 1 && !G.Routes.isOpen('manila') && !G.Routes.path('quanzhou', 'manila'));

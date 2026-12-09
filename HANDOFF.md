@@ -40,6 +40,12 @@
 
 <!-- ▼ 새 항목은 이 줄 바로 아래에 추가 ▼ -->
 
+### [2026-12-09 오후 2] 작성자: Claude (출시 계획·간부·무한 경쟁 방향)
+
+- 사용자 승인: 추천 출시 계획(첫 출시는 계약 + 배 한 척, 선단·상관은 업데이트). 사용자 방향 변경: 엔딩 없음 → 무역·전투 랭킹과 PvP의 무한 경쟁. SPEC 2.5 갱신, 토론 문서 4차에 랭킹·비동기 PvP·부정 대책·서버 선택지(Google Play 리더보드/Firebase/Supabase) 정리. **서버 선택은 사용자 결정 대기, 서버 작업은 아직 시작 안 함**
+- 간부 구현: `src/core/officer.js`(G.Officer: bonus·nations·make·fee·tick·hire·fire·wage·clean), `State.derived`에 항해·교역·화력 배율, `Trade.settle`에서 급여 차감(`entry.wage`, `stats.wages`), 추정 사본에 officers 복사. 로더 목록(index.html·tests·tools)에 core/officer 추가. 항구에 `nation`, `G.DATA.nations`. 안내 목표 4개 뒤 [함대] 탭에 간부·주점 카드
+- 테스트 47개. 다음: 배 종류 → 질병·의사(의사 자리 추가) → 재해·보험(갑판장 자리) → 나이·은퇴, 그리고 서버가 정해지면 로그인·클라우드 저장·랭킹
+
 ### [2026-12-09 오후] 작성자: Claude (계약 게시판 + 계절)
 
 - 계약 게시판: `G.Trade.contractMake/Tick/Take/Drop/Done/Route`, 상태 `contracts`·`contract`·`contractIn`·`fame`·`stats.contracts`. 계약 중엔 산지→계약 항구 구간에서 계약 품목을 우선 실음(`settle`). 기한은 메인 루프에서만 줄어듦(오프라인엔 멈춤). 항구 지도에 📜남은 수량. `G.Routes.insertBest`(항로에 연속 항구 끼우기)

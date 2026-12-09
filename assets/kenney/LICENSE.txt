@@ -5,3 +5,5 @@ https://creativecommons.org/publicdomain/zero/1.0/
 atlas.png packs the needed sprites into one image; coordinates are in src/data/atlas.js.
 crew/*.glb and crew/colormap.png: Kenney "Mini Characters" (CC0), animations trimmed.
 src/vendor/three: three.js (MIT license, see src/vendor/three/LICENSE).
+
+ships/*.glb, ships/Textures/colormap.png — Kenney Pirate Kit 2.1 (www.kenney.nl), CC0 1.0

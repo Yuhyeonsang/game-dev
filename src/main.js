@@ -258,7 +258,7 @@ G.App = {
     this.view.joy = G.Input.joy = null;
     G.Sfx.play(r.result === 'clear' ? 'win' : r.result === 'fail' ? 'lose' : 'tap');
     const title = { clear: `🏆 위험도 ${r.lv} 원정 성공!`, escape: '⛵ 탈출', fail: '💥 침몰… 원정 실패', retreat: '⚓ 귀환' }[r.result];
-    const note = { clear: '해적 기함 격침!', escape: '기함을 놓쳤지만 노획물은 모두 챙겼습니다. 기함을 격침해야 완료 보너스와 다음 위험도가 열려요', fail: `노획물의 ${Math.round(G.BAL.exp.failKeep * 100)}%만 건졌습니다. 전투력 ${G.State.power(this.s).toLocaleString()} / 권장 ${G.Exp.recPower(r.lv).toLocaleString()} — 대포·선체 강화나 전투원 승급 후 다시 도전하세요`, retreat: '노획물을 모두 가지고 돌아왔습니다' }[r.result];
+    const note = { clear: '해적 기함 격침!', escape: '기함을 놓쳤지만 노획물은 모두 챙겼습니다. 기함을 격침해야 완료 보너스와 다음 위험도가 열려요', fail: `노획물의 ${Math.round(G.BAL.exp.failKeep * 100)}%만 건졌습니다. 전투력 ${G.State.power(this.s).toLocaleString()} / 권장 ${G.Exp.recPower(r.lv).toLocaleString()} — 대포·선체 강화나 주점에서 선원을 더 고용한 뒤 다시 도전하세요`, retreat: '노획물을 모두 가지고 돌아왔습니다' }[r.result];
     let html = `<h2>${title}</h2><p class="muted">${note} · ${Math.round(r.time)}초 · 격침 ${r.kills}척${r.barrels ? ` · 보급 통 ${r.barrels}개` : ''}${r.fixed ? ` · 🔨 수리 ${r.fixed}` : ''}</p><p style="font-size:18px">💰 +${r.gold} &nbsp; 📦 +${r.supplies}</p>`;
     if (r.newSafety) html += `<p>🛡 위험도 ${r.lv} 제압 · 근해 항로 안전도 +${Math.round(G.State.safetyGain(r.lv) * 100)}% (방치 교역 수익 영구 증가)${r.unlocked ? `<br>위험도 ${r.unlocked} 개방!` : ''}</p>`;
     if (r.daily) html += `<p>☀ 오늘의 첫 기함 격침 보너스 +${G.Hud.num(r.daily.gold)}💰 +${r.daily.supplies}📦</p>`;
@@ -280,7 +280,7 @@ G.App = {
         break;
       case 'route-edit': v.edit = []; v.selected = null; break;
       case 'route-undo': v.edit.pop(); break;
-      case 'route-best': v.edit = G.Trade.bestRoute(s).slice(); H.toast('지금 함선·동료 기준 예상 수익이 가장 큰 항로예요'); break;
+      case 'route-best': v.edit = G.Trade.bestRoute(s).slice(); H.toast('지금 함선·선원 기준 예상 수익이 가장 큰 항로예요'); break;
       case 'route-cancel': v.edit = null; break;
       case 'route-news': { // 소문 항구를 지금 항로에 끼워 넣은 안을 편집란에 (항해일 합이 가장 짧은 자리). 저장은 플레이어가
         const n = s.news, R = s.voyage.route;
@@ -356,7 +356,7 @@ G.App = {
         break;
       }
       case 'reset':
-        H.modal(`<h2>처음부터 다시?</h2><p class="muted">금화·동료·강화·위험도 기록이 모두 지워지고 되돌릴 수 없어요.</p>
+        H.modal(`<h2>처음부터 다시?</h2><p class="muted">금화·선원·강화·위험도 기록이 모두 지워지고 되돌릴 수 없어요.</p>
           <div class="btns" style="justify-content:center"><button class="btn red" data-act="reset-yes">지우고 새로 시작</button></div>`, '취소');
         break;
       case 'reset-yes':

@@ -471,6 +471,24 @@ G.Render = {
     }
   },
 
+  // 3D 모델 배 (G.Ship3D): 그림이 아직 없으면 false → 예전 코드 그림. who = 배 객체(파손 단계가 오르면 파편이 날아가는 연출용)
+  ship3d(c, model, who, x, y, ang, len, time, sail, oars, hk, scars, flash, X) {
+    const S = G.Ship3D; if (!S || !S.ready) return false;
+    const stage = hk < 0.3 ? 2 : hk < 0.6 ? 1 : 0;
+    const cv = S.sprite(model, ang, sail, oars > 0.3 ? Math.floor(time * 6) % 4 : -1, stage); if (!cv) return false;
+    if (who && X) { // 파손 단계가 오를 때: 돛 조각·판자·돛대가 날아감
+      if (who._st == null) who._st = stage;
+      if (stage > who._st) X.fx.push({ type: 'debris', x, y, t: 0, life: 1.6, big: stage === 2, sz: len, seed: Math.random() * 99 });
+      who._st = stage;
+    }
+    // 물살: 움직일 때 뒤로 V자 거품
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    c.strokeStyle = 'rgba(235,248,255,.35)'; c.lineWidth = 1.5;
+    for (let i = 1; i <= 3; i++) { const d = len * (0.35 + i * 0.18), sp = len * 0.08 * i, bx = x - ca * d, by = y - sa * d * 0.5; c.beginPath(); c.moveTo(bx - sa * sp, by + ca * sp * 0.5); c.lineTo(bx + sa * sp, by - ca * sp * 0.5); c.stroke(); }
+    G.Art.ship(c, model, x, y, ang, len, time, { cv, scars, hpK: hk, flash });
+    return true;
+  },
+
   drawMap(c, s, view, time) {
     const W = this.w, H = this.h, D = G.DATA;
     this.sea(c, W, H, time); // 바다·해안·섬·구름·갈매기 (2026-12-09 사용자: 네모 타일 말고 진짜 바다처럼)
@@ -566,6 +584,7 @@ G.Render = {
       const ang = sp.docked ? -Math.PI / 2 : Math.atan2(Math.sin(sp.ang) * (this.h - 80), Math.cos(sp.ang) * (this.w - 88));
       // 정박 위치(+20,+8)로 순간이동하면 항적이 자동으로 끊김. 정박 중엔 속력 0, 항해 중엔 일정 속력
       const lk = this.myLook(s);
+      if (this.ship3d(c, 'ship-medium', null, q.x + (sp.docked ? 22 : 0), q.y + (sp.docked ? 10 : 0), sp.docked ? Math.PI * 0.75 : ang, (13 + lk.grow * 0.7) * 2.2, time, sp.docked ? 0 : 1, 0, 1, null, false, null)) { /* 3D 배 */ } else
       if (ART && G.Art.spriteShips) G.Art.ship(c, 'gal007', q.x + (sp.docked ? 24 : 0), q.y + (sp.docked ? 14 : 0), sp.docked ? Math.PI : ang, (13 + lk.grow * 0.7) * 2.3, time, {}); else
       this.ship(c, 'map', q.x + (sp.docked ? 20 : 0), q.y + bob + (sp.docked ? 8 : 0), ang, 13 + lk.grow * 0.7, lk.hull, lk.sail, time,
         Object.assign({}, lk, { spd: sp.docked ? 0 : 0.75, noWake: sp.docked, sails: sp.docked ? 0 : 1, oars: 0 }));
@@ -757,6 +776,8 @@ G.Render = {
         if (G.Art && G.Art.spriteShips) { // 그림 에셋 범선 (흰 돛)
           G.Art.ship(c, 'gal007', P.x + hx, P.y + hy, P.ang, (17 + lk.grow) * 3.8, time, { scars: P.scars, hpK: P.hp / P.maxHp });
           if (P.fixing && Math.floor(time * 3) % 2 === 0) this.text(c, '🔨', P.x + 18, P.y - 46, '#fff', 13, 'center', false);
+        } else if (this.ship3d(c, 'ship-large', P, P.x + hx, P.y + hy, P.ang, (17 + lk.grow) * 2.6, time, P.sailK, 1 - P.sailK, P.hp / P.maxHp, P.scars, false, X)) {
+          if (P.fixing && Math.floor(time * 3) % 2 === 0) this.text(c, '🔨', P.x + 18, P.y - 46, '#fff', 13, 'center', false);
         } else this.ship(c, 'me', P.x + hx, P.y + hy, P.ang + rl * 0.05, 17 + lk.grow, lk.hull, lk.sail, time,
           Object.assign({}, lk, { ref: P.speed, sails: P.sailK, oars: 1 - P.sailK, wind: Wd.ang, guns: P.guns, swell: P.swell, scars: P.scars, hpK: P.hp / P.maxHp, fixing: P.fixing }));
         // 현측 재장전 게이지: 배 양옆 짧은 막대 (가득 차면 금색 = 그 현이 쏠 준비됨)
@@ -781,6 +802,7 @@ G.Render = {
             if (e.st === 'windup') this.text(c, '!', e.x, e.y - 26, '#ff5a3c', 20, 'center', true);
           }
           if (G.Art && G.Art.spriteShips) G.Art.ship(c, 'gal028', e.x, e.y, e.ang, 13 * 3.0, time, { scars: e.scars, hpK: e.hp / e.maxHp, flash: e.flash > 0 }); else
+          if (!this.ship3d(c, 'boat-row-small', e, e.x, e.y, e.ang, 13 * 2.4, time, 0, 1, e.hp / e.maxHp, e.scars, e.flash > 0, X))
           this.ship(c, 'e' + e.id, e.x, e.y, e.ang, 13, e.flash > 0 ? '#ffffff' : '#3a2418', '#2a2724', time,
             { ref: 60, wind: Wd.ang, guns: 1, masts: 1, sails: 0, oars: 1, oarN: 5, len: 1.15, flag: '#c22', trim: '#c22', scars: e.scars, hpK: e.hp / e.maxHp });
           const bw = e.r * 2, top = e.y - e.r * 2.1;
@@ -789,6 +811,7 @@ G.Render = {
           continue;
         }
         if (G.Art && G.Art.spriteShips) G.Art.ship(c, 'gal003', e.x, e.y, e.ang, (big ? 23 * 3.8 : 14 * 3.4), time, { scars: e.scars, hpK: e.hp / e.maxHp, flash: e.flash > 0 }); else
+        if (!this.ship3d(c, big ? 'ship-pirate-large' : 'ship-pirate-small', e, e.x, e.y, e.ang, big ? 23 * 2.9 : 14 * 2.6, time, 1, 0, e.hp / e.maxHp, e.scars, e.flash > 0, X))
         this.ship(c, 'e' + e.id, e.x, e.y, e.ang, big ? 23 : 14, e.flash > 0 ? '#ffffff' : (big ? '#4a1c1c' : '#5a3a26'), big ? '#b52a2a' : '#2a2724', time,
           Object.assign({ ref: 40, wind: Wd.ang, guns: big ? 4 : 2, masts: big ? 3 : 1, flag: '#111', scars: e.scars, hpK: e.hp / e.maxHp },
             big ? { len: 1.2, castle: true, top: true, trim: '#b8902a', pennant: true, lamp: (X.lv || 1) >= 5 } : {})); // 기함: 높은 고물 성채·윗돛·금빛 띠 (위험도 5+ 등불)
@@ -812,12 +835,12 @@ G.Render = {
       const k = fx.t / fx.life;
       if (fx.type === 'splash') {
         if (fx.hit && G.Art && G.Art.ready) G.Art.boom(c, 'sexp', fx.x, fx.y - 6, 38, k);
-        else if (fx.hit) {
+        if (fx.hit) { // 폭발 위로 나무 파편·돛 천이 튐
           c.fillStyle = `rgba(255,150,60,${1 - k})`; c.beginPath(); c.arc(fx.x, fx.y, 6 + k * 12, 0, Math.PI * 2); c.fill();
           c.fillStyle = `rgba(120,78,40,${1 - k})`; // 나무 파편
           for (let i = 0; i < 5; i++) {
             const a = i * 1.257 + fx.x * 0.1, d = 4 + k * (14 + i * 3);
-            c.save(); c.translate(fx.x + Math.cos(a) * d, fx.y + Math.sin(a) * d - 10 * Math.sin(k * Math.PI)); c.rotate(a + k * 6); c.fillRect(-2.5, -1, 5, 2); c.restore();
+            c.save(); c.translate(fx.x + Math.cos(a) * d, fx.y + Math.sin(a) * d - 10 * Math.sin(k * Math.PI)); c.rotate(a + k * 6); if (i === 4) { c.fillStyle = `rgba(239,230,207,${1 - k})`; c.fillRect(-4, -3, 7, 5); } else c.fillRect(-2.5, -1, 5, 2); c.restore(); // 마지막 하나는 찢긴 돛 천
           }
         }
         c.strokeStyle = fx.rock ? `rgba(200,190,170,${1 - k})` : `rgba(235,250,255,${1 - k})`; c.lineWidth = 2;
@@ -839,6 +862,19 @@ G.Render = {
           const o = (i - (n - 1) / 2) * 6, d = 4 + k * 10;
           c.beginPath(); c.arc(fx.x + nx * o + Math.cos(fx.ang) * d, fx.y + ny * o + Math.sin(fx.ang) * d - k * 6, 3 + k * 5, 0, Math.PI * 2); c.fill();
         }
+      } else if (fx.type === 'debris') { // 돛 조각·판자·돛대가 튀어 올랐다 떨어져 물보라
+        let sd = fx.seed; const rnd = () => (sd = (sd * 9301 + 49297) % 233280) / 233280, n = fx.big ? 14 : 8, S = fx.sz / 40;
+        for (let i = 0; i < n; i++) {
+          const vx = (rnd() - 0.5) * 120 * S, vy = -(60 + rnd() * 90) * S, kind = i === 0 && fx.big ? 2 : rnd() < 0.5 ? 1 : 0, t = fx.t;
+          const px = fx.x + vx * t, py = fx.y - 20 * S + vy * t + 160 * S * t * t;
+          if (py > fx.y + 6 * S) { if (py < fx.y + 30 * S) { c.strokeStyle = `rgba(235,250,255,${1 - k})`; c.lineWidth = 1.5; c.beginPath(); c.ellipse(px, fx.y + 6 * S, 4 + k * 8, 2 + k * 3, 0, 0, Math.PI * 2); c.stroke(); } continue; }
+          c.save(); c.translate(px, py); c.rotate(t * (4 + rnd() * 6) * (rnd() < 0.5 ? -1 : 1)); c.globalAlpha = Math.min(1, 2 - k * 2);
+          if (kind === 2) { c.fillStyle = '#6b4424'; c.fillRect(-2 * S, -16 * S, 4 * S, 32 * S); c.fillStyle = '#efe6cf'; c.fillRect(-10 * S, -14 * S, 10 * S, 14 * S); } // 돛대 + 돛
+          else if (kind === 1) { c.fillStyle = rnd() < 0.5 ? '#efe6cf' : '#2f2a26'; c.beginPath(); c.moveTo(-5 * S, -4 * S); c.lineTo(6 * S, -2 * S + Math.sin(t * 20) * 2 * S); c.lineTo(3 * S, 5 * S); c.lineTo(-4 * S, 3 * S); c.closePath(); c.fill(); } // 펄럭이는 돛 천
+          else { c.fillStyle = '#7a5030'; c.fillRect(-6 * S, -1.5 * S, 12 * S, 3 * S); } // 판자
+          c.restore();
+        }
+        c.globalAlpha = 1;
       } else if (fx.type === 'pickup') {
         this.text(c, fx.text, fx.x, fx.y - 10 - k * 22, `rgba(255,233,168,${1 - k * k})`, 12, 'center', true);
         c.strokeStyle = `rgba(255,233,168,${1 - k})`; c.lineWidth = 2; c.beginPath(); c.arc(fx.x, fx.y, 8 + k * 14, 0, Math.PI * 2); c.stroke();

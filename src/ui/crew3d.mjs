@@ -108,7 +108,7 @@ const C3 = G.Crew3D = {
 
   texData() {
     if (this._tex) return this._tex;
-    if (!this._texImg) { this._texImg = new Image(); this._texImg.src = DIR + 'colormap.png'; }
+    if (!this._texImg) { this._texImg = new Image(); this._texImg.src = DIR + 'Textures/colormap.png'; }
     if (!this._texImg.complete || !this._texImg.naturalWidth) return null;
     const cv = document.createElement('canvas'); cv.width = cv.height = 512; const c = cv.getContext('2d'); c.drawImage(this._texImg, 0, 0);
     return (this._tex = c.getImageData(0, 0, 512, 512).data);

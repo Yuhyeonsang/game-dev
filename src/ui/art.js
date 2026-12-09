@@ -26,24 +26,34 @@ G.Art = {
   _buf: null,
   ship(c, kind, x, y, ang, len, time, o) {
     o = o || {};
-    const n = kind + '_' + this.dirOf(ang), r = G.ATLAS[n]; if (!r) return;
-    const s = len / 150 * (kind === 'gal001' || kind === 'gal028' ? 150 / 70 : 1), w = r[2] * s, h = r[3] * s; // gal028 = 노 젓는 작은 배, gal001 = 해안 포대(건물): 그림이 작아서 키움
-    const bob = Math.sin(time * 1.6 + x * 0.05) * len * 0.02, by = y + w * 0.3 + bob; // 그림 바닥 = 선체 중심 + 폭의 30%
+    // 그림 출처: o.cv(3D로 찍은 그림, G.Ship3D) 또는 아틀라스 8방향 그림
+    let src, sx, sy, sw, sh, w, h, left, top, wl; // wl = 물 높이(선체 중심)의 화면 y
+    const bob = Math.sin(time * 1.6 + x * 0.05) * len * 0.02;
+    if (o.cv) {
+      const cv = o.cv, s = len / cv.unit; src = cv; sx = sy = 0; sw = cv.width; sh = cv.height; w = sw * s; h = sh * s;
+      left = x - cv.cx * w; top = y + bob - cv.cy * h; wl = y + bob;
+    } else {
+      const n = kind + '_' + this.dirOf(ang), r = G.ATLAS[n]; if (!r) return;
+      const s = len / 150 * (kind === 'gal001' || kind === 'gal028' ? 150 / 70 : 1); // gal028 = 노 젓는 작은 배, gal001 = 해안 포대(건물): 그림이 작아서 키움
+      src = this.img; [sx, sy, sw, sh] = r; w = sw * s; h = sh * s; left = x - w / 2; top = y + w * 0.3 + bob - h; wl = top + h * 0.8; // 그림 바닥 = 선체 중심 + 폭의 30%
+    }
     const hk = o.hpK == null ? 1 : Math.max(0, o.hpK), scars = o.scars || [];
     // 그림자·물살
     c.fillStyle = 'rgba(6,30,70,.35)'; c.beginPath(); c.ellipse(x, y + len * 0.08, len * 0.55, len * 0.2, 0, 0, Math.PI * 2); c.fill();
-    if (hk >= 0.98 && !scars.length && !o.flash) { this.spr(c, n, x, by, s, o.alpha); return; }
+    const ga0 = c.globalAlpha;
+    if (hk >= 0.98 && !scars.length && !o.flash) { if (o.alpha != null) c.globalAlpha = ga0 * o.alpha; c.drawImage(src, sx, sy, sw, sh, left, top, w, h); c.globalAlpha = ga0; return; }
     // 파손이 있으면 작은 버퍼에 그려서 구멍을 뚫고 그을림을 입힘
     const B = this._buf || (this._buf = document.createElement('canvas')), bw = Math.ceil(w) + 4, bh = Math.ceil(h) + 4;
     if (B.width < bw || B.height < bh) { B.width = Math.max(B.width, bw); B.height = Math.max(B.height, bh); }
     const b = B.getContext('2d'); b.clearRect(0, 0, bw, bh); b.globalCompositeOperation = 'source-over';
-    b.drawImage(this.img, r[0], r[1], r[2], r[3], 2, 2, w, h);
+    b.drawImage(src, sx, sy, sw, sh, 2, 2, w, h);
+    const sailTop = o.cv ? (wl - top) * 0.1 : h * 0.12, sailSpan = o.cv ? (wl - top) * 0.55 : h * 0.4, sailW = o.cv ? 0.3 : 0.5; // 돛이 있는 높이 범위
     b.globalCompositeOperation = 'destination-out';
     scars.forEach((m, j) => { // 돛 구멍: 그림 윗부분(돛)에 들쭉날쭉한 구멍
-      const px = 2 + w * (0.25 + ((m.k * 7.3 + j * 0.37) % 0.5)), py = 2 + h * (0.12 + ((m.k * 3.1 + j * 0.29) % 0.4)), hr = len * 0.045 * m.k;
+      const px = 2 + w * ((1 - sailW) / 2 + ((m.k * 7.3 + j * 0.37) % sailW)), py = 2 + sailTop + sailSpan * ((m.k * 3.1 + j * 0.29) % 1), hr = len * 0.045 * m.k;
       b.beginPath(); for (let i = 0; i < 7; i++) { const a2 = i / 7 * Math.PI * 2 + j, rr = hr * (i % 2 ? 0.45 : 1); b.lineTo(px + Math.cos(a2) * rr, py + Math.sin(a2) * rr); } b.closePath(); b.fill();
     });
-    if (hk < 0.3 && scars.length >= 4) { // 돛대 꼭대기가 부러져 날아감
+    if (!o.cv && hk < 0.3 && scars.length >= 4) { // 돛대 꼭대기가 부러져 날아감 (3D 그림은 돛대를 모델에서 뺌)
       b.beginPath(); b.moveTo(0, 0); b.lineTo(bw, 0); b.lineTo(bw, h * 0.2);
       for (let i = 8; i >= 0; i--) b.lineTo(bw * i / 8, h * (0.16 + (i % 2) * 0.08));
       b.closePath(); b.fill();
@@ -53,7 +63,7 @@ G.Art = {
     else if (hk < 0.98) { b.fillStyle = `rgba(30,18,10,${(1 - hk) * 0.45})`; b.fillRect(0, 0, bw, bh); } // 그을림
     b.globalCompositeOperation = 'source-over';
     const ga = c.globalAlpha; if (o.alpha != null) c.globalAlpha = ga * o.alpha;
-    c.drawImage(B, 0, 0, bw, bh, x - w / 2 - 2, by - h - 2, bw, bh);
+    c.drawImage(B, 0, 0, bw, bh, left - 2, top - 2, bw, bh);
     c.globalAlpha = ga;
     // 연기·불: 체력 60% 아래면 파손 자리에서 연기, 30% 아래면 불
     if (scars.length && hk < 0.6) {

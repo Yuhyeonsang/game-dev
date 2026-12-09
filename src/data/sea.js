@@ -8,10 +8,22 @@ var G = globalThis.G = globalThis.G || {};
 G.DATA = {
   // ── 특산품 3종 (TEMP) ─────────────────────────────────────────────
   // base = 기준 시세(금화 / 1단위). 항구별 실제 시세 = base × ports[].price[품목]
+  // 2026-12-10 넓은 지도: 14종 (Codex 초안 → Claude 검토). w = 적재 칸 무게 (적재량 ÷ w 개까지 실음)
   goods: [
-    { id: 'silk',      name: '비단',   icon: '🧵', base: 20 },
-    { id: 'porcelain', name: '도자기', icon: '🏺', base: 16 },
-    { id: 'pepper',    name: '후추',   icon: '🌶️', base: 12 },
+    { id: 'silk', name: '비단', icon: '🧵', base: 20, w: 1 },
+    { id: 'porcelain', name: '도자기', icon: '🏺', base: 16, w: 1 },
+    { id: 'pepper', name: '후추', icon: '🌶️', base: 12, w: 1 },
+    { id: 'metal', name: '금속 공예품', icon: '⚒️', base: 20, w: 1 },
+    { id: 'paper', name: '종이', icon: '📜', base: 9, w: 1 },
+    { id: 'dye', name: '염료', icon: '🎨', base: 14, w: 1 },
+    { id: 'cotton', name: '면직물', icon: '👕', base: 7, w: 2 },
+    { id: 'silver', name: '은', icon: '🪙', base: 50, w: 1 },
+    { id: 'incense', name: '향목', icon: '🪵', base: 22, w: 2 },
+    { id: 'rice', name: '쌀', icon: '🍚', base: 4, w: 2 },
+    { id: 'resin', name: '수지', icon: '💧', base: 9, w: 1 },
+    { id: 'clove', name: '정향', icon: '🌿', base: 44, w: 1 },
+    { id: 'cinnamon', name: '계피', icon: '🟤', base: 18, w: 1 },
+    { id: 'fish', name: '건어물', icon: '🐟', base: 6, w: 1 },
   ],
 
   // ── 넓은 지도 (2026-12-10) ── 실제 지도(경도·위도). x, y(0~1)는 아래 색인에서 geo로 계산
@@ -19,25 +31,25 @@ G.DATA = {
   // price = 기준 시세 배율. 0.7 이하 = "싼 곳(산지)", 1.4 이상 = "비싼 곳"
   geo: { lon0: 68, lon1: 146, lat0: 42, lat1: -10 },
   ports: [
-    { id: 'nagasaki',  name: '나가사키', lon: 129.87, lat: 32.75, area: 1, price: { silk: 1.6, porcelain: 1.5, pepper: 1.2 }, nation: 'japan' }, // 산지 없음, 대부분 비싸게 삼
-    { id: 'ningbo',    name: '닝보',     lon: 121.7,  lat: 29.9,  area: 1, price: { silk: 0.6, porcelain: 1.0, pepper: 1.4 }, nation: 'ming' }, // 비단 산지
-    { id: 'quanzhou',  name: '취안저우', lon: 118.75, lat: 24.8,  area: 1, price: { silk: 1.0, porcelain: 0.6, pepper: 1.3 }, nation: 'ming' }, // 도자기 산지
-    { id: 'malacca',   name: '말라카',   lon: 102.25, lat: 2.15,  area: 1, price: { silk: 1.5, porcelain: 1.6, pepper: 0.5 }, nation: 'malay' }, // 후추 산지
-    { id: 'busan',     name: '부산포',   lon: 129.05, lat: 35.0,  area: 2, price: { silk: 1.3, porcelain: 1.2, pepper: 1.5 }, nation: 'joseon' },
-    { id: 'sakai',     name: '사카이',   lon: 135.3,  lat: 34.55, area: 2, price: { silk: 1.7, porcelain: 1.4, pepper: 1.3 }, nation: 'japan' },
-    { id: 'naha',      name: '나하',     lon: 127.62, lat: 26.2,  area: 2, price: { silk: 1.2, porcelain: 1.1, pepper: 1.1 }, nation: 'ryukyu' }, // 중계 무역항
-    { id: 'guangzhou', name: '광저우',   lon: 113.4,  lat: 22.9,  area: 2, price: { silk: 0.7, porcelain: 0.7, pepper: 1.4 }, nation: 'ming' },
-    { id: 'macau',     name: '마카오',   lon: 113.6,  lat: 22.1,  area: 2, price: { silk: 1.1, porcelain: 1.0, pepper: 1.2 }, nation: 'portugal' },
-    { id: 'manila',    name: '마닐라',   lon: 120.85, lat: 14.55, area: 2, price: { silk: 1.6, porcelain: 1.5, pepper: 1.0 }, nation: 'spain' },
-    { id: 'hoian',     name: '호이안',   lon: 108.4,  lat: 15.9,  area: 3, price: { silk: 0.8, porcelain: 1.3, pepper: 0.9 }, nation: 'daiviet' },
-    { id: 'ayutthaya', name: '아유타야', lon: 100.6,  lat: 13.35, area: 3, price: { silk: 1.3, porcelain: 1.3, pepper: 0.8 }, nation: 'siam' },
-    { id: 'brunei',    name: '브루나이', lon: 114.9,  lat: 5.0,   area: 3, price: { silk: 1.4, porcelain: 1.2, pepper: 0.9 }, nation: 'brunei' },
-    { id: 'banten',    name: '반텐',     lon: 106.15, lat: -5.9,  area: 3, price: { silk: 1.5, porcelain: 1.5, pepper: 0.5 }, nation: 'banten' },
-    { id: 'ternate',   name: '테르나테', lon: 127.3,  lat: 0.8,   area: 3, price: { silk: 1.6, porcelain: 1.6, pepper: 0.7 }, nation: 'ternate' },
-    { id: 'aceh',      name: '아체',     lon: 95.4,   lat: 5.7,   area: 4, price: { silk: 1.4, porcelain: 1.5, pepper: 0.5 }, nation: 'aceh' },
-    { id: 'colombo',   name: '콜롬보',   lon: 79.8,   lat: 6.95,  area: 4, price: { silk: 1.5, porcelain: 1.6, pepper: 0.7 }, nation: 'kotte' },
-    { id: 'calicut',   name: '캘리컷',   lon: 75.7,   lat: 11.25, area: 4, price: { silk: 1.6, porcelain: 1.7, pepper: 0.4 }, nation: 'calicut' },
-    { id: 'goa',       name: '고아',     lon: 73.75,  lat: 15.5,  area: 4, price: { silk: 1.7, porcelain: 1.7, pepper: 0.8 }, nation: 'portugal' },
+    { id: 'nagasaki',  name: '나가사키', lon: 129.87, lat: 32.75, area: 1, price: { silk: 1.6, porcelain: 1.5, pepper: 1.2, metal: 1, paper: 1, dye: 1, cotton: 1, silver: 1, incense: 1, rice: 1, resin: 1, clove: 1, cinnamon: 1, fish: 0.6 }, nation: 'japan' }, // 산지 없음, 대부분 비싸게 삼
+    { id: 'ningbo',    name: '닝보',     lon: 121.7,  lat: 29.9,  area: 1, price: { silk: 0.6, porcelain: 1, pepper: 1.4, metal: 1, paper: 1, dye: 1, cotton: 1, silver: 1, incense: 1, rice: 1, resin: 1, clove: 1, cinnamon: 1, fish: 1 }, nation: 'ming' }, // 비단 산지
+    { id: 'quanzhou',  name: '취안저우', lon: 118.75, lat: 24.8,  area: 1, price: { silk: 1, porcelain: 0.6, pepper: 1.3, metal: 1, paper: 1, dye: 1, cotton: 1, silver: 1, incense: 1, rice: 1, resin: 1, clove: 1, cinnamon: 1, fish: 1 }, nation: 'ming' }, // 도자기 산지
+    { id: 'malacca',   name: '말라카',   lon: 102.25, lat: 2.15,  area: 1, price: { silk: 1.5, porcelain: 1.6, pepper: 0.5, metal: 1, paper: 1, dye: 1, cotton: 1, silver: 1, incense: 1, rice: 1, resin: 1, clove: 1, cinnamon: 1, fish: 1 }, nation: 'malay' }, // 후추 산지
+    { id: 'busan',     name: '부산포',   lon: 129.05, lat: 35.0,  area: 2, price: { silk: 1.3, porcelain: 1.6, pepper: 1.5, metal: 1, paper: 0.55, dye: 1, cotton: 1, silver: 1, incense: 1, rice: 1, resin: 1, clove: 1, cinnamon: 1, fish: 0.6 }, nation: 'joseon' },
+    { id: 'sakai',     name: '사카이',   lon: 135.3,  lat: 34.55, area: 2, price: { silk: 1.7, porcelain: 1.5, pepper: 1.3, metal: 0.55, paper: 1, dye: 1, cotton: 1, silver: 1, incense: 1, rice: 1, resin: 1, clove: 1, cinnamon: 1, fish: 1 }, nation: 'japan' },
+    { id: 'naha',      name: '나하',     lon: 127.62, lat: 26.2,  area: 2, price: { silk: 1.2, porcelain: 1.1, pepper: 1.1, metal: 1.6, paper: 1, dye: 0.55, cotton: 1, silver: 1, incense: 1, rice: 1.5, resin: 1, clove: 1, cinnamon: 1, fish: 1 }, nation: 'ryukyu' }, // 중계 무역항
+    { id: 'guangzhou', name: '광저우',   lon: 113.4,  lat: 22.9,  area: 2, price: { silk: 0.55, porcelain: 0.6, pepper: 1.5, metal: 1, paper: 1, dye: 1.6, cotton: 1, silver: 1.65, incense: 1, rice: 1, resin: 1, clove: 1, cinnamon: 1, fish: 1 }, nation: 'ming' },
+    { id: 'macau',     name: '마카오',   lon: 113.6,  lat: 22.1,  area: 2, price: { silk: 1.1, porcelain: 0.65, pepper: 1.7, metal: 1, paper: 1.8, dye: 1, cotton: 1, silver: 1, incense: 1.6, rice: 1, resin: 1, clove: 1, cinnamon: 1, fish: 1 }, nation: 'portugal' },
+    { id: 'manila',    name: '마닐라',   lon: 120.85, lat: 14.55, area: 2, price: { silk: 1.8, porcelain: 1.5, pepper: 1, metal: 1, paper: 1, dye: 1, cotton: 1, silver: 0.6, incense: 1, rice: 1, resin: 1.8, clove: 1.65, cinnamon: 1, fish: 1 }, nation: 'spain' },
+    { id: 'hoian',     name: '호이안',   lon: 108.4,  lat: 15.9,  area: 3, price: { silk: 0.9, porcelain: 1.3, pepper: 0.9, metal: 1.5, paper: 1, dye: 1, cotton: 1, silver: 1, incense: 0.55, rice: 1, resin: 1, clove: 1, cinnamon: 1, fish: 1.75 }, nation: 'daiviet' },
+    { id: 'ayutthaya', name: '아유타야', lon: 100.6,  lat: 13.35, area: 3, price: { silk: 1.5, porcelain: 1.5, pepper: 0.9, metal: 1, paper: 1, dye: 1, cotton: 1, silver: 1, incense: 1, rice: 0.5, resin: 1, clove: 1, cinnamon: 1, fish: 1 }, nation: 'siam' },
+    { id: 'brunei',    name: '브루나이', lon: 114.9,  lat: 5.0,   area: 3, price: { silk: 1.5, porcelain: 1.2, pepper: 0.9, metal: 1, paper: 1, dye: 1, cotton: 1, silver: 1, incense: 1, rice: 1.85, resin: 0.55, clove: 1, cinnamon: 1, fish: 1 }, nation: 'brunei' },
+    { id: 'banten',    name: '반텐',     lon: 106.15, lat: -5.9,  area: 3, price: { silk: 1.5, porcelain: 1.5, pepper: 0.5, metal: 1, paper: 1, dye: 1, cotton: 1, silver: 1, incense: 1, rice: 1, resin: 1.8, clove: 1, cinnamon: 1, fish: 1 }, nation: 'banten' },
+    { id: 'ternate',   name: '테르나테', lon: 127.3,  lat: 0.8,   area: 3, price: { silk: 1.6, porcelain: 1.6, pepper: 0.9, metal: 1, paper: 1, dye: 1, cotton: 1, silver: 1, incense: 1, rice: 1, resin: 1, clove: 0.6, cinnamon: 1, fish: 1 }, nation: 'ternate' },
+    { id: 'aceh',      name: '아체',     lon: 95.4,   lat: 5.7,   area: 4, price: { silk: 1.5, porcelain: 1.5, pepper: 0.5, metal: 1, paper: 1, dye: 1, cotton: 1, silver: 1, incense: 1, rice: 1, resin: 1, clove: 1, cinnamon: 1.6, fish: 1 }, nation: 'aceh' },
+    { id: 'colombo',   name: '콜롬보',   lon: 79.8,   lat: 6.95,  area: 4, price: { silk: 1.5, porcelain: 1.6, pepper: 0.9, metal: 1, paper: 1, dye: 1, cotton: 1.75, silver: 1, incense: 1, rice: 1, resin: 1, clove: 1, cinnamon: 0.55, fish: 1 }, nation: 'kotte' },
+    { id: 'calicut',   name: '캘리컷',   lon: 75.7,   lat: 11.25, area: 4, price: { silk: 1.6, porcelain: 1.7, pepper: 0.9, metal: 1, paper: 1, dye: 1, cotton: 0.55, silver: 1, incense: 1, rice: 1, resin: 1, clove: 1, cinnamon: 1, fish: 1 }, nation: 'calicut' },
+    { id: 'goa',       name: '고아',     lon: 73.75,  lat: 15.5,  area: 4, price: { silk: 1.7, porcelain: 1.3, pepper: 1.8, metal: 1, paper: 1, dye: 1.85, cotton: 0.6, silver: 1, incense: 1, rice: 1, resin: 1, clove: 1, cinnamon: 1.7, fish: 1 }, nation: 'portugal' },
   ],
 
   // ── 항로 ── 항구 사이 연결선. days 없으면 거리로 계산. via = 땅을 돌아가는 경유점 [경도, 위도]

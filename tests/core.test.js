@@ -18,13 +18,21 @@ console.log('core tests');
 G.Trade._noSeason = true; // 계절(실제 시각)에 따라 결과가 바뀌지 않게. 계절 테스트에서만 켬
 
 test('데이터: 처음 구역 항구 4곳, 특산품 3종, 위험 해역 1곳, 항구마다 3종 시세·나라·항로', () => {
-  assert(G.DATA.ports.filter(p => p.area === 1).length === 4 && G.DATA.goods.length === 3 && G.DATA.zones.length === 1);
+  assert(G.DATA.ports.filter(p => p.area === 1).length === 4 && G.DATA.goods.length === 14 && G.DATA.zones.length === 1);
   for (const p of G.DATA.ports) {
     for (const g of G.DATA.goods) assert(p.price[g.id] > 0, p.id + g.id);
     assert(G.DATA.nationById[p.nation], p.id + ' 나라');
     assert(p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1, p.id + ' 지도 안');
     assert(G.DATA.lanes.some(l => l.a === p.id || l.b === p.id), p.id + ' 항로');
   }
+});
+
+test('품목 무게: 무게 2 품목은 적재량의 절반만 실리고, 비교는 칸당 차익', () => {
+  const s = G.State.create(0); G.Routes.sync(s); s.gold = 1e9; G.Trade._noSeason = true;
+  const d = G.State.derived(s); s.voyage.route = ['quanzhou', 'malacca']; s.voyage.leg = 0;
+  const orig = G.Trade.bestGood; G.Trade.bestGood = () => ({ good: 'cotton', margin: 1, per: 0.5 });
+  G.Trade.settle(s, 'quanzhou', 'malacca'); G.Trade.bestGood = orig; G.Trade._noSeason = false;
+  assert(G.DATA.goodById.cotton.w === 2 && s.voyage.cargo && s.voyage.cargo.qty === Math.floor(d.capacity / 2), JSON.stringify(s.voyage.cargo));
 });
 
 test('넓은 지도: 구역은 해적 해역 제압으로 열리고, 잠긴 항구는 항로에서 빠짐', () => {
@@ -149,7 +157,7 @@ test('수요 포화: 판 만큼 판매가가 떨어지고 시간이 지나면 �
   assert(G.Trade.demand(s, sold.port, sold.sold.good) === 1, '회복');
   const big = G.State.create(0); big.ship.hold = 10;
   const two = G.Trade.estimate(big, ['nagasaki', 'ningbo']).goldPerSec, four = G.Trade.estimate(big, ['nagasaki', 'quanzhou', 'malacca', 'ningbo']).goldPerSec;
-  assert(four > two * 1.15, `four ${four} two ${two}`);
+  assert(four > two * 1.1, `four ${four} two ${two}`); // 2026-12-10 품목 14종(건어물 돌아오는 짐)으로 2항구도 조금 벌어 1.15 → 1.1
   const small = G.State.create(0);
   assert(G.Trade.estimate(small, ['nagasaki', 'ningbo']).goldPerSec > G.Trade.estimate(small, ['nagasaki', 'quanzhou', 'malacca', 'ningbo']).goldPerSec, '초반엔 2항구가 유리');
 });

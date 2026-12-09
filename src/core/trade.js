@@ -77,8 +77,8 @@ G.Trade = {
   bestGood(from, to, s) {
     let best = null;
     for (const g of G.DATA.goods) {
-      const margin = Math.round(this.sellPrice(s, to, g.id)) - this.price(from, g.id);
-      if (margin > 0 && (!best || margin > best.margin)) best = { good: g.id, margin };
+      const margin = Math.round(this.sellPrice(s, to, g.id)) - this.price(from, g.id), per = margin / (g.w || 1); // 칸당 차익으로 비교 (무거운 품목은 덜 실림)
+      if (margin > 0 && (!best || per > best.per)) best = { good: g.id, margin, per };
     }
     return best;
   },
@@ -124,7 +124,7 @@ G.Trade = {
     if (K && nextId === K.port && portId === K.from) best = { good: K.good };
     if (best) {
       const p = this.price(portId, best.good);
-      const qty = Math.min(d.capacity, Math.floor(s.gold / p), K && best.good === K.good && nextId === K.port ? Math.max(1, K.need - K.got) : Infinity);
+      const qty = Math.min(Math.floor(d.capacity / (G.DATA.goodById[best.good].w || 1)), Math.floor(s.gold / p), K && best.good === K.good && nextId === K.port ? Math.max(1, K.need - K.got) : Infinity);
       if (qty > 0) {
         s.gold -= qty * p;
         V.cargo = { good: best.good, qty, cost: qty * p };
@@ -200,7 +200,7 @@ G.Trade = {
     const o = (pool.length ? pool : opts)[Math.floor(rand() * (pool.length || opts.length))];
     const lv = G.DATA.bestLv(s), mul = k * (risky ? 1 + lv * C.risky.mulPerLv : 1);
     const gold = Math.max(C.minGold, Math.round(this.estimate(s).goldPerSec * C.goldSec * mul / 10) * 10);
-    return { port: o[0], good: o[1], from: o[2], need: d.capacity * k, k, risky: !!risky, gold,
+    return { port: o[0], good: o[1], from: o[2], need: Math.max(1, Math.floor(d.capacity * k / (G.DATA.goodById[o[1]].w || 1))), k, risky: !!risky, gold,
       supplies: C.supplies * k + (risky ? C.risky.supplies : 0), fame: k * (risky ? 2 : 1), left: C.secPerLoad * k * (risky ? 1.3 : 1) };
   },
   // dt초(켜 둔 시간) 진행: 게시판 채우기·새로 고침, 받은 계약 기한. 기한이 지나면 {failed} 돌려줌

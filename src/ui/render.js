@@ -396,35 +396,84 @@ G.Render = {
   },
 
   // ───────────────────────── 근해 노드 맵 ─────────────────────────
+  // ── 근해 바다 ── 대륙(중국 해안)·규슈·말레이 반도·수마트라·타이완 해안선 + 얕은 물빛 + 파도 거품 + 물결·반짝임 + 구름 그림자 + 갈매기
+  // 땅 모양은 0~1 좌표(항구와 같은 좌표계), 화면 밖까지 이어짐. 해안선은 잘게 나눠 흔들어서 자연스럽게, 정적 부분은 캐시
+  LANDS: [
+    [[-0.2, -0.2], [0.62, -0.2], [0.56, -0.02], [0.47, 0.08], [0.45, 0.16], [0.40, 0.235], [0.43, 0.29], [0.35, 0.33], [0.30, 0.40], [0.225, 0.465], [0.19, 0.53], [0.13, 0.58], [0.08, 0.66], [-0.2, 0.70]],
+    [[0.84, 0.125], [0.80, 0.07], [0.86, 0.0], [0.95, -0.06], [1.2, -0.2], [1.2, 0.26], [1.02, 0.24], [0.93, 0.21], [0.88, 0.17]],
+    [[-0.2, 0.80], [0.06, 0.79], [0.15, 0.83], [0.21, 0.865], [0.245, 0.90], [0.25, 0.97], [0.21, 1.2], [-0.2, 1.2]],
+    [[0.42, 1.2], [0.48, 1.04], [0.58, 0.98], [0.70, 0.985], [0.80, 1.05], [0.86, 1.2]],
+    [[0.37, 0.47], [0.40, 0.44], [0.415, 0.50], [0.40, 0.58], [0.365, 0.56]],
+  ],
+  coast(W, H) {
+    if (this._coast && this._coast.w === W && this._coast.h === H) return this._coast;
+    const M = n => this.mapXY({ x: n[0], y: n[1] });
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const paths = this.LANDS.map(pts => {
+      const P = pts.map(M), out = [];
+      for (let i = 0; i < P.length; i++) { // 변을 잘게 나누고 바깥쪽으로 흔듦 → 들쭉날쭉한 해안
+        const A = P[i], B = P[(i + 1) % P.length], L = Math.hypot(B.x - A.x, B.y - A.y), n = Math.max(1, Math.round(L / 9)), nx = -(B.y - A.y) / (L || 1), ny = (B.x - A.x) / (L || 1);
+        for (let k = 0; k < n; k++) { const u = k / n, w = (k === 0 ? 0 : (Math.sin(u * 9 + i) * 0.5 + (rnd() - 0.5)) * Math.min(7, L * 0.06)); out.push({ x: A.x + (B.x - A.x) * u + nx * w, y: A.y + (B.y - A.y) * u + ny * w }); }
+      }
+      const p = new Path2D(); // 꼭짓점 사이를 곡선으로
+      for (let i = 0; i <= out.length; i++) { const A = out[i % out.length], B = out[(i + 1) % out.length], mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2; if (i === 0) p.moveTo(mx, my); else p.quadraticCurveTo(A.x, A.y, mx, my); }
+      p.closePath(); return { p, out };
+    });
+    // 정적 층: 깊은 바다 → 얕은 물빛 → 모래 → 풀밭 → 언덕·나무
+    const cv = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = W * dpr; cv.height = H * dpr;
+    const c = cv.getContext('2d'); c.scale(dpr, dpr);
+    const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#1b5f8c'); g.addColorStop(0.55, '#14507c'); g.addColorStop(1, '#0d3a63'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    const deep = c.createRadialGradient(W * 0.65, H * 0.6, 0, W * 0.65, H * 0.6, Math.max(W, H) * 0.6); deep.addColorStop(0, 'rgba(6,30,70,.45)'); deep.addColorStop(1, 'rgba(6,30,70,0)'); c.fillStyle = deep; c.fillRect(0, 0, W, H);
+    c.lineJoin = 'round';
+    for (const [w, col] of [[46, 'rgba(70,170,190,.16)'], [28, 'rgba(90,200,205,.22)'], [14, 'rgba(130,220,215,.35)']]) { c.strokeStyle = col; c.lineWidth = w; paths.forEach(q => c.stroke(q.p)); } // 얕은 물
+    c.fillStyle = '#e3cf96'; paths.forEach(q => c.fill(q.p)); c.strokeStyle = '#e8d6a0'; c.lineWidth = 5; paths.forEach(q => c.stroke(q.p)); // 모래사장
+    c.save(); paths.forEach(q => { c.save(); c.clip(q.p);
+      c.strokeStyle = '#7ea85a'; c.lineWidth = 0; // 풀밭: 모래 안쪽으로 한 겹 줄여 칠함
+      c.fillStyle = '#6f9c52'; c.translate(0, 0); c.lineWidth = 9; c.strokeStyle = '#e3cf96'; c.fill(q.p); c.stroke(q.p);
+      for (let i = 0; i < 26; i++) { const k = q.out[Math.floor(rnd() * q.out.length)], x = k.x + (rnd() - 0.5) * 120, y = k.y + (rnd() - 0.5) * 120; c.fillStyle = rnd() < 0.5 ? 'rgba(60,110,50,.35)' : 'rgba(140,170,90,.3)'; c.beginPath(); c.ellipse(x, y, 14 + rnd() * 26, 9 + rnd() * 14, rnd() * 3, 0, Math.PI * 2); c.fill(); }
+      c.restore(); }); c.restore();
+    // 나무·바위 (그림 에셋) — 해안 안쪽에 흩뿌림
+    const trees = [];
+    if (G.Art && G.Art.ready) paths.forEach(q => { for (let i = 0; i < q.out.length; i += 5) { const k = q.out[i], j = q.out[(i + 2) % q.out.length], d = 1.4 + rnd() * 2.5, jx = (rnd() - 0.5) * 24, jy = (rnd() - 0.5) * 24, r = rnd();
+        for (const sg of [1, -1]) { const ix = k.x + sg * (j.y - k.y) * d + jx, iy = k.y - sg * (j.x - k.x) * d + jy; if (ix > -20 && ix < W + 20 && iy > -20 && iy < H + 30 && c.isPointInPath(q.p, ix * dpr, iy * dpr)) { trees.push([ix, iy, r]); break; } } } });
+    trees.sort((p, q) => p[1] - q[1]).forEach(([x, y, r]) => G.Art.spr(c, r < 0.55 ? 'nat169' : r < 0.8 ? 'nat167' : r < 0.9 ? 'nat065' : 'nat154', x, y, 0.2 + r * 0.08));
+    this._coast = { w: W, h: H, cv, paths, art: !!(G.Art && G.Art.ready) };
+    return this._coast;
+  },
+  sea(c, W, H, time) {
+    let K = this.coast(W, H); if (!K.art && G.Art && G.Art.ready) { this._coast = null; K = this.coast(W, H); } // 그림이 늦게 불러지면 나무를 다시 심음
+    c.drawImage(K.cv, 0, 0, W, H);
+    // 물결: 흩어진 작은 물마루가 천천히 흐르고 깜빡임
+    let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    c.lineCap = 'round';
+    for (let i = 0; i < 70; i++) {
+      const x0 = rnd() * W, y0 = rnd() * H, ph = rnd() * 6, sp = 4 + rnd() * 5, a = (Math.sin(time * 0.9 + ph) + 1) / 2;
+      const x = (x0 + time * sp) % (W + 40) - 20, y = y0 + Math.sin(time * 0.6 + ph) * 3;
+      if (K.paths.some(q => c.isPointInPath(q.p, x, y))) continue;
+      c.strokeStyle = `rgba(220,240,255,${0.08 + a * 0.22})`; c.lineWidth = 1.6;
+      c.beginPath(); c.moveTo(x - 7, y); c.quadraticCurveTo(x - 2, y - 3, x + 3, y); c.quadraticCurveTo(x + 6, y + 2, x + 9, y - 1); c.stroke();
+    }
+    // 해안 거품: 점선이 해안을 따라 밀려왔다 빠짐
+    const fo = (Math.sin(time * 1.3) + 1) / 2;
+    c.save(); c.setLineDash([6, 9]); c.lineDashOffset = -time * 8; c.strokeStyle = `rgba(255,255,255,${0.35 + fo * 0.3})`; c.lineWidth = 2 + fo * 1.5;
+    K.paths.forEach(q => c.stroke(q.p)); c.restore();
+    // 구름 그림자와 구름
+    for (let i = 0; i < 3; i++) {
+      const x = ((i * 0.37 + time * 0.006) % 1.3 - 0.15) * W, y = H * (0.18 + i * 0.28);
+      c.fillStyle = 'rgba(8,30,60,.12)'; for (let k = 0; k < 4; k++) { c.beginPath(); c.ellipse(x + k * 16 + 10, y + 26 + (k % 2) * 4, 22, 12, 0, 0, Math.PI * 2); c.fill(); }
+      c.fillStyle = 'rgba(255,255,255,.22)'; for (let k = 0; k < 4; k++) { c.beginPath(); c.ellipse(x + k * 16, y + (k % 2) * 4, 22, 12, 0, 0, Math.PI * 2); c.fill(); }
+    }
+    // 갈매기
+    c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 1.4;
+    for (let i = 0; i < 3; i++) {
+      const x = ((time * (0.02 + i * 0.006) + i * 0.33) % 1.2 - 0.1) * W, y = H * (0.3 + 0.2 * Math.sin(time * 0.1 + i * 2)), f = Math.sin(time * 6 + i) * 2.5;
+      c.beginPath(); c.moveTo(x - 6, y - f); c.quadraticCurveTo(x - 3, y - 3, x, y); c.quadraticCurveTo(x + 3, y - 3, x + 6, y - f); c.stroke();
+    }
+  },
+
   drawMap(c, s, view, time) {
     const W = this.w, H = this.h, D = G.DATA;
-    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#12476b'); g.addColorStop(1, '#0a2b47');
-    c.fillStyle = g; c.fillRect(0, 0, W, H);
-    // 잔물결 장식
-    c.strokeStyle = 'rgba(255,255,255,.06)'; c.lineWidth = 1.5;
-    for (let y = 20; y < H; y += 34) for (let x = ((y / 34) % 2) * 30 + ((time * 6) % 60) - 60; x < W; x += 60) {
-      c.beginPath(); c.arc(x, y, 7, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
-    }
-    const ART = G.Art && G.Art.ready;
-    if (ART) { // 쿼터뷰 바다 타일 (Kenney CC0): 마름모 물 타일을 엇갈려 깔고 반짝임
-      const tw = 46, th = 23, s0 = tw / 132;
-      c.globalAlpha = 0.55;
-      for (let row = -1; row * th / 2 < H + th; row++) for (let col = -1; col * tw < W + tw; col++) G.Art.spr(c, 'iso066', col * tw + (row % 2 ? tw / 2 : 0), row * th / 2 + 83 * s0 - 4, s0);
-      c.globalAlpha = 1;
-    }
-    // 섬(항구 주변 육지): 그림 에셋이면 모래·풀 타일 섬 + 야자수
-    for (const p of D.ports) {
-      const q = this.mapXY(p);
-      if (ART) {
-        const sc = 0.36, tw = 132 * sc;
-        [[-1, 0, 'iso059'], [1, 0, 'iso059'], [0, -0.5, 'iso067'], [0, 0.5, 'iso059']].forEach(([dx, dy, n]) => G.Art.spr(c, n, q.x - 6 + dx * tw / 2, q.y + 12 + dy * tw / 2 + 99 * sc / 2, sc));
-        G.Art.spr(c, 'nat169', q.x - 30, q.y + 6, 0.32); G.Art.spr(c, 'nat167', q.x + 14, q.y + 14, 0.26);
-        continue;
-      }
-      c.fillStyle = '#5f7f4a'; c.beginPath(); c.ellipse(q.x - 10, q.y + 4, 26, 16, -0.4, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#c9b682'; c.beginPath(); c.ellipse(q.x - 10, q.y + 4, 26, 16, -0.4, 0, Math.PI * 2); c.globalAlpha = .25; c.fill(); c.globalAlpha = 1;
-    }
-
+    this.sea(c, W, H, time); // 바다·해안·섬·구름·갈매기 (2026-12-09 사용자: 네모 타일 말고 진짜 바다처럼)
     // 낮과 밤: 기기 시계 기준 (해 질 녘 주황빛 → 밤엔 푸르게 어둡고 항구에 불빛)
     const hr = new Date().getHours() + new Date().getMinutes() / 60;
     const night = hr < 5 || hr >= 20 ? 1 : hr < 7 ? (7 - hr) / 2 : hr >= 18 ? (hr - 18) / 2 : 0;
@@ -476,6 +525,7 @@ G.Render = {
       this.text(c, s.firstClear[z.id] ? '돌파 완료 · 탭해서 원정' : '탭해서 원정', q.x, q.y + 43, 'rgba(255,200,190,.8)', 10);
     }
 
+    const ART = G.Art && G.Art.ready;
     // 항구 노드
     for (const p of D.ports) {
       const q = this.mapXY(p);

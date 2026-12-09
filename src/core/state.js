@@ -21,11 +21,12 @@ G.State = {
       quest: 0,          // 첫 세션 안내 목표 진행 (G.Quest)
       docks: 0, clockDebt: 0, // 시계를 뒤로 돌린 만큼의 초 (Sim.elapsed)
       friend: {},        // 항구 id → 그 항구에 판 누적 수량 (우호도)
+      officers: { nav: null, purser: null, gunner: null }, tavern: [], tavernIn: null, // 고용 간부·주점 후보 (G.Officer)
       contracts: [], contract: null, contractIn: null, fame: 0, // 계약 게시판·상회 명성 (G.Trade.contract*)
       news: null, newsIn: null, // 항구 소문 {port, good, mul, left, dur} (G.Trade.newsTick)
       demand: {},        // 항구.품목 → 수요(판매가 배율, 없으면 1). 수요 포화
       zoneLv: {},        // 위험 해역별 제압한 최고 위험도 (0 = 아직 없음)          // 누적 입항 횟수 (물자 확정 주기용)    // 위험 해역 첫 클리어 여부
-      stats: { tradeProfit: 0, bounty: 0, expeditions: 0, clears: 0, routeEdits: 0, sunk: 0, flotsam: 0, contracts: 0 },
+      stats: { tradeProfit: 0, bounty: 0, expeditions: 0, clears: 0, routeEdits: 0, sunk: 0, flotsam: 0, contracts: 0, wages: 0, officerFees: 0 },
       savedAt: nowMs || 0,
       exp: null,
     };
@@ -55,15 +56,16 @@ G.State = {
       fire += (c.fire || 0) * lv; hp += (c.hp || 0) * lv;
       if (c.role === 'fighter' && lv > 0) { guns += 1 + Math.floor((lv - 1) / 2); gunLv += lv; } // 전투원 수·능력치 → 포탄 수·재장전
     }
+    const ob = G.Officer ? G.Officer.bonus(s) : { nav: 0, trade: 0, gun: 0 };
     return {
       capacity: B.baseCapacity + B.capacityPerLv * s.ship.hold,
       maxHp: B.baseHp + B.hpPerLv * s.ship.hull + hp,
-      fire: B.baseFire + B.firePerLv * s.ship.cannon + fire,
+      fire: Math.round((B.baseFire + B.firePerLv * s.ship.cannon + fire) * (1 + ob.gun)),
       speed: B.baseSpeed + B.speedPerLv * s.ship.sail,
       guns: Math.min(B.maxGuns, guns),                                            // 현당 동시 발사 포탄 수
       reload: Math.max(B.minReload, B.baseReload / (1 + B.reloadPerLv * gunLv)),  // 현측 포 재장전(초)
-      daysPerSec: G.BAL.voyage.daysPerSec * (1 + G.BAL.voyage.sailSpeedPerLv * s.ship.sail),
-      tradeBonus: trade + this.safety(s),
+      daysPerSec: G.BAL.voyage.daysPerSec * (1 + G.BAL.voyage.sailSpeedPerLv * s.ship.sail) * (1 + ob.nav),
+      tradeBonus: trade + this.safety(s) + ob.trade,
       safety: this.safety(s),
     };
   },
@@ -167,6 +169,10 @@ G.State = {
       s.contracts = Array.isArray(o.contracts) ? o.contracts.filter(okC).slice(0, G.BAL.contract.offers) : [];
       s.contract = okC(o.contract) ? Object.assign({ got: 0 }, o.contract) : null; if (s.contract) s.contract.got = num(s.contract.got, 0);
       s.contractIn = o.contractIn == null ? null : num(o.contractIn, null); s.fame = Math.floor(num(o.fame, 0));
+      s.officers = { nav: null, purser: null, gunner: null };
+      for (const k in s.officers) s.officers[k] = G.Officer.clean(o.officers && o.officers[k]);
+      s.tavern = (Array.isArray(o.tavern) ? o.tavern : []).map(x => G.Officer.clean(x)).filter(Boolean).slice(0, G.BAL.officer.candidates);
+      s.tavernIn = o.tavernIn == null ? null : num(o.tavernIn, null);
       s.newsIn = o.newsIn == null ? null : num(o.newsIn, null);
       s.savedAt = num(o.savedAt, 0); s.docks = Math.floor(num(o.docks, 0)); s.clockDebt = num(o.clockDebt, 0);
       s.ship = Object.assign({ hull: 0, cannon: 0, sail: 0, hold: 0 }, o.ship);

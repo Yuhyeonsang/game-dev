@@ -1,7 +1,7 @@
 // core 로직 헤드리스 테스트 (DOM 없이 Node로 실행): node tests/core.test.js
 // 2026-12-06 노드 맵 MVP: 항로·교역 정산·방치/오프라인·강화·동료·원정·현측 포격·비유도 포탄·바람/돛/노·저장 검사
 const path = require('path');
-for (const f of ['data/sea', 'core/routes', 'core/trade', 'core/state', 'core/sim', 'core/expedition', 'core/quest']) {
+for (const f of ['data/sea', 'core/routes', 'core/trade', 'core/state', 'core/officer', 'core/sim', 'core/expedition', 'core/quest']) {
   require(path.join(__dirname, '..', 'src', f + '.js'));
 }
 const G = globalThis.G;
@@ -539,6 +539,29 @@ test("계절: 여름엔 북쪽 구간이 빠르고 겨울엔 남쪽, 수확철 �
     const s = G.State.create(0); G.Trade._season = 1; const e1 = G.Trade.estimate(s); G.Trade._season = 2; const e3 = G.Trade.estimate(s);
     assert(e1.loopSec !== e3.loopSec || e1.goldPerSec !== e3.goldPerSec, "estimate depends on season");
   } finally { G.Trade._season = null; G.Trade._noSeason = true; }
+});
+
+test("간부: 주점 후보는 교역한 나라에서, 고용하면 효과·급여, 저장 유지", () => {
+  const s = G.State.create(0); s.quest = 99;
+  G.Officer.tick(s, G.BAL.officer.first + 1);
+  assert(s.tavern.length === G.BAL.officer.candidates);
+  const ns = G.Officer.nations(s);
+  assert(!ns.includes("malay") && s.tavern.every(o => ns.includes(o.nation)), "nations " + ns);
+  s.friend.malacca = 5; assert(G.Officer.nations(s).includes("malay"));
+  const d0 = G.State.derived(s), e0 = G.Trade.estimate(s).goldPerSec;
+  s.gold = 1e7;
+  const o = { name: "테스트", nation: "ming", age: 20, st: { nav: 50, trade: 100, gun: 50 } }; s.tavern[0] = o;
+  const r = G.Officer.hire(s, 0, "purser"); assert(r.ok && s.officers.purser === o && r.fee >= G.BAL.officer.minFee);
+  const d1 = G.State.derived(s);
+  assert(Math.abs(d1.tradeBonus - d0.tradeBonus - 0.25) < 1e-9, "bonus");
+  assert(G.Officer.wage(s, 1000) === 80 && G.Officer.wage(s, -5) === 0);
+  assert(G.Trade.estimate(s).goldPerSec > e0, "net gain");
+  s.tavern[0] = { name: "나", nation: "malay", age: 30, st: { nav: 60, trade: 10, gun: 10 } }; G.Officer.hire(s, 0, "nav");
+  assert(G.State.derived(s).daysPerSec > d1.daysPerSec * 1.1);
+  G.Officer.tick(s, 3600); assert(s.officers.nav.st.nav > 60.9);
+  const s2 = G.State.deserialize(G.State.serialize(s));
+  assert(s2.officers.purser.name === "테스트" && s2.officers.nav && s2.officers.gunner === null);
+  G.Officer.fire(s, "purser"); assert(!s.officers.purser);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

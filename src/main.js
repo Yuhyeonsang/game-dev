@@ -108,6 +108,7 @@ G.App = {
     if (sec >= G.BAL.offline.minSec) this.grantOffline(sec);
     else if (sec > 0) G.Sim.tick(this.s, sec);
     if (sec > 0) G.Trade.newsTick(this.s, sec); // 앱을 끈 동안 소문도 흘러감
+    if (sec > 0) G.Officer.tick(this.s, Math.min(sec, G.BAL.offline.maxHours * 3600)); // 간부도 일한 만큼 성장
     this.last = performance.now();
   },
 
@@ -133,6 +134,7 @@ G.App = {
       }
     }
     this.flotsam(s, view, dt);
+    G.Officer.tick(s, dt);
     const ce = G.Trade.contractTick(s, dt);
     if (ce && ce.failed) G.Hud.toast(`📜 ${G.DATA.portById[ce.failed.port].name} 계약 기한이 지났어요 (벌금은 없어요)`);
     const news = G.Trade.newsTick(s, dt);
@@ -273,6 +275,8 @@ G.App = {
         if (best) { v.edit = best; v.tab = 'voyage'; v.sheetOpen = true; }
         break;
       }
+      case 'hire': { const [i, post] = String(arg).split(':'); const r = G.Officer.hire(s, +i, post); res(r); if (r.ok) { G.Sfx.play('up'); H.toast(`${G.Officer.post(post).icon} ${s.officers[post].name}을(를) ${G.Officer.post(post).name}로 고용했어요 (−${H.num(r.fee)}💰)`); this.save(); } break; }
+      case 'fire': G.Officer.fire(s, arg); H.toast('간부를 내보냈어요'); this.save(); break;
       case 'contract-take': { const r = G.Trade.contractTake(s, +arg); res(r); if (r.ok) { G.Sfx.play('up'); const R = G.Trade.contractRoute(s); if (R && R.join() !== s.voyage.route.join()) { v.edit = R; H.toast('계약을 이루는 항로를 편집란에 넣었어요. 저장하면 출항해요'); } else H.toast('지금 항로로 배달할 수 있어요'); this.save(); } break; }
       case 'contract-route': { const R = G.Trade.contractRoute(s); if (R) { v.edit = R; v.tab = 'voyage'; v.sheetOpen = true; } break; }
       case 'contract-drop': G.Trade.contractDrop(s); H.toast('계약을 포기했어요'); this.save(); break;

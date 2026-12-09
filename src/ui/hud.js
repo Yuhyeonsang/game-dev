@@ -105,6 +105,26 @@ G.Hud = {
       <div class="muted">${hv}${off ? ` · ${this.good(off)} 철 아님 (산지 값 +${Math.round((S.offMul - 1) * 100)}%)` : ''}<br>${wind}</div></div>`;
   },
 
+  // 간부 카드: 자리 3개 + 주점 후보
+  officers(s) {
+    const O = G.BAL.officer, ob = G.Officer.bonus(s), nat = id => G.DATA.nationById[id];
+    const stats = o => O.posts.map(p => `${p.icon}${Math.floor(o.st[p.stat])}`).join(' ');
+    let h = `<div class="card"><h3>⚓ 간부 (고용 선원)</h3><div class="muted">자리마다 그 능력치만큼 효과. 급여로 교역 차익의 ${Math.round(ob.wage * 100)}%를 떼요 · 일한 시간만큼 능력치가 올라요</div>`;
+    for (const p of O.posts) {
+      const o = s.officers && s.officers[p.id];
+      h += `<div class="row" style="margin-top:6px"><div class="grow"><b>${p.icon} ${p.name}</b> ${o ? `${nat(o.nation).icon}${o.name} (${o.age}세) · ${stats(o)}<div class="muted">${p.eff} +${Math.round(Math.min(100, o.st[p.stat]) / 100 * p.max * 100)}% · 급여 차익의 ${Math.round(Math.min(100, o.st[p.stat]) / 100 * O.wageRate * 100)}%</div>` : `<span class="muted">비어 있음 (${p.eff} 최대 +${Math.round(p.max * 100)}%)</span>`}</div>${o ? `<button class="btn gray" data-act="fire" data-arg="${p.id}">내보내기</button>` : ''}</div>`;
+    }
+    h += `<h3 style="margin-top:10px">🍺 주점</h3>`;
+    if (!(s.tavern || []).length) h += `<div class="muted">곧 선원들이 찾아와요</div>`;
+    (s.tavern || []).forEach((o, i) => {
+      const bp = G.Officer.bestPost(o), fee = G.Officer.fee(s, o, bp.id), cur = s.officers && s.officers[bp.id];
+      h += `<div class="row" style="margin-top:6px"><div class="grow">${nat(o.nation).icon} <b>${o.name}</b> <span class="muted">${nat(o.nation).name} · ${o.age}세</span><div class="muted">${stats(o)} · ${bp.name} 적임${cur ? ` (지금 ${Math.floor(cur.st[bp.stat])})` : ''}</div></div><button class="btn gold" data-act="hire" data-arg="${i}:${bp.id}" ${s.gold < fee ? 'disabled' : ''}>${bp.icon} 고용 ${this.num(fee)}💰</button></div>`;
+    });
+    const ns = G.Officer.nations(s).map(id => nat(id).icon + nat(id).name).join('·');
+    h += `<div class="muted">지금 오는 나라: ${ns}. 새 나라 항구와 교역하면 그 나라 선원도 와요 (명 = 교역, 일본 = 포술, 말레이 = 항해에 강함)</div></div>`;
+    return h;
+  },
+
   // 계약 게시판 카드 (SPEC 2.5)
   contracts(s) {
     const K = s.contract, mins = x => Math.max(1, Math.ceil(x / 60));
@@ -188,6 +208,7 @@ G.Hud = {
       <div class="muted">상관에 둔 동료는 교역 차익을, 승선한 동료는 원정 전투력(과 근해 해적 현상금)을 올립니다. 한 동료는 한 곳에만. 영입한 동료는 영구 소장 (은퇴·사망 없음)</div>
       <div class="muted">⚔ 선단 전투력 <b>${G.State.power(s).toLocaleString()}</b> (승선 동료·대포·선체로 오름) · 교역 보너스 +${Math.round(d.tradeBonus * 100)}% (항로 안전도 +${Math.round(d.safety * 100)}% 포함) · 화력 ${d.fire} · 내구도 ${d.maxHp} · 현당 포 ${d.guns}문 · 재장전 ${d.reload.toFixed(1)}초</div>
       <div class="muted">전투원은 승선 1명마다 현당 포 +1문(Lv.3·5에 +1씩 더), 레벨이 오를수록 재장전이 빨라집니다</div></div>`;
+    if ((s.quest || 0) >= G.BAL.officer.afterQuest) h += this.officers(s);
     for (const c of G.DATA.crew) {
       const own = s.crew[c.id], lv = own ? own.lv : 1;
       const role = G.DATA.roleName[c.role];

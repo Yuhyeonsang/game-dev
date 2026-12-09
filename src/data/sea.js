@@ -18,10 +18,10 @@ G.DATA = {
   // x, y   = 노드 맵 위 위치 (0~1, 세로 화면 기준 비율)
   // price  = 기준 시세 배율. 0.7 이하 = "싼 곳(산지)", 1.4 이상 = "비싼 곳"
   ports: [
-    { id: 'nagasaki', name: '나가사키', x: 0.80, y: 0.12, price: { silk: 1.6, porcelain: 1.5, pepper: 1.2 } }, // 산지 없음, 대부분 비싸게 삼
-    { id: 'ningbo',   name: '닝보',     x: 0.42, y: 0.24, price: { silk: 0.6, porcelain: 1.0, pepper: 1.4 } }, // 비단 산지
-    { id: 'quanzhou', name: '취안저우', x: 0.24, y: 0.47, price: { silk: 1.0, porcelain: 0.6, pepper: 1.3 } }, // 도자기 산지
-    { id: 'malacca',  name: '말라카',   x: 0.26, y: 0.90, price: { silk: 1.5, porcelain: 1.6, pepper: 0.5 } }, // 후추 산지
+    { id: 'nagasaki', name: '나가사키', x: 0.80, y: 0.12, price: { silk: 1.6, porcelain: 1.5, pepper: 1.2 }, nation: 'japan' }, // 산지 없음, 대부분 비싸게 삼
+    { id: 'ningbo',   name: '닝보',     x: 0.42, y: 0.24, price: { silk: 0.6, porcelain: 1.0, pepper: 1.4 }, nation: 'ming' }, // 비단 산지
+    { id: 'quanzhou', name: '취안저우', x: 0.24, y: 0.47, price: { silk: 1.0, porcelain: 0.6, pepper: 1.3 }, nation: 'ming' }, // 도자기 산지
+    { id: 'malacca',  name: '말라카',   x: 0.26, y: 0.90, price: { silk: 1.5, porcelain: 1.6, pepper: 0.5 }, nation: 'malay' }, // 후추 산지
   ],
 
   // ── 항로 (TEMP) ── 항구 사이 연결선. days = 항해 거리(항해일) ────────
@@ -60,6 +60,13 @@ G.DATA = {
         ],
       },
     },
+  ],
+
+  // ── 나라 (간부 국적·강점) 2026-12-09 ── strong = 고용 때 그 능력치 +natBonus
+  nations: [
+    { id: 'ming',  name: '명',     icon: '🏯', strong: 'trade', names: ['왕린', '천우', '장하오', '류청', '저우밍'] },
+    { id: 'japan', name: '일본',   icon: '⛩️', strong: 'gun',   names: ['겐지', '사부로', '다케루', '하루', '소스케'] },
+    { id: 'malay', name: '말레이', icon: '🌴', strong: 'nav',   names: ['하산', '아마드', '라자', '이스칸', '무사'] },
   ],
 
   // ── 동료 (TEMP 이름·수치) ── 영구 소장 원칙: 영입한 동료는 사라지지 않음 ──
@@ -125,6 +132,15 @@ G.BAL = {
     { id: 'autumn', name: '가을', icon: '🍂', wind: 0,  harvest: 'pepper' },
     { id: 'winter', name: '겨울', icon: '❄️', wind: 1,  harvest: 'porcelain' },
   ], with: 1.2, against: 0.9, harvestMul: 0.85, offMul: 1.1 },
+  // 간부(고용 선원) 2026-12-09: 자리 효과 = 능력치/100 × max. 급여 = 정산 차익 × wageRate × 능력치/100
+  // 고용비 = 지금 수입 feeMin분치 × 능력치/100. 일한 시간 1시간마다 그 자리 능력치 +growPerHour
+  officer: { afterQuest: 4, first: 20, refresh: 600, candidates: 3, stat: [20, 60], natBonus: 15, age: [18, 35],
+    wageRate: 0.08, feeMin: 20, minFee: 300, growPerHour: 1,
+    posts: [
+      { id: 'nav',    name: '항해사', icon: '🧭', stat: 'nav',   max: 0.2,  eff: '근해 항해 속도' },
+      { id: 'purser', name: '회계사', icon: '📒', stat: 'trade', max: 0.25, eff: '교역 차익' },
+      { id: 'gunner', name: '포술장', icon: '💥', stat: 'gun',   max: 0.3,  eff: '원정 화력' },
+    ] },
   // 계약 게시판 (SPEC 2.5, 2026-12-09): 항구에 의뢰 3개. 받으면 기한(켜 둔 시간) 안에 산지에서 사서 그 항구에 qty만큼 팔기
   // 보상 = 지금 항로 수익 goldSec초치 × 크기, 물자, 상회 명성. 위험 해역을 제압할수록(bestLv) 큰 '위험 항로' 계약이 열림
   contract: { afterQuest: 3, first: 30, refresh: 600, offers: 3, goldSec: 100, minGold: 150, secPerLoad: 180, supplies: 2, risky: { minLv: 3, mulPerLv: 0.12, supplies: 4 } },
@@ -173,6 +189,7 @@ G.BAL = {
 G.DATA.portById = {}; for (const p of G.DATA.ports) G.DATA.portById[p.id] = p;
 G.DATA.goodById = {}; for (const g of G.DATA.goods) G.DATA.goodById[g.id] = g;
 G.DATA.zoneById = {}; for (const z of G.DATA.zones) G.DATA.zoneById[z.id] = z;
+G.DATA.nationById = {}; for (const n of G.DATA.nations) G.DATA.nationById[n.id] = n;
 G.DATA.crewById = {}; for (const c of G.DATA.crew) G.DATA.crewById[c.id] = c;
 
 // ── 원정 중 동료 한마디 (연출용, 승선 동료 중 한 명이 말함 / 승선 동료가 없으면 갑판장) ──
@@ -217,8 +234,9 @@ G.DATA.title = s => { let t = 0; G.DATA.titles.forEach((x, i) => { if (x.ok(s)) 
 
 // ── 업데이트 소식 (이전 저장으로 들어올 때 한 번). 내용을 바꾸면 ver를 올림 ──
 G.DATA.notes = {
-  ver: 2, // 2026-12-09 (2: 계약 게시판)
+  ver: 3, // 2026-12-09 (2: 계약 게시판, 3: 간부)
   items: [
+    '<b>⚓ 간부</b>: [함대] 탭 주점에서 항해사·회계사·포술장을 고용하세요. 교역한 나라의 선원이 찾아와요',
     '<b>📜 계약 게시판</b>: [항해] 탭에서 의뢰를 받아 기한 안에 배달하면 금화·물자·<b>상회 명성</b>. 위험도 3을 제압하면 ⚔️ 위험 항로 계약',
     '<b>계절</b>이 실제 6시간마다 바뀌어요. 여름엔 북쪽, 겨울엔 남쪽 항해가 빠르고(계절풍), 수확철 특산품은 산지에서 싸요',
     '근해 지도에 가끔 <b>떠다니는 화물</b>이 떠요. 탭해서 주우세요',

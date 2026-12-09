@@ -15,7 +15,7 @@ OVERVIEW = [
     ('테스트 배포', 'GitHub Pages: main 브랜치를 그대로 https://yuhyeonsang.github.io/game-dev/ 로 서비스 (push 1~2분 뒤 반영)'),
     ('앱 포장(예정)', 'Capacitor로 안드로이드 앱. tools/build-www.js가 게임 파일만 www/로 모음. 절차는 docs/CAPACITOR.md'),
     ('작업 브랜치', 'claude/project-thread-odcmjl 에서 작업 → main에 합치면 폰 링크에 반영'),
-    ('기록 문서', 'SPEC.md(확정 기획), HANDOFF.md(인계·현재 상태), 업데이트기록.xlsx(날짜별 변경), 이 파일(구성)'),
+    ('기록 문서', 'SPEC.md(확정 기획), HANDOFF.md(인계·현재 상태), 업데이트기록.xlsx(날짜별 변경), 이 파일(구성). 폰으로 보기: https://yuhyeonsang.github.io/game-dev/docs/ — python tools/docs_page.py 한 번이면 셋 다 갱신'),
 ]
 SERVER = [
     ('서버', 'Firebase (구글). 프로젝트 ID game1-f1a85, 웹 앱 이름 game1', '무료(Spark) 요금제로 시작'),
@@ -32,7 +32,7 @@ NOTES = {
     '.gitignore': 'git에 안 올릴 파일 목록', '.nojekyll': 'GitHub Pages가 파일을 그대로 서비스하게 하는 표시',
     'CLAUDE.md': 'AI 작업 규칙 (역할 분담, "업뎃" 명령)', 'HANDOFF.md': '작업 인계 기록과 현재 상태 요약', 'SPEC.md': '확정된 기획서',
     'STUDY_NOTES.md': '학습 정리', 'capacitor.config.json': '안드로이드 앱 포장 설정 (Capacitor)', 'docs/CAPACITOR.md': '앱 포장 절차',
-    'docs/STORE.md': '스토어 등록 문구 초안', 'firestore.rules': 'Firestore 보안 규칙 (콘솔에 붙여 넣는 원본)', 'icon.svg': '앱 아이콘 원본 (임시)',
+    'docs/STORE.md': '스토어 등록 문구 초안', 'docs/index.html': '기록 웹 페이지 (폰으로 보기, tools/docs_page.py가 만듦)', 'firestore.rules': 'Firestore 보안 규칙 (콘솔에 붙여 넣는 원본)', 'icon.svg': '앱 아이콘 원본 (임시)',
     'index.html': '게임 화면 뼈대와 스타일, 스크립트 불러오는 순서', 'manifest.webmanifest': '홈 화면에 추가할 때 앱 정보', 'push.bat': 'PC에서 GitHub에 올리는 단축 실행 파일',
     '업데이트기록.xlsx': '날짜별 업데이트 기록 (tools/update_log.py가 만듦)', '프로그램구성.xlsx': '이 파일: 프로그램·서버·DB·파일 구성 (tools/arch_doc.py가 만듦)',
     'src/vendor/firebase-app-compat.js': 'Firebase SDK (기본)', 'src/vendor/firebase-auth-compat.js': 'Firebase SDK (로그인)', 'src/vendor/firebase-firestore-compat.js': 'Firebase SDK (DB)',

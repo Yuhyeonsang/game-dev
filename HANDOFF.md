@@ -43,6 +43,7 @@
 ### [2026-12-09 밤 3] 작성자: Claude (main 상시 허락, 업데이트 기록 엑셀)
 
 - 사용자 상시 지시: 끝나고 테스트한 작업은 묻지 말고 main에 올리고 변경 내용만 알려 줄 것
+- 기록 갱신은 `python tools/docs_page.py` 한 번(업데이트기록·프로그램구성 엑셀 + 웹 페이지 docs/index.html → https://yuhyeonsang.github.io/game-dev/docs/). main에 올릴 때마다
 - 프로그램 구성: `python tools/arch_doc.py` → `프로그램구성.xlsx`(개요·서버·DB는 스크립트 안 OVERVIEW·SERVER를 손으로, 파일 목록은 자동). 구성이 바뀌면 같이 갱신
 - 업데이트 기록: `python tools/update_log.py` → 루트 `업데이트기록.xlsx`(요약 시트 + 날짜별 시트, origin/main 커밋 기준, '문서'로 시작하는 커밋 제외). main에 올릴 때마다 다시 만들어 커밋. 커밋 메시지는 "분류: 내용" 한국어로
 - 라이브 확인 결과: 익명 로그인이 `auth/admin-restricted-operation` → Firebase 콘솔에서 익명 로그인이 아직 꺼져 있음(사용자에게 요청). 그 뒤 클라우드 저장 확인 → 주간 랭킹

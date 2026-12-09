@@ -9,7 +9,18 @@ service cloud.firestore {
                    && request.resource.data.save is string
                    && request.resource.data.save.size() < 900000;
     }
-    // 그 밖의 문서는 막음 (랭킹은 나중에 추가)
+    // 주간 랭킹: 로그인한 사람은 누구나 읽기, 쓰기는 본인 칸만 (이름 1~12자, 점수 0~10억)
+    match /weeks/{week}/{board}/{uid} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == uid
+                   && (board == 'trade' || board == 'battle')
+                   && request.resource.data.keys().hasOnly(['name', 'score', 'at'])
+                   && request.resource.data.name is string
+                   && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 12
+                   && request.resource.data.score is int
+                   && request.resource.data.score >= 0 && request.resource.data.score < 1000000000;
+    }
+    // 그 밖의 문서는 막음
     match /{document=**} {
       allow read, write: if false;
     }

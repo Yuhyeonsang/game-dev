@@ -170,6 +170,8 @@ G.State = {
       s.contracts = Array.isArray(o.contracts) ? o.contracts.filter(okC).slice(0, G.BAL.contract.offers) : [];
       s.contract = okC(o.contract) ? Object.assign({ got: 0 }, o.contract) : null; if (s.contract) s.contract.got = num(s.contract.got, 0);
       s.contractIn = o.contractIn == null ? null : num(o.contractIn, null); s.fame = Math.floor(num(o.fame, 0));
+      const w = o.week; s.week = w && typeof w === 'object' ? { k: Math.floor(num(w.k, 0)), trade: Math.max(0, Math.floor(num(w.trade, 0))), best: Math.max(0, Math.floor(num(w.best, 0))), clears: Math.max(0, Math.floor(num(w.clears, 0))) } : null;
+      s.nick = typeof o.nick === 'string' ? o.nick.slice(0, 12) : '';
       s.officers = { nav: null, purser: null, gunner: null };
       for (const k in s.officers) s.officers[k] = G.Officer.clean(o.officers && o.officers[k]);
       s.tavern = (Array.isArray(o.tavern) ? o.tavern : []).map(x => G.Officer.clean(x)).filter(Boolean).slice(0, G.BAL.officer.candidates);

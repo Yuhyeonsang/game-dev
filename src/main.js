@@ -292,6 +292,8 @@ G.App = {
       }
       case 'hire': { const [i, post] = String(arg).split(':'); const r = G.Officer.hire(s, +i, post); res(r); if (r.ok) { G.Sfx.play('up'); H.toast(`${G.Officer.post(post).icon} ${s.officers[post].name}을(를) ${G.Officer.post(post).name}로 고용했어요 (−${H.num(r.fee)}💰)`); this.save(); } break; }
       case 'fire': G.Officer.fire(s, arg); H.toast('간부를 내보냈어요'); this.save(); break;
+      case 'rank-open': H.rankModal(s, arg === 'battle' ? 'battle' : 'trade'); break;
+      case 'nick': { const v = window.prompt('랭킹에 보일 이름 (1~12자)', s.nick || G.Cloud.nick(s)); if (v != null) { const n = v.replace(/s+/g, ' ').trim().slice(0, 12); s.nick = n; this.save(true); H.toast(n ? `이름을 "${n}"(으)로 바꿨어요` : '기본 이름으로 돌렸어요'); } break; }
       case 'cloud-load': { const c = G.Cloud.lastPull, t = c && G.State.deserialize(c.save); H.closeModal(); if (t) { this.s = t; G.Storage.save(G.State.serialize(t)); this.grantOffline(G.Sim.elapsed(t, Date.now())); H.toast('클라우드 저장을 불러왔어요'); } break; }
       case 'cloud-push': G.Cloud.push(s, true).then(ok => H.toast(ok ? '클라우드에 저장했어요' : '클라우드 저장 실패: ' + (G.Cloud.err || '연결 안 됨'))); break;
       case 'cloud-google': G.Cloud.linkGoogle().then(r => H.toast(r.ok ? (r.switched ? '그 구글 계정으로 들어갔어요' : '구글 계정을 연결했어요. 다른 기기에서도 이어서 할 수 있어요') : '연결 실패: ' + r.reason)); break;

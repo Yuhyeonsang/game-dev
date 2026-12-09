@@ -258,6 +258,12 @@ G.Hud = {
       return `<div><b>${this.port(e.port)}</b> ${[sold, bought].filter(Boolean).join(' · ') || '거래 없음'}</div>`;
     }).join('') || '<div class="muted">아직 없음</div>';
     h += `</div>`;
+    // 주간 랭킹 (한국 시간 월요일 0시 초기화)
+    if (G.Rank) {
+      const R = G.Rank.scores(s, Date.now()), left = Math.max(0, G.Rank.weekEnds(R.k) - Date.now()) / 1000, CL = G.Cloud;
+      h += `<div class="card"><h3>🏆 이번 주 랭킹</h3><div class="muted">📜 무역: 계약 보상 <b>${this.num(R.trade)}</b>💰 · ⚔ 전투: <b>${G.Rank.battleText(R.battle)}</b><br>마감까지 ${this.fmtTime(left)} · 이름 <b>${this.esc(CL ? CL.nick(s) : '-')}</b></div>
+        <div class="btns"><button class="btn gold" data-act="rank-open" data-arg="trade" ${CL && CL.ok() ? '' : 'disabled'}>랭킹 보기</button><button class="btn gray" data-act="nick">이름 바꾸기</button></div></div>`;
+    }
     // 항해 일지: 지금까지 쌓은 기록 (성취감)
     const st = s.stats, best = Math.max(0, ...Object.values(s.zoneLv || {}));
     const tl = G.DATA.title(s), nt = G.DATA.titles[tl + 1];
@@ -275,6 +281,23 @@ G.Hud = {
       <div class="row" style="margin-top:6px"><div class="grow muted">🤫 조용히: 떠다니는 화물·소문 말풍선 끄기 (방치 위주)</div><button class="btn ${s.settings && s.settings.quiet ? 'gold' : 'gray'}" data-act="quiet">${s.settings && s.settings.quiet ? '켬' : '끔'}</button></div>
       <div class="row" style="margin-top:6px"><div class="grow muted">테스트용: 저장을 지우고 처음부터 (되돌릴 수 없음)</div><button class="btn gray" data-act="reset">처음부터</button></div></div>`;
     return h;
+  },
+
+  esc(v) { return String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); },
+
+  // 랭킹 창: type = trade | battle
+  async rankModal(s, type) {
+    const k = G.Rank.weekKey(Date.now()), me = G.Cloud.user && G.Cloud.user.uid;
+    const tabs = `<div class="btns" style="justify-content:center"><button class="btn ${type === 'trade' ? 'gold' : 'gray'}" data-act="rank-open" data-arg="trade">📜 무역</button><button class="btn ${type === 'battle' ? 'gold' : 'gray'}" data-act="rank-open" data-arg="battle">⚔ 전투</button></div>`;
+    this.modal(`<h2>🏆 이번 주 랭킹</h2>${tabs}<p class="muted">불러오는 중…</p>`, '닫기');
+    await G.Cloud.postRank(s);
+    const L = await G.Cloud.top(type, k, 50);
+    const fmt = v => type === 'trade' ? this.num(v) + '💰' : G.Rank.battleText(v);
+    const rows = L == null ? `<p class="muted">불러오지 못했어요 (${this.esc(G.Cloud.err || '연결 안 됨')})</p>`
+      : L.length ? `<div style="text-align:left;max-height:50vh;overflow:auto">${L.map((e, i) => `<div class="row" style="${e.uid === me ? 'font-weight:700;color:#b8860b' : ''}"><div style="width:2.2em">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</div><div class="grow">${this.esc(e.name)}</div><div>${fmt(e.score)}</div></div>`).join('')}</div>`
+      : '<p class="muted">아직 기록이 없어요. 첫 번째가 되어 보세요!</p>';
+    const note = type === 'trade' ? '이번 주 완료한 계약 보상 금화 합' : '이번 주 최고 제압 위험도, 같으면 제압 횟수';
+    this.modal(`<h2>🏆 이번 주 랭킹</h2>${tabs}<p class="muted">${note} · 상위 50명</p>${rows}`, '닫기');
   },
 
   modal(html, okLabel) {

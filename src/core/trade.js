@@ -230,6 +230,7 @@ G.Trade = {
     const K = s.contract; s.contract = null;
     s.gold += K.gold; s.supplies += K.supplies; s.fame = (s.fame || 0) + K.fame;
     s.stats.contracts = (s.stats.contracts || 0) + 1;
+    if (G.Rank) G.Rank.addTrade(s, K.gold);
     return { port: K.port, good: K.good, gold: K.gold, supplies: K.supplies, fame: K.fame };
   },
   // 계약을 이루는 항로 안 (지금 항로에 산지 → 계약 항구를 연달아 끼움)

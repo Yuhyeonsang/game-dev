@@ -47,8 +47,29 @@ G.Cloud = {
     this.pushedAt = Date.now();
     try {
       await this.db.collection('saves').doc(this.user.uid).set({ save: str, savedAt: s.savedAt || Date.now(), v: G.State.VERSION, at: firebase.firestore.FieldValue.serverTimestamp() });
+      this.postRank(s);
       return true;
     } catch (e) { this.err = e.code || String(e); return false; }
+  },
+
+  // 주간 랭킹: weeks/{주 번호}/trade|battle/{uid} = { name, score, at }. 점수가 바뀐 것만 올림 (push와 같이 1분 간격)
+  posted: {},
+  nick(s) { return (s.nick || '').trim() || ('선장' + (this.user ? this.user.uid.slice(-4) : '')); },
+  async postRank(s) {
+    if (!this.ok() || !G.Rank) return false;
+    const r = G.Rank.scores(s, Date.now()), name = this.nick(s);
+    const jobs = ['trade', 'battle'].filter(t => r[t] > 0 && this.posted[t] !== r.k + ':' + r[t] + ':' + name).map(t =>
+      this.db.collection('weeks').doc(String(r.k)).collection(t).doc(this.user.uid)
+        .set({ name, score: r[t], at: firebase.firestore.FieldValue.serverTimestamp() })
+        .then(() => { this.posted[t] = r.k + ':' + r[t] + ':' + name; }));
+    try { await Promise.all(jobs); return true; } catch (e) { this.err = e.code || String(e); return false; }
+  },
+  async top(type, k, n) {
+    if (!this.ok()) return null;
+    try {
+      const q = await this.db.collection('weeks').doc(String(k)).collection(type).orderBy('score', 'desc').limit(n || 50).get();
+      return q.docs.map(d => Object.assign({ uid: d.id }, d.data()));
+    } catch (e) { this.err = e.code || String(e); return null; }
   },
 
   async pull() {

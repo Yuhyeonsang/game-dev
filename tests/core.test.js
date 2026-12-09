@@ -1,7 +1,7 @@
 // core 로직 헤드리스 테스트 (DOM 없이 Node로 실행): node tests/core.test.js
 // 2026-12-06 노드 맵 MVP: 항로·교역 정산·방치/오프라인·강화·동료·원정·현측 포격·비유도 포탄·바람/돛/노·저장 검사
 const path = require('path');
-for (const f of ['data/sea', 'core/routes', 'core/trade', 'core/state', 'core/officer', 'core/sim', 'core/expedition', 'core/quest']) {
+for (const f of ['data/sea', 'core/routes', 'core/trade', 'core/state', 'core/officer', 'core/rank', 'core/sim', 'core/expedition', 'core/quest']) {
   require(path.join(__dirname, '..', 'src', f + '.js'));
 }
 const G = globalThis.G;
@@ -562,6 +562,18 @@ test("간부: 주점 후보는 교역한 나라에서, 고용하면 효과·급�
   const s2 = G.State.deserialize(G.State.serialize(s));
   assert(s2.officers.purser.name === "테스트" && s2.officers.nav && s2.officers.gunner === null);
   G.Officer.fire(s, "purser"); assert(!s.officers.purser);
+});
+
+test('주간 랭킹 점수: 계약·제압이 쌓이고 월요일(한국 시간)에 초기화', () => {
+  const s = G.State.create(0);
+  const mon = Date.UTC(2026, 11, 6, 15, 0, 0); // 2026-12-07(월) 0시 KST
+  assert(G.Rank.weekKey(mon) === G.Rank.weekKey(mon - 1) + 1, '월요일 0시에 주가 바뀜');
+  G.Rank.addTrade(s, 1234.7, mon + 1000); G.Rank.addClear(s, 7, mon + 2000); G.Rank.addClear(s, 5, mon + 3000);
+  let r = G.Rank.scores(s, mon + 4000);
+  assert(r.trade === 1234 && r.battle === 7002, JSON.stringify(r));
+  const t = G.State.deserialize(G.State.serialize(s)); assert(t.week && t.week.trade === 1234, '저장·불러오기');
+  r = G.Rank.scores(s, mon + 7 * 86400e3);
+  assert(r.trade === 0 && r.battle === 0, '다음 주 초기화');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

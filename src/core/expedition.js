@@ -439,6 +439,7 @@ G.Exp = {
       const first = this.isFirst(s, X.zone, X.lv);
       r.gold = X.loot.gold + this.clearGold(s, X.lv, first); r.supplies = X.loot.supplies + this.clearSupplies(X.lv, first); r.first = first;
       s.stats.clears++;
+      if (G.Rank) G.Rank.addClear(s, X.lv);
       s.zoneLv = s.zoneLv || {};
       if (X.lv > (s.zoneLv[X.zone] || 0)) { // 새 위험도 제압 → 다음 단계 개방 + 항로 안전도
         s.zoneLv[X.zone] = X.lv;

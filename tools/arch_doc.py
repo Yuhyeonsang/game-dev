@@ -23,9 +23,10 @@ SERVER = [
     ('승인 도메인', 'yuhyeonsang.github.io', '폰 테스트 링크에서 로그인 허용'),
     ('DB', 'Cloud Firestore, 위치 asia-northeast3(서울), 프로덕션 모드', '무료: 하루 읽기 5만·쓰기 2만'),
     ('컬렉션 saves', '문서 ID = 로그인 uid. 필드: save(게임 상태 JSON 문자열), savedAt(저장 시각 ms), v(저장 형식 버전), at(서버 시각)', '본인만 읽기·쓰기, save는 90만 자 미만 (firestore.rules)'),
+    ('컬렉션 weeks', '주간 랭킹. weeks/{주 번호}/trade/{uid}, weeks/{주 번호}/battle/{uid}. 필드: name(1~12자), score(정수), at(서버 시각). 주 번호 = 한국 시간 월요일 0시 기준 (src/core/rank.js)', '로그인하면 누구나 읽기, 본인 칸만 쓰기. 무역 = 이번 주 계약 보상 금화 합, 전투 = 최고 위험도×1000 + 제압 횟수'),
     ('보안 규칙', 'firestore.rules 파일 내용을 콘솔 Firestore → 규칙 탭에 붙여 넣고 게시', '규칙을 바꾸면 다시 붙여 넣어야 함'),
     ('SDK', 'Firebase JS SDK 13.4.0 compat (app·auth·firestore)를 src/vendor/에 그대로 둠', '외부 CDN 없이 앱에 포함하려고'),
-    ('예정', '주간 무역 랭킹(계약 점수)·주간 전투 랭킹(최고 위험도)·비동기 PvP용 컬렉션, 서버 검사 함수(Functions, 사용량 과금 요금제 필요)', ''),
+    ('예정', '비동기 PvP용 컬렉션, 점수 부정 검사(Functions, 사용량 과금 요금제 필요)', '지금 랭킹 점수는 앱이 올린 값을 그대로 믿음'),
 ]
 # 첫 줄 주석이 없는 파일 설명
 NOTES = {

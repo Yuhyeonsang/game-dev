@@ -4,6 +4,7 @@ var G = globalThis.G = globalThis.G || {};
 
 G.Art = {
   ready: false,
+  spriteShips: false, // 2026-12-09 사용자: 8방향 그림 배는 뚝뚝 끊기고 노·돛 접기가 없어 부자연스러움 → 배는 코드로 그린 쿼터뷰 배(부드러운 회전·노·돛)로 되돌림. 폭발·연기·바다·섬 그림은 유지
   load(src) {
     const img = new Image();
     img.onload = () => { this.img = img; this.ready = true; };

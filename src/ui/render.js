@@ -516,7 +516,7 @@ G.Render = {
       const ang = sp.docked ? -Math.PI / 2 : Math.atan2(Math.sin(sp.ang) * (this.h - 80), Math.cos(sp.ang) * (this.w - 88));
       // 정박 위치(+20,+8)로 순간이동하면 항적이 자동으로 끊김. 정박 중엔 속력 0, 항해 중엔 일정 속력
       const lk = this.myLook(s);
-      if (ART) G.Art.ship(c, 'gal007', q.x + (sp.docked ? 24 : 0), q.y + (sp.docked ? 14 : 0), sp.docked ? Math.PI : ang, (13 + lk.grow * 0.7) * 2.3, time, {}); else
+      if (ART && G.Art.spriteShips) G.Art.ship(c, 'gal007', q.x + (sp.docked ? 24 : 0), q.y + (sp.docked ? 14 : 0), sp.docked ? Math.PI : ang, (13 + lk.grow * 0.7) * 2.3, time, {}); else
       this.ship(c, 'map', q.x + (sp.docked ? 20 : 0), q.y + bob + (sp.docked ? 8 : 0), ang, 13 + lk.grow * 0.7, lk.hull, lk.sail, time,
         Object.assign({}, lk, { spd: sp.docked ? 0 : 0.75, noWake: sp.docked, sails: sp.docked ? 0 : 1, oars: 0 }));
       if (s.voyage.cargo && !sp.docked) this.text(c, G.DATA.goodById[s.voyage.cargo.good].icon, q.x + 14, q.y - 14, '#fff', 12);
@@ -704,7 +704,7 @@ G.Render = {
         c.globalAlpha = blink ? 0.55 : 1;
         const lk = this.myLook(s);
         const rl = P.roll || 0, hx = Math.sin(P.ang) * rl * 2.4, hy = -Math.cos(P.ang) * rl * 2.4; // 포 반동: 쏜 반대쪽으로 살짝 밀렸다 돌아옴
-        if (G.Art && G.Art.ready) { // 그림 에셋 범선 (흰 돛)
+        if (G.Art && G.Art.spriteShips) { // 그림 에셋 범선 (흰 돛)
           G.Art.ship(c, 'gal007', P.x + hx, P.y + hy, P.ang, (17 + lk.grow) * 3.8, time, { scars: P.scars, hpK: P.hp / P.maxHp });
           if (P.fixing && Math.floor(time * 3) % 2 === 0) this.text(c, '🔨', P.x + 18, P.y - 46, '#fff', 13, 'center', false);
         } else this.ship(c, 'me', P.x + hx, P.y + hy, P.ang + rl * 0.05, 17 + lk.grow, lk.hull, lk.sail, time,
@@ -730,7 +730,7 @@ G.Render = {
             c.beginPath(); c.moveTo(e.x, e.y); c.lineTo(e.x + Math.cos(e.ang) * L, e.y + Math.sin(e.ang) * L); c.stroke(); c.setLineDash([]);
             if (e.st === 'windup') this.text(c, '!', e.x, e.y - 26, '#ff5a3c', 20, 'center', true);
           }
-          if (G.Art && G.Art.ready) G.Art.ship(c, 'gal028', e.x, e.y, e.ang, 13 * 3.0, time, { scars: e.scars, hpK: e.hp / e.maxHp, flash: e.flash > 0 }); else
+          if (G.Art && G.Art.spriteShips) G.Art.ship(c, 'gal028', e.x, e.y, e.ang, 13 * 3.0, time, { scars: e.scars, hpK: e.hp / e.maxHp, flash: e.flash > 0 }); else
           this.ship(c, 'e' + e.id, e.x, e.y, e.ang, 13, e.flash > 0 ? '#ffffff' : '#3a2418', '#2a2724', time,
             { ref: 60, wind: Wd.ang, guns: 1, masts: 1, sails: 0, oars: 1, oarN: 5, len: 1.15, flag: '#c22', trim: '#c22', scars: e.scars, hpK: e.hp / e.maxHp });
           const bw = e.r * 2, top = e.y - e.r * 2.1;
@@ -738,7 +738,7 @@ G.Render = {
           c.fillStyle = '#ff6b5a'; c.fillRect(e.x - bw / 2, top, bw * Math.max(0, e.hp / e.maxHp), 4);
           continue;
         }
-        if (G.Art && G.Art.ready) G.Art.ship(c, 'gal003', e.x, e.y, e.ang, (big ? 23 * 3.8 : 14 * 3.4), time, { scars: e.scars, hpK: e.hp / e.maxHp, flash: e.flash > 0 }); else
+        if (G.Art && G.Art.spriteShips) G.Art.ship(c, 'gal003', e.x, e.y, e.ang, (big ? 23 * 3.8 : 14 * 3.4), time, { scars: e.scars, hpK: e.hp / e.maxHp, flash: e.flash > 0 }); else
         this.ship(c, 'e' + e.id, e.x, e.y, e.ang, big ? 23 : 14, e.flash > 0 ? '#ffffff' : (big ? '#4a1c1c' : '#5a3a26'), big ? '#b52a2a' : '#2a2724', time,
           Object.assign({ ref: 40, wind: Wd.ang, guns: big ? 4 : 2, masts: big ? 3 : 1, flag: '#111', scars: e.scars, hpK: e.hp / e.maxHp },
             big ? { len: 1.2, castle: true, top: true, trim: '#b8902a', pennant: true, lamp: (X.lv || 1) >= 5 } : {})); // 기함: 높은 고물 성채·윗돛·금빛 띠 (위험도 5+ 등불)

@@ -41,5 +41,8 @@ for s in wb.worksheets:
             c.alignment = wrap
     s.freeze_panes = 'A2'
 ws.column_dimensions['A'].width = 12; ws.column_dimensions['B'].width = 8; ws.column_dimensions['C'].width = 110
-wb.save(out)
+try:
+    wb.save(out)
+except PermissionError:
+    sys.exit('엑셀에서 파일이 열려 있어 저장 못 함: 엑셀을 닫고 다시 실행 → ' + out)
 print(out, len(days), 'days')

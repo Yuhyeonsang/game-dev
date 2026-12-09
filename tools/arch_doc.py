@@ -2,7 +2,7 @@
 # 실행: python tools/arch_doc.py
 # - "파일" 시트는 자동: git에 있는 파일마다 설명(파일 첫 줄 주석 또는 아래 NOTES), 크기, 처음 추가된 날, 마지막 변경일
 # - "개요"·"서버·DB" 시트는 아래 OVERVIEW·SERVER 목록을 손으로 고침 (구성이 바뀔 때만)
-import subprocess, os
+import subprocess, os, sys
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 
@@ -76,4 +76,9 @@ ws = wb.active; ws.title = '개요'
 sheet(ws, ['항목', '내용'], OVERVIEW, (14, 110))
 sheet(wb.create_sheet('서버·DB'), ['항목', '내용', '비고'], SERVER, (14, 80, 50))
 sheet(wb.create_sheet('파일'), ['분류', '파일', '설명', '크기(KB)', '처음 추가', '마지막 변경'], sorted(rows), (12, 38, 80, 10, 12, 12))
-out = os.path.join(root, '프로그램구성.xlsx'); wb.save(out); print(out, len(rows), 'files')
+out = os.path.join(root, '프로그램구성.xlsx')
+try:
+    wb.save(out)
+except PermissionError:
+    sys.exit('엑셀에서 파일이 열려 있어 저장 못 함: 엑셀을 닫고 다시 실행 → ' + out)
+print(out, len(rows), 'files')

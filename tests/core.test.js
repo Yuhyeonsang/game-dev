@@ -576,5 +576,20 @@ test('주간 랭킹 점수: 계약·제압이 쌓이고 월요일(한국 시간)
   assert(r.trade === 0 && r.battle === 0, '다음 주 초기화');
 });
 
+test('수리공: 맞으면 파손 자국, 잠시 뒤 능력치만큼 수리하고 자국이 줄어듦', () => {
+  const s = G.State.create(0); s.ship.hull = 5;
+  s.officers = { carpenter: { name: '목수', nation: 'ming', age: 30, st: { nav: 30, trade: 30, gun: 30, fix: 100 } } };
+  assert(Math.abs(G.State.derived(s).repair - 0.012) < 1e-9, 'repair');
+  G.Exp.start(s, G.DATA.zones[0].id, 1); const P = s.exp.p; s.exp.nextWave = 999;
+  for (let i = 0; i < 6; i++) { P.hp -= P.maxHp * 0.08; G.Exp.scar(s, P, G.BAL.exp.shipR, P.x + 5, P.y); }
+  P.fixWait = G.BAL.exp.repairDelay;
+  const hp0 = P.hp, n0 = P.scars.length; assert(n0 > 0 && n0 <= G.BAL.exp.scars, 'scars ' + n0);
+  G.Exp.step(s, 1); assert(P.hp <= hp0 + 1e-6, '대기 중엔 수리 안 함');
+  for (let i = 0; i < 40; i++) G.Exp.step(s, 0.1);
+  assert(P.hp > hp0 + P.maxHp * 0.02 && P.fixed > 0, 'repaired ' + (P.hp - hp0));
+  assert(P.scars.length <= n0, 'scars shrink');
+  const o = G.Officer.clean({ name: 'x', nation: 'ming', age: 20, st: { nav: 10, trade: 10, gun: 10 } }); assert(o.st.fix === 30, '옛 저장 간부는 수리 30');
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

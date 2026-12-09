@@ -56,7 +56,7 @@ G.State = {
       fire += (c.fire || 0) * lv; hp += (c.hp || 0) * lv;
       if (c.role === 'fighter' && lv > 0) { guns += 1 + Math.floor((lv - 1) / 2); gunLv += lv; } // 전투원 수·능력치 → 포탄 수·재장전
     }
-    const ob = G.Officer ? G.Officer.bonus(s) : { nav: 0, trade: 0, gun: 0 };
+    const ob = G.Officer ? G.Officer.bonus(s) : { nav: 0, trade: 0, gun: 0, fix: 0 };
     guns += Math.floor(s.ship.cannon / B.gunsPerCannonLv); // 대포 증설 몇 단계마다 현당 포 +1 (포수를 더 태울 수 있음)
     return {
       capacity: B.baseCapacity + B.capacityPerLv * s.ship.hold,
@@ -68,6 +68,7 @@ G.State = {
       daysPerSec: G.BAL.voyage.daysPerSec * (1 + G.BAL.voyage.sailSpeedPerLv * s.ship.sail) * (1 + ob.nav),
       tradeBonus: trade + this.safety(s) + ob.trade,
       safety: this.safety(s),
+      repair: ob.fix || 0,                                                         // 수리공: 원정 중 초당 최대 체력 비율 회복
     };
   },
 

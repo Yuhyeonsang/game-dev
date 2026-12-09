@@ -12,7 +12,7 @@ G.Officer = {
 
   // 효과 배율들 (State.derived가 사용)
   bonus(s) {
-    const out = { nav: 0, trade: 0, gun: 0, wage: 0 };
+    const out = { nav: 0, trade: 0, gun: 0, fix: 0, wage: 0 };
     const O = s.officers || {};
     for (const p of G.BAL.officer.posts) {
       const o = O[p.id]; if (!o) continue;
@@ -35,7 +35,7 @@ G.Officer = {
     const O = G.BAL.officer, r = () => G.State.rand(s);
     const ns = this.nations(s), nid = ns[Math.floor(r() * ns.length)], n = G.DATA.nationById[nid];
     const st = {};
-    for (const k of ['nav', 'trade', 'gun']) st[k] = Math.round(O.stat[0] + r() * (O.stat[1] - O.stat[0]));
+    for (const k of ['nav', 'trade', 'gun', 'fix']) st[k] = Math.round(O.stat[0] + r() * (O.stat[1] - O.stat[0]));
     st[n.strong] = Math.min(100, st[n.strong] + O.natBonus);
     return { name: n.names[Math.floor(r() * n.names.length)], nation: nid, age: Math.round(O.age[0] + r() * (O.age[1] - O.age[0])), st };
   },
@@ -86,6 +86,6 @@ G.Officer = {
     const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
     if (!o || typeof o !== 'object' || !G.DATA.nationById[o.nation] || !o.st) return null;
     return { name: String(o.name || '선원').slice(0, 12), nation: o.nation, age: num(o.age, 14, 90, 25),
-      st: { nav: num(o.st.nav, 1, 100, 30), trade: num(o.st.trade, 1, 100, 30), gun: num(o.st.gun, 1, 100, 30) } };
+      st: { nav: num(o.st.nav, 1, 100, 30), trade: num(o.st.trade, 1, 100, 30), gun: num(o.st.gun, 1, 100, 30), fix: num(o.st.fix, 1, 100, 30) } };
   },
 };

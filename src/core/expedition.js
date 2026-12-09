@@ -37,6 +37,7 @@ G.Exp = {
         sails: true, sailK: 1,          // 돛 펴기(목표) / 실제 펼친 정도 0~1 (전환에 furlTime초)
         eff: 1, swell: 0,               // 현재 속도 배율(돛/노·바람), 너울 안 정도 0~1 (렌더·조준용)
         dashT: 0, dashAng: 0, dashCd: 0, hitCd: 0,
+        fix: d.repair || 0, fixWait: 0, fixed: 0, scars: [], // 수리공 회복률·대기, 수리한 양, 파손 자국
       },
       wind: { ang: w0, from: w0, to: w0, bt: E.wind.blend, next: E.wind.every[0] },
       enemies: [], balls: [], fx: [],
@@ -139,7 +140,7 @@ G.Exp = {
     if (e.st === 'charge' && d < e.r + E.shipR + 2) {
       if (P.dashT <= 0) {
         const dmg = T.dmg * X.mul.dmg;
-        P.hp -= dmg; X.shake = 0.45; X.hurt = (X.hurt || 0) + 1;
+        P.hp -= dmg; X.shake = 0.45; X.hurt = (X.hurt || 0) + 1; this.scar(s, P, E.shipR, e.x, e.y); P.fixWait = E.repairDelay;
         P.vx += Math.cos(e.ang) * 60; P.vy += Math.sin(e.ang) * 60;
         X.fx.push({ type: 'hit', x: P.x, y: P.y, t: 0, life: 0.5 });
         X.fx.push({ type: 'dmg', id: 'p', x: P.x, y: P.y - 14, n: Math.round(dmg), mine: true, t: 0, life: 0.9 });
@@ -148,7 +149,21 @@ G.Exp = {
     }
   },
 
-  damage(s, e, dmg) { e.hp -= dmg; e.flash = 0.12; },
+  damage(s, e, dmg, bx, by) { e.hp -= dmg; e.flash = 0.12; if (bx != null) this.scar(s, e, e.r, bx, by); },
+
+  // 파손 자국: 맞은 지점을 배 기준 좌표(u 앞뒤 −0.9~0.9, v 좌우 −0.34~0.34)로 기억 → 렌더가 그 자리에 구멍·연기
+  // 남는 개수 = 잃은 체력 비율 × scars (수리하면 오래된 것부터 사라짐)
+  scar(s, sh, R, bx, by) {
+    const r = () => G.State.rand(s), dx = bx - sh.x, dy = by - sh.y, ca = Math.cos(sh.ang), sa = Math.sin(sh.ang);
+    const u = (dx * ca + dy * sa) / (R || 12) + (r() - 0.5) * 0.5, v = (-dx * sa + dy * ca) / (R || 12) + (r() - 0.5) * 0.3;
+    sh.scars = sh.scars || [];
+    sh.scars.push({ u: Math.max(-0.85, Math.min(0.85, u)), v: Math.max(-0.32, Math.min(0.32, v)), k: 0.7 + r() * 0.6, sd: r() < 0.5 ? -1 : 1 });
+    this.trimScars(sh);
+  },
+  trimScars(sh) {
+    const n = Math.ceil(Math.max(0, 1 - sh.hp / sh.maxHp) * G.BAL.exp.scars);
+    while (sh.scars && sh.scars.length > n) sh.scars.shift();
+  },
 
   // 포탄 발사 (비유도): (x0,y0) → 목표 지점. 중간에 암초·연안이 있으면 거기 떨어짐
   shoot(X, own, x0, y0, tx, ty, flight, dmg, r) {
@@ -286,7 +301,7 @@ G.Exp = {
       if (vn < 0) { P.vx -= 1.6 * vn * n.x; P.vy -= 1.6 * vn * n.y; }
       P.vx *= E.bounce; P.vy *= E.bounce;
       if (P.hitCd <= 0) {
-        P.hp -= E.reefDmg; P.hitCd = 0.8;
+        P.hp -= E.reefDmg; P.hitCd = 0.8; P.fixWait = E.repairDelay;
         X.fx.push({ type: 'bump', x: P.x, y: P.y, t: 0, life: 0.5 });
       }
     }
@@ -295,6 +310,15 @@ G.Exp = {
     P.cdL = Math.max(0, P.cdL - dt); P.cdR = Math.max(0, P.cdR - dt);
     this.salvoTick(s, dt);
     if (P.roll) P.roll = Math.abs(P.roll) < 0.01 ? 0 : P.roll * Math.exp(-5 * dt);
+    // ── 수리공: 맞은 뒤 잠깐 쉬었다가 선체를 고침 (능력치만큼 빠르게). 고친 만큼 파손 자국이 사라짐 ──
+    P.fixWait = Math.max(0, (P.fixWait || 0) - dt);
+    P.fixing = false;
+    if (P.fix > 0 && P.fixWait <= 0 && P.hp > 0 && P.hp < P.maxHp) {
+      const add = Math.min(P.maxHp - P.hp, P.maxHp * P.fix * dt);
+      P.hp += add; P.fixed = (P.fixed || 0) + add; P.fixing = true; P.fixAcc = (P.fixAcc || 0) + add;
+      if (P.fixAcc >= 5) { X.fx.push({ type: 'heal', x: P.x, y: P.y - 18, n: Math.round(P.fixAcc), t: 0, life: 0.9 }); P.fixAcc = 0; }
+      this.trimScars(P);
+    }
     this.broadside(s, -1); this.broadside(s, 1);
 
     // ── 적선: 측면을 내 쪽으로 돌려 현측 포격 ──
@@ -343,14 +367,14 @@ G.Exp = {
       if (b.blocked) { /* 암초·연안에 막힘 */ }
       else if (b.own === 'e') {
         if (P.dashT <= 0 && Math.hypot(P.x - b.tx, P.y - b.ty) < b.r + E.shipR) {
-          P.hp -= b.dmg; hit = true;
+          P.hp -= b.dmg; hit = true; this.scar(s, P, E.shipR, b.tx, b.ty); P.fixWait = E.repairDelay;
           X.shake = 0.35; X.hurt = (X.hurt || 0) + 1; // 화면 흔들림·진동 (UI)
           X.fx.push({ type: 'hit', x: P.x, y: P.y, t: 0, life: 0.5 });
           X.fx.push({ type: 'dmg', id: 'p', x: P.x, y: P.y - 14, n: Math.round(b.dmg), mine: true, t: 0, life: 0.9 });
         }
       } else {
         for (const e of X.enemies) if (e.hp > 0 && Math.hypot(e.x - b.tx, e.y - b.ty) < b.r + e.r * 0.6) {
-          this.damage(s, e, b.dmg); hit = true;
+          this.damage(s, e, b.dmg, b.tx, b.ty); hit = true;
           // 피해 숫자: 같은 적에게 한 번의 일제사로 들어간 피해는 하나로 합쳐 표시
           const f = X.fx.find(q => q.type === 'dmg' && q.id === e.id && q.t < 0.25);
           if (f) { f.n += Math.round(b.dmg); f.x = e.x; f.y = e.y - e.r; } else X.fx.push({ type: 'dmg', id: e.id, x: e.x, y: e.y - e.r, n: Math.round(b.dmg), t: 0, life: 0.8 });
@@ -433,7 +457,7 @@ G.Exp = {
     const X = s.exp, E = G.BAL.exp;
     if (!X) return null;
     how = how || X.done || 'retreat';
-    const r = { result: how, zone: X.zone, lv: X.lv, gold: 0, supplies: 0, kills: X.kills, barrels: X.barrelsGot || 0, time: X.t, newCrew: null, flagDown: X.flagDown, unlocked: 0 };
+    const r = { result: how, zone: X.zone, lv: X.lv, gold: 0, supplies: 0, kills: X.kills, barrels: X.barrelsGot || 0, time: X.t, newCrew: null, flagDown: X.flagDown, unlocked: 0, fixed: Math.round(X.p.fixed || 0) };
     s.stats.sunk = (s.stats.sunk || 0) + X.kills; // 항해 일지: 원정에서 격침한 배 누적
     if (how === 'clear') {
       const first = this.isFirst(s, X.zone, X.lv);

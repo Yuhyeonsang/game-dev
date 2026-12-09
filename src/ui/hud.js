@@ -112,7 +112,7 @@ G.Hud = {
     let h = `<div class="card"><h3>⚓ 간부 (고용 선원)</h3><div class="muted">자리마다 그 능력치만큼 효과. 급여로 교역 차익의 ${Math.round(ob.wage * 100)}%를 떼요 · 일한 시간만큼 능력치가 올라요</div>`;
     for (const p of O.posts) {
       const o = s.officers && s.officers[p.id];
-      h += `<div class="row" style="margin-top:6px"><div class="grow"><b>${p.icon} ${p.name}</b> ${o ? `${nat(o.nation).icon}${o.name} (${o.age}세) · ${stats(o)}<div class="muted">${p.eff} +${Math.round(Math.min(100, o.st[p.stat]) / 100 * p.max * 100)}% · 급여 차익의 ${Math.round(Math.min(100, o.st[p.stat]) / 100 * O.wageRate * 100)}%</div>` : `<span class="muted">비어 있음 (${p.eff} 최대 +${Math.round(p.max * 100)}%)</span>`}</div>${o ? `<button class="btn gray" data-act="fire" data-arg="${p.id}">내보내기</button>` : ''}</div>`;
+      h += `<div class="row" style="margin-top:6px"><div class="grow"><b>${p.icon} ${p.name}</b> ${o ? `${nat(o.nation).icon}${o.name} (${o.age}세) · ${stats(o)}<div class="muted">${p.eff} +${(Math.min(100, o.st[p.stat]) / 100 * p.max * 100).toFixed(p.max < 0.05 ? 1 : 0)}% · 급여 차익의 ${Math.round(Math.min(100, o.st[p.stat]) / 100 * O.wageRate * 100)}%</div>` : `<span class="muted">비어 있음 (${p.eff} 최대 +${(p.max * 100).toFixed(p.max < 0.05 ? 1 : 0)}%)</span>`}</div>${o ? `<button class="btn gray" data-act="fire" data-arg="${p.id}">내보내기</button>` : ''}</div>`;
     }
     h += `<h3 style="margin-top:10px">🍺 주점</h3>`;
     if (!(s.tavern || []).length) h += `<div class="muted">곧 선원들이 찾아와요</div>`;

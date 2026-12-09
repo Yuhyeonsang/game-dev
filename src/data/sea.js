@@ -140,6 +140,7 @@ G.BAL = {
       { id: 'nav',    name: '항해사', icon: '🧭', stat: 'nav',   max: 0.2,  eff: '근해 항해 속도' },
       { id: 'purser', name: '회계사', icon: '📒', stat: 'trade', max: 0.25, eff: '교역 차익' },
       { id: 'gunner', name: '포술장', icon: '💥', stat: 'gun',   max: 0.3,  eff: '원정 화력' },
+      { id: 'carpenter', name: '수리공', icon: '🔨', stat: 'fix', max: 0.012, eff: '원정 중 선체 수리 (초당 최대 체력의 %, 맞은 뒤 2초 쉬고 시작)', pct: 2 },
     ] },
   // 계약 게시판 (SPEC 2.5, 2026-12-09): 항구에 의뢰 3개. 받으면 기한(켜 둔 시간) 안에 산지에서 사서 그 항구에 qty만큼 팔기
   // 보상 = 지금 항로 수익 goldSec초치 × 크기, 물자, 상회 명성. 위험 해역을 제압할수록(bestLv) 큰 '위험 항로' 계약이 열림
@@ -148,6 +149,7 @@ G.BAL = {
   crew: { slots: 3, officeSlots: 2, promoteGold: 500, promoteGrowth: 3, promoteSupplies: 8, maxLv: 5 }, // slots = 승선(원정) 자리, officeSlots = 상관(근해 교역) 자리 (2026-12-08). 승급 비용 = 금화 500×3^(Lv−1) · 물자 8×Lv (2026-12-08 여정 시뮬: 동료 승급이 너무 싸서 30분 만에 위험도 9)
 
   exp: {
+    repairDelay: 2, scars: 12, // 수리공: 맞은 뒤 repairDelay초 뒤부터 수리. 배에 남는 파손 자국 최대 개수 (체력 비율만큼)
     arenaW: 360, arenaH: 520,
     duration: 100,           // 최대 원정 시간(초). 기함 격침 시 조기 완료 → 실제 1~1.5분
     flagshipAt: 55,          // 해적 기함 등장 시각 (또는 flagshipKills척 격침 시 더 일찍)

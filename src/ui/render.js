@@ -231,6 +231,18 @@ G.Render = {
         c.fillRect(p[0] - gs / 2, p[1] - gs / 2, gs, gs);
       }
     }
+    // 파손 자국: 맞은 자리의 갑판 구멍(부서진 판자) + 보이는 현의 뚫린 구멍. 체력이 낮을수록 연기·불
+    const scars = o.scars || [], hk = o.hpK == null ? 1 : o.hpK;
+    for (const m of scars) {
+      const hs = s * 0.11 * m.k, q = pr(m.u * len, m.v, 0.34);
+      c.fillStyle = 'rgba(25,14,6,.92)'; c.beginPath();
+      for (let i = 0; i < 6; i++) { const a2 = i / 6 * Math.PI * 2 + m.k * 3, rr = hs * (i % 2 ? 0.55 : 1); c.lineTo(q[0] + Math.cos(a2) * rr, q[1] + Math.sin(a2) * rr * 0.7); }
+      c.closePath(); c.fill();
+      c.strokeStyle = 'rgba(230,190,130,.85)'; c.lineWidth = Math.max(0.8, s * 0.03); c.beginPath(); // 튀어나온 판자 조각
+      for (let i = 0; i < 3; i++) { const a2 = m.k * 5 + i * 2.1; c.moveTo(q[0] + Math.cos(a2) * hs * 0.6, q[1] + Math.sin(a2) * hs * 0.4); c.lineTo(q[0] + Math.cos(a2) * hs * 1.4, q[1] + Math.sin(a2) * hs * 0.9); }
+      c.stroke();
+      if (ca * m.sd >= 0.08) { const w2 = pr(m.u * len, m.sd * 0.35, 0.12); c.fillStyle = 'rgba(10,6,3,.9)'; c.beginPath(); c.ellipse(w2[0], w2[1], hs * 0.8, hs * 0.5, 0, 0, Math.PI * 2); c.fill(); }
+    }
     // 도장 띠 (2단계 이상): 보이는 현에 색 띠
     if (o.trim) {
       c.strokeStyle = o.trim; c.lineWidth = Math.max(1.5, s * 0.07);
@@ -262,6 +274,28 @@ G.Render = {
       lg.addColorStop(0, `rgba(255,220,130,${0.8 * gl})`); lg.addColorStop(1, 'rgba(255,220,130,0)');
       c.fillStyle = lg; c.fillRect(q[0] - s * 0.5, q[1] - s * 0.5, s, s);
     }
+    // 연기·불: 체력 60% 아래면 자국에서 연기, 30% 아래면 불꽃
+    if (scars.length && hk < 0.6) {
+      const ga = c.globalAlpha;
+      scars.forEach((m, j) => {
+        if (j % 2 && hk > 0.35) return;
+        const q = pr(m.u * len, m.v, 0.34);
+        for (let i = 0; i < 3; i++) {
+          const k = ((time * 0.7 + i / 3 + m.k) % 1), rr = s * (0.12 + k * 0.35);
+          c.globalAlpha = ga * (1 - k) * (0.8 - hk * 0.6);
+          c.fillStyle = hk < 0.3 ? '#55504c' : '#9a958f';
+          c.beginPath(); c.arc(q[0] + k * s * 0.4 + Math.sin(time * 2 + i) * s * 0.05, q[1] - k * s * 1.3, rr, 0, Math.PI * 2); c.fill();
+        }
+        if (hk < 0.3) {
+          const fl = 0.7 + 0.3 * Math.sin(time * 18 + m.k * 9);
+          c.globalAlpha = ga * 0.9; c.fillStyle = '#ff8a1e';
+          c.beginPath(); c.ellipse(q[0], q[1] - s * 0.1 * fl, s * 0.07 * fl, s * 0.14 * fl, 0, 0, Math.PI * 2); c.fill();
+          c.fillStyle = '#ffe07a'; c.beginPath(); c.ellipse(q[0], q[1] - s * 0.06, s * 0.035, s * 0.07 * fl, 0, 0, Math.PI * 2); c.fill();
+        }
+      });
+      c.globalAlpha = ga;
+    }
+    if (o.fixing && Math.floor(time * 3) % 2 === 0) this.text(c, '🔨', x + s * 0.6, y - s * 1.6, '#fff', Math.max(10, s * 0.6), 'center', false);
     // 뱃머리 기움 돛대
     c.strokeStyle = 'rgba(45,28,12,.95)'; c.lineWidth = Math.max(1, s * 0.07);
     let a = pr(0.9 * len, 0, 0.36), b = pr(1.45 * len, 0, 0.62);
@@ -288,7 +322,7 @@ G.Render = {
       } else {
         const BL = pr(m.u - yu * w * 0.88, -yv * w * 0.88, zb), BR = pr(m.u + yu * w * 0.88, yv * w * 0.88, zb);
         const CT = pr(m.u + fu * bulge * 0.8, fv * bulge * 0.8, zt + 0.04), CB = pr(m.u + fu * bulge * 2.2, fv * bulge * 2.2, zb - 0.04);
-        c.fillStyle = seeFront ? sail : this.shade(sail, 0.8);
+        c.fillStyle = this.shade(sail, (seeFront ? 1 : 0.8) * (0.55 + 0.45 * Math.round(hk * 5) / 5)); // 많이 맞으면 돛이 그을림
         c.beginPath(); c.moveTo(TL[0], TL[1]); c.quadraticCurveTo(CT[0], CT[1], TR[0], TR[1]);
         c.lineTo(BR[0], BR[1]); c.quadraticCurveTo(CB[0], CB[1], BL[0], BL[1]); c.closePath(); c.fill();
         c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = 1; c.stroke();
@@ -305,7 +339,7 @@ G.Render = {
         if (sails < 0.15) { c.strokeStyle = sail; c.lineWidth = Math.max(1.2, s * 0.1); c.lineCap = 'round'; c.beginPath(); c.moveTo(UL[0], UL[1]); c.lineTo(UR[0], UR[1]); c.stroke(); c.lineCap = 'butt'; }
         else {
           const LL = pr(m.u - yu * tw * 0.9, -yv * tw * 0.9, z2), LR = pr(m.u + yu * tw * 0.9, yv * tw * 0.9, z2), CU = pr(m.u + fu * bulge * 1.6, fv * bulge * 1.6, z2 - 0.03);
-          c.fillStyle = seeFront ? sail : this.shade(sail, 0.8);
+          c.fillStyle = this.shade(sail, (seeFront ? 1 : 0.8) * (0.55 + 0.45 * Math.round(hk * 5) / 5)); // 많이 맞으면 돛이 그을림
           c.beginPath(); c.moveTo(UL[0], UL[1]); c.lineTo(UR[0], UR[1]); c.lineTo(LR[0], LR[1]); c.quadraticCurveTo(CU[0], CU[1], LL[0], LL[1]); c.closePath(); c.fill();
           c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = 1; c.stroke();
         }
@@ -621,7 +655,7 @@ G.Render = {
         const lk = this.myLook(s);
         const rl = P.roll || 0, hx = Math.sin(P.ang) * rl * 2.4, hy = -Math.cos(P.ang) * rl * 2.4; // 포 반동: 쏜 반대쪽으로 살짝 밀렸다 돌아옴
         this.ship(c, 'me', P.x + hx, P.y + hy, P.ang + rl * 0.05, 17 + lk.grow, lk.hull, lk.sail, time,
-          Object.assign({}, lk, { ref: P.speed, sails: P.sailK, oars: 1 - P.sailK, wind: Wd.ang, guns: P.guns, swell: P.swell }));
+          Object.assign({}, lk, { ref: P.speed, sails: P.sailK, oars: 1 - P.sailK, wind: Wd.ang, guns: P.guns, swell: P.swell, scars: P.scars, hpK: P.hp / P.maxHp, fixing: P.fixing }));
         // 현측 재장전 게이지: 배 양옆 짧은 막대 (가득 차면 금색 = 그 현이 쏠 준비됨)
         const fx2 = Math.cos(P.ang), fy2 = Math.sin(P.ang);
         for (const sd of [-1, 1]) {
@@ -644,14 +678,14 @@ G.Render = {
             if (e.st === 'windup') this.text(c, '!', e.x, e.y - 26, '#ff5a3c', 20, 'center', true);
           }
           this.ship(c, 'e' + e.id, e.x, e.y, e.ang, 13, e.flash > 0 ? '#ffffff' : '#3a2418', '#2a2724', time,
-            { ref: 60, wind: Wd.ang, guns: 1, masts: 1, sails: 0, oars: 1, oarN: 5, len: 1.15, flag: '#c22', trim: '#c22' });
+            { ref: 60, wind: Wd.ang, guns: 1, masts: 1, sails: 0, oars: 1, oarN: 5, len: 1.15, flag: '#c22', trim: '#c22', scars: e.scars, hpK: e.hp / e.maxHp });
           const bw = e.r * 2, top = e.y - e.r * 2.1;
           c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(e.x - bw / 2, top, bw, 4);
           c.fillStyle = '#ff6b5a'; c.fillRect(e.x - bw / 2, top, bw * Math.max(0, e.hp / e.maxHp), 4);
           continue;
         }
         this.ship(c, 'e' + e.id, e.x, e.y, e.ang, big ? 23 : 14, e.flash > 0 ? '#ffffff' : (big ? '#4a1c1c' : '#5a3a26'), big ? '#b52a2a' : '#2a2724', time,
-          Object.assign({ ref: 40, wind: Wd.ang, guns: big ? 4 : 2, masts: big ? 3 : 1, flag: '#111' },
+          Object.assign({ ref: 40, wind: Wd.ang, guns: big ? 4 : 2, masts: big ? 3 : 1, flag: '#111', scars: e.scars, hpK: e.hp / e.maxHp },
             big ? { len: 1.2, castle: true, top: true, trim: '#b8902a', pennant: true, lamp: (X.lv || 1) >= 5 } : {})); // 기함: 높은 고물 성채·윗돛·금빛 띠 (위험도 5+ 등불)
         const bw = e.r * 2, top = e.y - e.r * 2.3;
         c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(e.x - bw / 2, top, bw, 4);
@@ -721,6 +755,7 @@ G.Render = {
         const sz = fx.mine ? 13 : Math.min(18, 10 + fx.n / 25);
         this.text(c, (fx.mine ? '−' : '') + fx.n, fx.x, fx.y - k * 18, fx.mine ? `rgba(255,110,90,${1 - k * 0.6})` : `rgba(255,240,200,${1 - k * 0.6})`, sz, 'center', true);
       }
+      else if (fx.type === 'heal') this.text(c, '🔨+' + fx.n, fx.x, fx.y - k * 18, `rgba(130,255,150,${1 - k * 0.6})`, 12, 'center', true);
       else if (fx.type === 'dash') { c.strokeStyle = `rgba(160,235,255,${1 - k})`; c.lineWidth = 2; c.beginPath(); c.arc(fx.x, fx.y, 10 + k * 24, 0, Math.PI * 2); c.stroke(); }
     }
     if (X.fog) { // 안개: 내 배 주변만 맑음 (붉은 낙하 원은 흐리게라도 보이게 0.55까지만)

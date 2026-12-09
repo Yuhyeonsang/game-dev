@@ -24,6 +24,7 @@ G.Sim = {
 
   // dt초 진행. 화면 연출용 이벤트 목록을 돌려준다.
   tick(s, dt) {
+    G.Routes.sync(s); // 열린 구역 맞춤 (해적 해역 제압 단계)
     const ev = [], V = s.voyage, B = G.BAL.voyage;
     let guard = 0;
     while (dt > 1e-9 && guard++ < 200) {
@@ -61,8 +62,14 @@ G.Sim = {
     for (let i = 0; i < V.path.segs.length; i++) {
       const a = P[V.path.nodes[i]], b = P[V.path.nodes[i + 1]], seg = V.path.segs[i];
       if (left <= seg || i === V.path.segs.length - 1) {
-        const t = Math.min(1, left / seg);
-        return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, ang: Math.atan2(b.y - a.y, b.x - a.x), docked: false };
+        const t = Math.min(1, left / seg), pts = G.Routes.lanePts(a.id, b.id); // 경유점 꺾은선 위에서 길이 비율로
+        let L = 0; const len = []; for (let k = 1; k < pts.length; k++) { const d = Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y); len.push(d); L += d; }
+        let u = t * L;
+        for (let k = 0; k < len.length; k++) {
+          const A = pts[k], B = pts[k + 1];
+          if (u <= len[k] || k === len.length - 1) { const v = len[k] ? Math.min(1, u / len[k]) : 1; return { x: A.x + (B.x - A.x) * v, y: A.y + (B.y - A.y) * v, ang: Math.atan2(B.y - A.y, B.x - A.x), docked: false }; }
+          u -= len[k];
+        }
       }
       left -= seg;
     }

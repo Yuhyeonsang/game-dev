@@ -57,7 +57,7 @@ G.Trade = {
     s.newsIn = N.every[0] + G.State.rand(s) * (N.every[1] - N.every[0]);
     // 산지가 아닌 항구·품목 중 하나 (산지에서 비싸지면 사는 값과 엇갈려 헷갈림)
     const opts = [];
-    for (const p of G.DATA.ports) for (const g of G.DATA.goods) if (this.tag(p.id, g.id) !== "cheap") opts.push([p.id, g.id]);
+    for (const p of G.Routes.openPorts()) for (const g of G.DATA.goods) if (this.tag(p.id, g.id) !== "cheap") opts.push([p.id, g.id]);
     const o = opts[Math.floor(G.State.rand(s) * opts.length)];
     const mul = Math.round((N.mul[0] + G.State.rand(s) * (N.mul[1] - N.mul[0])) * 20) / 20;
     s.news = { port: o[0], good: o[1], mul, left: N.dur, dur: N.dur };
@@ -139,8 +139,10 @@ G.Trade = {
 
   // 추천 항로: 항구 2~4곳 순서 조합(회전 중복 제거) 중 예상 수익이 가장 큰 것
   bestRoute(s) {
-    const ids = G.DATA.ports.map(p => p.id), seen = {}, all = [];
+    const ids = G.Routes.openPorts().map(p => p.id), seen = {}, all = [], many = ids.length > 6;
+    const linked = (a, b) => G.Routes.laneDays(a, b) != null;
     const rec = pre => {
+      if (many && pre.length >= 2 && !linked(pre[pre.length - 2], pre[pre.length - 1])) return; // 항구가 많으면 바로 이어진 항구끼리만
       if (pre.length >= 2) {
         const key = pre.map((_, i) => pre.slice(i).concat(pre.slice(0, i)).join('>')).sort()[0];
         if (!seen[key] && G.Routes.validRoute(pre)) { seen[key] = 1; all.push(pre.slice()); }
@@ -188,9 +190,9 @@ G.Trade = {
   contractMake(s, k, risky) {
     const C = G.BAL.contract, rand = () => G.State.rand(s), d = G.State.derived(s);
     const opts = [];
-    for (const p of G.DATA.ports) for (const g of G.DATA.goods) {
+    for (const p of G.Routes.openPorts()) for (const g of G.DATA.goods) {
       if (this.tag(p.id, g.id) === 'cheap') continue;
-      const src = G.DATA.ports.find(q => q.id !== p.id && this.tag(q.id, g.id) === 'cheap');
+      const src = G.Routes.openPorts().find(q => q.id !== p.id && this.tag(q.id, g.id) === 'cheap');
       if (src && G.Routes.path(src.id, p.id)) opts.push([p.id, g.id, src.id]);
     }
     const taken = (s.contracts || []).map(c => c.port + c.good);

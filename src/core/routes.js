@@ -2,6 +2,17 @@
 var G = globalThis.G = globalThis.G || {};
 
 G.Routes = {
+  // 열린 구역 (구역이 열리지 않은 항구는 항로 그래프에서 빠짐). 화면·시뮬이 sync(s)로 맞춤. 기본 1 = 처음 구역만
+  maxArea: 1,
+  areaOf(s) { const cl = ((s && s.zoneLv) || {}).pirate_sea || 0; let a = 1; for (const r of G.BAL.areas) if (cl >= r.need) a = Math.max(a, r.id); return a; },
+  sync(s) { this.maxArea = this.areaOf(s); },
+  isOpen(id) { const p = G.DATA.portById[id]; return !!p && (p.area || 1) <= this.maxArea; },
+  openPorts() { return G.DATA.ports.filter(p => (p.area || 1) <= this.maxArea); },
+  // 두 항구 사이 꺾은선 (a → b 방향, 0~1 좌표)
+  lanePts(a, b) {
+    for (const l of G.DATA.lanes) { if (l.a === a && l.b === b) return l.pts; if (l.a === b && l.b === a) return l.pts.slice().reverse(); }
+    return [G.DATA.portById[a], G.DATA.portById[b]];
+  },
   laneDays(a, b) {
     for (const l of G.DATA.lanes) if ((l.a === a && l.b === b) || (l.a === b && l.b === a)) return l.days;
     return null;
@@ -10,6 +21,7 @@ G.Routes = {
   neighbors(id) {
     const out = [];
     for (const l of G.DATA.lanes) {
+      if (!this.isOpen(l.a) || !this.isOpen(l.b)) continue;
       if (l.a === id) out.push({ id: l.b, days: l.days });
       else if (l.b === id) out.push({ id: l.a, days: l.days });
     }
@@ -19,7 +31,7 @@ G.Routes = {
   // 최단 항로 (다익스트라, 노드 수가 적어 단순 구현)
   // → { nodes: [from, ..., to], segs: [구간별 항해일], days: 총 항해일 } 또는 null
   path(from, to) {
-    if (from === to || !G.DATA.portById[from] || !G.DATA.portById[to]) return null;
+    if (from === to || !this.isOpen(from) || !this.isOpen(to)) return null;
     const dist = { [from]: 0 }, prev = {}, done = {};
     for (;;) {
       let cur = null;

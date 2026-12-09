@@ -230,7 +230,7 @@ G.Hud = {
         <button class="btn gold" data-act="upgrade" data-arg="${u.id}" ${max || !G.State.canPay(s, c) ? 'disabled' : ''}>${max ? '최대' : `${this.num(c.gold)}💰 ${c.supplies}📦`}</button></div>`;
     }
     h += `</div><div class="card"><h3>특산품 시세</h3><table><tr><th></th>${G.DATA.goods.map(g => `<th>${g.icon}${g.name}</th>`).join('')}</tr>`;
-    for (const p of G.DATA.ports) {
+    for (const p of G.Routes.openPorts()) {
       const fl = G.Trade.friendLv(s, p.id), fn = (s.friend && s.friend[p.id]) || 0, fat = G.BAL.friend.at[fl];
       h += `<tr><th style="text-align:left">${p.name}<div class="muted" style="font-size:11px;font-weight:normal">🤝${'★'.repeat(fl) || '☆'}${fat ? ` ${this.num(fn)}/${this.num(fat)}` : ''}</div></th>${G.DATA.goods.map(g => {
         const t = G.Trade.tag(p.id, g.id), dm = G.Trade.demand(s, p.id, g.id);

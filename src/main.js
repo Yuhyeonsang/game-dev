@@ -207,10 +207,10 @@ G.App = {
     if (view.flotIn == null) view.flotIn = F.every[0] * 0.5; // 첫 번째는 조금 빨리
     if ((view.flotIn -= dt) > 0) return;
     view.flotIn = F.every[0] + Math.random() * (F.every[1] - F.every[0]);
-    const L = G.DATA.lanes[Math.floor(Math.random() * G.DATA.lanes.length)];
-    const a = G.DATA.portById[L.a], b = G.DATA.portById[L.b], k = 0.3 + Math.random() * 0.4;
+    const LS = G.DATA.lanes.filter(l => G.Routes.isOpen(l.a) && G.Routes.isOpen(l.b)), L = LS[Math.floor(Math.random() * LS.length)];
+    const si = Math.floor(Math.random() * (L.pts.length - 1)), a = L.pts[si], b = L.pts[si + 1], k = 0.3 + Math.random() * 0.4; // 항로 꺾은선 위 한 점
     G.Sfx.play('chime');
-    view.flot = { x: a.x + (b.x - a.x) * k + (Math.random() - 0.5) * 0.08, y: a.y + (b.y - a.y) * k + (Math.random() - 0.5) * 0.05, t: 0, life: F.life };
+    view.flot = { x: a.x + (b.x - a.x) * k + (Math.random() - 0.5) * 0.02, y: a.y + (b.y - a.y) * k + (Math.random() - 0.5) * 0.015, t: 0, life: F.life };
   },
 
   // 원정 중 동료 한마디: 상황마다 한 번씩, 승선 동료가 돌아가며 말함 (G.DATA.lines)
@@ -244,6 +244,7 @@ G.App = {
     }
     const hit = G.Render.hitNode(x, y);
     if (v.edit) {
+      if (hit && hit.kind === 'port' && !G.Routes.isOpen(hit.id)) { G.Hud.toast('아직 열리지 않은 항구예요'); return; }
       if (hit && hit.kind === 'port' && v.edit[v.edit.length - 1] !== hit.id) v.edit.push(hit.id);
       return;
     }

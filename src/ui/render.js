@@ -12,12 +12,40 @@ G.Render = {
     this.w = r.width; this.h = r.height;
     this.cv.width = Math.max(1, Math.round(r.width * this.dpr));
     this.cv.height = Math.max(1, Math.round(r.height * this.dpr));
+    if (this.cam) this.clampCam();
   },
 
   // ── 노드 맵 좌표 변환 ──
+  // 넓은 지도(2026-12-10): 0~1 좌표 → 세계(px, 1도 = PXD) → 카메라(cam.x, cam.y = 화면 가운데의 세계 위치, z = 확대)
+  PXD: 26,
+  world() { const g = G.DATA.geo; return { W: (g.lon1 - g.lon0) * this.PXD, H: (g.lat0 - g.lat1) * this.PXD }; },
+  camera() {
+    if (this.cam) return this.cam;
+    const Wd = this.world(), P = G.DATA.ports.filter(p => G.Routes.isOpen(p.id)); // 열린 항구가 다 보이게
+    const x0 = Math.min(...P.map(p => p.x)) * Wd.W, x1 = Math.max(...P.map(p => p.x)) * Wd.W, y0 = Math.min(...P.map(p => p.y)) * Wd.H, y1 = Math.max(...P.map(p => p.y)) * Wd.H;
+    const z = Math.min((this.w - 90) / Math.max(1, x1 - x0), (this.h - 120) / Math.max(1, y1 - y0));
+    this.cam = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Math.max(this.ZMIN, Math.min(this.ZMAX, z)) };
+    return this.clampCam();
+  },
+  ZMIN: 0.22, ZMAX: 1.6,
+  clampCam() {
+    const c = this.cam, Wd = this.world();
+    c.z = Math.max(this.ZMIN, Math.min(this.ZMAX, c.z));
+    const hw = this.w / 2 / c.z, hh = this.h / 2 / c.z;
+    c.x = hw * 2 >= Wd.W ? Wd.W / 2 : Math.max(hw, Math.min(Wd.W - hw, c.x));
+    c.y = hh * 2 >= Wd.H ? Wd.H / 2 : Math.max(hh, Math.min(Wd.H - hh, c.y));
+    return c;
+  },
+  // 끌기(화면 px만큼 이동)·확대(화면 점 (sx, sy)를 중심으로 k배)
+  pan(dx, dy) { const c = this.camera(); c.x -= dx / c.z; c.y -= dy / c.z; this.clampCam(); },
+  zoomAt(sx, sy, k) {
+    const c = this.camera(), wx = (sx - this.w / 2) / c.z + c.x, wy = (sy - this.h / 2) / c.z + c.y;
+    c.z = Math.max(this.ZMIN, Math.min(this.ZMAX, c.z * k));
+    c.x = wx - (sx - this.w / 2) / c.z; c.y = wy - (sy - this.h / 2) / c.z; this.clampCam();
+  },
   mapXY(n) {
-    const px = 44, pt = 34, pb = 46;
-    return { x: px + n.x * (this.w - 2 * px), y: pt + n.y * (this.h - pt - pb) };
+    const c = this.camera(), Wd = this.world();
+    return { x: (n.x * Wd.W - c.x) * c.z + this.w / 2, y: (n.y * Wd.H - c.y) * c.z + this.h / 2 };
   },
   hitNode(x, y) {
     let best = null, bd = 32;
@@ -398,16 +426,31 @@ G.Render = {
   // ───────────────────────── 근해 노드 맵 ─────────────────────────
   // ── 근해 바다 ── 대륙(중국 해안)·규슈·말레이 반도·수마트라·타이완 해안선 + 얕은 물빛 + 파도 거품 + 물결·반짝임 + 구름 그림자 + 갈매기
   // 땅 모양은 0~1 좌표(항구와 같은 좌표계), 화면 밖까지 이어짐. 해안선은 잘게 나눠 흔들어서 자연스럽게, 정적 부분은 캐시
+  // 땅 모양: [경도, 위도] (실제 지도를 성기게 따라 그림). 아시아 대륙(인도~한반도), 일본, 타이완, 하이난, 필리핀, 보르네오, 술라웨시, 할마헤라, 수마트라, 자바, 실론, 오키나와
   LANDS: [
-    [[-0.2, -0.2], [0.62, -0.2], [0.56, -0.02], [0.47, 0.08], [0.45, 0.16], [0.40, 0.235], [0.43, 0.29], [0.35, 0.33], [0.30, 0.40], [0.225, 0.465], [0.19, 0.53], [0.13, 0.58], [0.08, 0.66], [-0.2, 0.70]],
-    [[0.84, 0.125], [0.80, 0.07], [0.86, 0.0], [0.95, -0.06], [1.2, -0.2], [1.2, 0.26], [1.02, 0.24], [0.93, 0.21], [0.88, 0.17]],
-    [[-0.2, 0.80], [0.06, 0.79], [0.15, 0.83], [0.21, 0.865], [0.245, 0.90], [0.25, 0.97], [0.21, 1.2], [-0.2, 1.2]],
-    [[0.42, 1.2], [0.48, 1.04], [0.58, 0.98], [0.70, 0.985], [0.80, 1.05], [0.86, 1.2]],
-    [[0.37, 0.47], [0.40, 0.44], [0.415, 0.50], [0.40, 0.58], [0.365, 0.56]],
+    [[60, 48], [135, 48], [135, 44], [132, 43], [130.4, 42.5], [129.6, 41], [128.5, 40], [128.4, 38.5], [129.4, 36.5], [129.4, 35.5], [129.0, 35.1], [127.5, 34.7], [126.5, 34.4], [126.3, 35.5], [126.6, 36.8], [126.4, 37.6], [125.2, 38], [124.7, 39.6], [122.2, 39.3], [121.2, 38.8], [121.8, 40], [120, 40.2], [118, 39], [117.7, 38.5], [118.9, 37.4], [120.5, 37.7], [122.5, 37.4], [121, 36.5], [119.5, 35.5], [120.3, 34.3], [120.8, 32.6], [121.8, 31.6], [121.9, 30.9], [121.5, 30.0], [121.9, 29.2], [121.4, 28.3], [120.7, 27.5], [119.9, 26.6], [119.6, 25.7], [118.7, 24.9], [117.5, 23.9], [116.5, 23.2], [115.5, 22.7], [114.2, 22.3], [113.6, 22.4], [113.2, 22.1], [112.5, 21.8], [111, 21.4], [110.4, 20.8], [110.2, 20.3], [109.7, 21.4], [108.5, 21.6], [107, 21], [106.5, 20.3], [105.9, 19.2], [105.6, 18.2], [106.5, 17.3], [107.2, 16.5], [108.2, 16.1], [108.8, 15.2], [109.2, 13.8], [109.4, 12.4], [109.1, 11.5], [108, 10.8], [106.8, 10.4], [106.3, 9.6], [105.3, 8.7], [104.8, 8.6], [105, 9.6], [104.4, 10.4], [103.5, 10.6], [102.9, 11.7], [102.3, 12.2], [101, 12.6], [100.9, 13.3], [100, 13.4], [99.9, 12.6], [99.5, 11], [99.2, 10], [99.9, 9], [100.4, 7.7], [101.3, 6.9], [102.2, 6.2], [103.1, 5.2], [103.4, 3.9], [103.5, 2.7], [104.2, 1.5], [103.5, 1.3], [102.3, 2.1], [101.3, 2.9], [100.6, 4.1], [100.3, 5.4], [100.4, 6.4], [99.7, 6.9], [98.3, 8.1], [98.6, 9.8], [98.6, 11.5], [98.5, 13.5], [97.6, 16.5], [96.5, 16.8], [95.3, 15.8], [94.3, 16], [94.6, 17.6], [94.1, 19.4], [92.9, 20.8], [92.3, 21.5], [91.8, 22.4], [90.6, 22.2], [89.2, 21.6], [87, 21.5], [86.8, 20.6], [85.5, 19.7], [84.2, 18.4], [82.3, 16.6], [81, 15.5], [80.1, 13.4], [80.2, 11.3], [79.8, 10.3], [78.9, 9.3], [78.1, 8.4], [77.5, 8.1], [76.6, 8.9], [76.2, 10], [75.8, 11.2], [74.8, 12.9], [74.1, 14.8], [73.8, 15.4], [73.4, 16.8], [72.8, 19], [72.8, 20.4], [72.6, 21.4], [72.1, 21.2], [70.7, 20.7], [69, 22.3], [70.4, 22.9], [68.5, 23.5], [60, 24]],
+    [[130.4, 33.8], [131.9, 33.3], [131.5, 32], [131.1, 31.2], [130.6, 31], [130.2, 31.4], [130.2, 32], [129.8, 32.6], [129.7, 33.1], [129.9, 33.5]],
+    [[131, 34.1], [131.8, 34.6], [132.5, 35.4], [133.5, 35.6], [135.2, 35.7], [136, 35.9], [136.8, 37.2], [137.3, 36.8], [138.5, 37.4], [139.6, 38.6], [140, 40], [140, 41.4], [141.4, 41.3], [141.5, 40.3], [142, 39.3], [141, 38.2], [141, 37], [140.7, 36], [140, 35], [139.2, 35.2], [138.7, 34.7], [137.2, 34.6], [136.8, 34.3], [136, 33.5], [135.2, 33.8], [135.4, 34.45], [134, 34.65], [132.5, 34.25]],
+    [[132.4, 33.9], [133.5, 34.3], [134.6, 34.1], [134.5, 33.5], [133.3, 33.3], [132.6, 32.8], [132, 33]],
+    [[140, 41.6], [141, 41.8], [141.7, 42.6], [143.3, 42], [145.5, 43.3], [144.5, 44], [142, 45.5], [141.5, 43.4], [140.4, 43.2], [139.9, 42.5]],
+    [[121, 25.1], [121.9, 25], [121.6, 23.7], [120.9, 22], [120.3, 22.6], [120.1, 23.6], [120.7, 24.6]],
+    [[110.2, 20.1], [111, 19.6], [110.4, 18.4], [109.5, 18.2], [108.7, 18.6], [108.7, 19.4], [109.6, 20]],
+    [[120.6, 18.5], [122.2, 18.5], [122, 16.5], [121.6, 15], [122, 14], [124, 13], [124.1, 12.5], [123, 13], [121.7, 13.9], [121.0, 14.3], [120.6, 14.3], [120, 14.9], [119.8, 16.3], [120.3, 16.6], [120.4, 17.6]],
+    [[122, 11.8], [124, 12.5], [125.6, 11], [125, 10], [123.2, 9.2], [122, 10.5]],
+    [[122, 7], [123.5, 8.4], [125, 9.6], [126.5, 8.3], [126.2, 6.3], [125.5, 5.6], [124, 6.4], [123, 7.5]],
+    [[117.2, 8.3], [119.6, 10.9], [119.9, 10.6], [117.6, 8.1]],
+    [[109.6, 2], [111, 1.6], [113, 3.2], [114.5, 4.6], [115.1, 4.95], [116, 6], [117.2, 7], [117.7, 6], [119.3, 5.2], [118, 4.4], [117.7, 3], [118, 1], [117.5, 0], [116.8, -1.2], [116.4, -3.3], [115, -4], [114, -3.4], [112, -3.4], [110.2, -2.9], [110, -1.3], [109, 0]],
+    [[119.5, -5.5], [120.4, -5.6], [120.4, -2.8], [121, -2.6], [121.6, -4.6], [123, -4], [121.4, -1.3], [123.3, -0.9], [122, 0.5], [124.8, 1.4], [124.4, 0.4], [120.6, 0.5], [120, -0.7], [119.4, -3]],
+    [[127.5, 1.9], [128.4, 1.4], [128, 0.4], [128.8, -0.8], [127.7, -0.5], [127.5, 0.6]],
+    [[95.2, 5.6], [97.5, 5.2], [98.7, 3.8], [100.4, 2.2], [101.6, 1.7], [103.8, 0.3], [104.5, -1], [105.9, -3], [105.9, -5.8], [104.6, -5.9], [102.3, -4], [101, -2.6], [100.3, -1], [99, 1.5], [97.6, 2.8], [96, 4.5]],
+    [[105.3, -6.7], [105.9, -6.1], [106.9, -6.0], [108.3, -6.3], [110.4, -6.9], [111.5, -6.6], [112.7, -7], [114.4, -7.7], [114.5, -8.7], [112, -8.3], [110, -8.1], [108, -7.8], [106.4, -7.4]],
+    [[80.2, 9.8], [81.2, 8.6], [81.9, 7.3], [81.6, 6.4], [80.6, 5.9], [80, 6.3], [79.9, 7.0], [79.8, 8.2]],
+    [[127.65, 26.08], [127.95, 26.35], [128.32, 26.85], [128.1, 26.9], [127.72, 26.45]],
   ],
-  coast(W, H) {
-    if (this._coast && this._coast.w === W && this._coast.h === H) return this._coast;
-    const M = n => this.mapXY({ x: n[0], y: n[1] });
+  coast() {
+    if (this._coast) return this._coast;
+    const Wd = this.world(), W = Wd.W, H = Wd.H;
+    const M = n => { const q = G.DATA.proj(n[0], n[1]); return { x: q.x * W, y: q.y * H }; };
     let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const paths = this.LANDS.map(pts => {
       const P = pts.map(M), out = [];
@@ -420,7 +463,7 @@ G.Render = {
       p.closePath(); return { p, out };
     });
     // 정적 층: 깊은 바다 → 얕은 물빛 → 모래 → 풀밭 → 언덕·나무
-    const cv = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = W * dpr; cv.height = H * dpr;
+    const cv = document.createElement('canvas'), dpr = 1; cv.width = W; cv.height = H; // 세계 크기 한 장 (확대해서 그림)
     const c = cv.getContext('2d'); c.scale(dpr, dpr);
     const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#1b5f8c'); g.addColorStop(0.55, '#14507c'); g.addColorStop(1, '#0d3a63'); c.fillStyle = g; c.fillRect(0, 0, W, H);
     const deep = c.createRadialGradient(W * 0.65, H * 0.6, 0, W * 0.65, H * 0.6, Math.max(W, H) * 0.6); deep.addColorStop(0, 'rgba(6,30,70,.45)'); deep.addColorStop(1, 'rgba(6,30,70,0)'); c.fillStyle = deep; c.fillRect(0, 0, W, H);
@@ -437,25 +480,28 @@ G.Render = {
     if (G.Art && G.Art.ready) paths.forEach(q => { for (let i = 0; i < q.out.length; i += 5) { const k = q.out[i], j = q.out[(i + 2) % q.out.length], d = 1.4 + rnd() * 2.5, jx = (rnd() - 0.5) * 24, jy = (rnd() - 0.5) * 24, r = rnd();
         for (const sg of [1, -1]) { const ix = k.x + sg * (j.y - k.y) * d + jx, iy = k.y - sg * (j.x - k.x) * d + jy; if (ix > -20 && ix < W + 20 && iy > -20 && iy < H + 30 && c.isPointInPath(q.p, ix * dpr, iy * dpr)) { trees.push([ix, iy, r]); break; } } } });
     trees.sort((p, q) => p[1] - q[1]).forEach(([x, y, r]) => G.Art.spr(c, r < 0.55 ? 'nat169' : r < 0.8 ? 'nat167' : r < 0.9 ? 'nat065' : 'nat154', x, y, 0.2 + r * 0.08));
-    this._coast = { w: W, h: H, cv, paths, art: !!(G.Art && G.Art.ready) };
+    this._coast = { w: W, h: H, cv, ctx: c, paths, art: !!(G.Art && G.Art.ready) };
     return this._coast;
   },
   sea(c, W, H, time) {
-    let K = this.coast(W, H); if (!K.art && G.Art && G.Art.ready) { this._coast = null; K = this.coast(W, H); } // 그림이 늦게 불러지면 나무를 다시 심음
-    c.drawImage(K.cv, 0, 0, W, H);
+    let K = this.coast(); if (!K.art && G.Art && G.Art.ready) { this._coast = null; K = this.coast(); } // 그림이 늦게 불러지면 나무를 다시 심음
+    const cam = this.camera(), ox = W / 2 - cam.x * cam.z, oy = H / 2 - cam.y * cam.z;
+    c.fillStyle = '#0d3a63'; c.fillRect(0, 0, W, H);
+    c.drawImage(K.cv, ox, oy, K.w * cam.z, K.h * cam.z);
+    const onLand = (x, y) => { const wx = (x - ox) / cam.z, wy = (y - oy) / cam.z; return K.paths.some(q => K.ctx.isPointInPath(q.p, wx, wy)); };
     // 물결: 흩어진 작은 물마루가 천천히 흐르고 깜빡임
     let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     c.lineCap = 'round';
     for (let i = 0; i < 70; i++) {
       const x0 = rnd() * W, y0 = rnd() * H, ph = rnd() * 6, sp = 4 + rnd() * 5, a = (Math.sin(time * 0.9 + ph) + 1) / 2;
       const x = (x0 + time * sp) % (W + 40) - 20, y = y0 + Math.sin(time * 0.6 + ph) * 3;
-      if (K.paths.some(q => c.isPointInPath(q.p, x, y))) continue;
+      if (onLand(x, y)) continue;
       c.strokeStyle = `rgba(220,240,255,${0.08 + a * 0.22})`; c.lineWidth = 1.6;
       c.beginPath(); c.moveTo(x - 7, y); c.quadraticCurveTo(x - 2, y - 3, x + 3, y); c.quadraticCurveTo(x + 6, y + 2, x + 9, y - 1); c.stroke();
     }
     // 해안 거품: 점선이 해안을 따라 밀려왔다 빠짐
     const fo = (Math.sin(time * 1.3) + 1) / 2;
-    c.save(); c.setLineDash([6, 9]); c.lineDashOffset = -time * 8; c.strokeStyle = `rgba(255,255,255,${0.35 + fo * 0.3})`; c.lineWidth = 2 + fo * 1.5;
+    c.save(); c.translate(ox, oy); c.scale(cam.z, cam.z); c.setLineDash([6 / cam.z, 9 / cam.z]); c.lineDashOffset = -time * 8 / cam.z; c.strokeStyle = `rgba(255,255,255,${0.35 + fo * 0.3})`; c.lineWidth = (2 + fo * 1.5) / cam.z;
     K.paths.forEach(q => c.stroke(q.p)); c.restore();
     // 구름 그림자와 구름
     for (let i = 0; i < 3; i++) {
@@ -516,12 +562,12 @@ G.Render = {
     }
     // 항로 선
     for (const l of D.lanes) {
-      const a = this.mapXY(D.portById[l.a]), b = this.mapXY(D.portById[l.b]);
+      const open = G.Routes.isOpen(l.a) && G.Routes.isOpen(l.b), P = l.pts.map(n => this.mapXY(n));
       const on = onRoute[[l.a, l.b].sort().join('|')];
       c.setLineDash(on ? [10, 7] : [4, 7]); c.lineDashOffset = on ? -time * 18 : 0;
-      c.strokeStyle = on ? '#ffd27a' : 'rgba(255,255,255,.35)'; c.lineWidth = on ? 3 : 2;
-      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
-      if (!on) { const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; this.text(c, l.days + '일', m.x, m.y, 'rgba(255,255,255,.6)', 10); }
+      c.strokeStyle = on ? '#ffd27a' : open ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.12)'; c.lineWidth = on ? 3 : 2;
+      c.beginPath(); P.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.stroke();
+      if (!on && open && this.cam.z > 0.4) { const k = Math.floor((P.length - 1) / 2), m = P.length % 2 ? P[k] : { x: (P[k].x + P[k + 1].x) / 2, y: (P[k].y + P[k + 1].y) / 2 }; this.text(c, l.days + '일', m.x, m.y, 'rgba(255,255,255,.6)', 10); }
     }
     // 위험 해역 연결(빨간 점선)
     for (const z of D.zones) {
@@ -547,6 +593,12 @@ G.Render = {
     // 항구 노드
     for (const p of D.ports) {
       const q = this.mapXY(p);
+      if (q.x < -60 || q.x > W + 60 || q.y < -60 || q.y > H + 60) continue; // 화면 밖
+      if (!G.Routes.isOpen(p.id)) { // 잠긴 항구: 흐리게 + 열리는 조건
+        c.globalAlpha = 0.45; if (ART) G.Art.spr(c, 'gal001_5', q.x, q.y + 12, 0.3); c.globalAlpha = 1;
+        this.text(c, '🔒 ' + p.name, q.x, q.y - 19, 'rgba(255,255,255,.75)', 12, 'center', true);
+        continue;
+      }
       if (ART) { // 항구 = 포대 달린 항구 건물
         if (view.selected === p.id) { c.strokeStyle = '#ffd27a'; c.lineWidth = 3; c.beginPath(); c.ellipse(q.x, q.y + 6, 20, 10, 0, 0, Math.PI * 2); c.stroke(); }
         G.Art.spr(c, 'gal001_5', q.x, q.y + 12, 0.36);
@@ -581,7 +633,7 @@ G.Render = {
       const sp = G.Sim.shipPos(s), q = this.mapXY(sp);
       const bob = Math.sin(time * 2.2) * (sp.docked ? 1.5 : 0.8);
       // 0~1 좌표의 진행 방향을 화면 비율에 맞춰 변환
-      const ang = sp.docked ? -Math.PI / 2 : Math.atan2(Math.sin(sp.ang) * (this.h - 80), Math.cos(sp.ang) * (this.w - 88));
+      const Wd = this.world(), ang = sp.docked ? -Math.PI / 2 : Math.atan2(Math.sin(sp.ang) * Wd.H, Math.cos(sp.ang) * Wd.W);
       // 정박 위치(+20,+8)로 순간이동하면 항적이 자동으로 끊김. 정박 중엔 속력 0, 항해 중엔 일정 속력
       const lk = this.myLook(s);
       if (this.ship3d(c, 'ship-medium', null, q.x + (sp.docked ? 22 : 0), q.y + (sp.docked ? 10 : 0), sp.docked ? Math.PI * 0.75 : ang, (13 + lk.grow * 0.7) * 2.2, time, sp.docked ? 0 : 1, 0, 1, null, false, null)) { /* 3D 배 */ } else
@@ -624,9 +676,10 @@ G.Render = {
     if (view.edit) {
       this.banner(c, '항로 편집: 기항할 항구를 순서대로 탭', '#ffd27a');
     } else if (view.selected && D.portById[view.selected]) {
-      const p = D.portById[view.selected];
+      const p = D.portById[view.selected], nat = D.nationById[p.nation];
+      if (!G.Routes.isOpen(p.id)) { const ar = G.BAL.areas.find(a => a.id === p.area); this.banner(c, `🔒 ${nat ? nat.icon + nat.name + ' ' : ''}${p.name}: 해적 해역 위험도 ${ar.need}을(를) 제압하면 '${ar.name}' 구역이 열려요`, '#ffd9b0'); return; }
       const list = t => D.goods.filter(g => G.Trade.tag(p.id, g.id) === t).map(g => `${g.icon}${g.name} ${G.Trade.price(p.id, g.id)}`).join(' · ') || '없음';
-      this.banner(c, `${p.name}  싼 곳: ${list('cheap')}  /  비쌈: ${list('dear')}`, '#fff');
+      this.banner(c, `${nat ? nat.icon : ''}${p.name}  싼 곳: ${list('cheap')}  /  비쌈: ${list('dear')}`, '#fff');
     }
   },
 

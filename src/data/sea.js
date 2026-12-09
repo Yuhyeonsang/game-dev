@@ -14,29 +14,69 @@ G.DATA = {
     { id: 'pepper',    name: '후추',   icon: '🌶️', base: 12 },
   ],
 
-  // ── 항구 4곳 (TEMP, 동아시아~동남아 근해) ─────────────────────────
-  // x, y   = 노드 맵 위 위치 (0~1, 세로 화면 기준 비율)
-  // price  = 기준 시세 배율. 0.7 이하 = "싼 곳(산지)", 1.4 이상 = "비싼 곳"
+  // ── 넓은 지도 (2026-12-10) ── 실제 지도(경도·위도). x, y(0~1)는 아래 색인에서 geo로 계산
+  // area = 구역: 1 처음부터, 2~4는 해적 해역 위험도를 BAL.areas[].need만큼 제압하면 열림
+  // price = 기준 시세 배율. 0.7 이하 = "싼 곳(산지)", 1.4 이상 = "비싼 곳"
+  geo: { lon0: 68, lon1: 146, lat0: 42, lat1: -10 },
   ports: [
-    { id: 'nagasaki', name: '나가사키', x: 0.80, y: 0.12, price: { silk: 1.6, porcelain: 1.5, pepper: 1.2 }, nation: 'japan' }, // 산지 없음, 대부분 비싸게 삼
-    { id: 'ningbo',   name: '닝보',     x: 0.42, y: 0.24, price: { silk: 0.6, porcelain: 1.0, pepper: 1.4 }, nation: 'ming' }, // 비단 산지
-    { id: 'quanzhou', name: '취안저우', x: 0.24, y: 0.47, price: { silk: 1.0, porcelain: 0.6, pepper: 1.3 }, nation: 'ming' }, // 도자기 산지
-    { id: 'malacca',  name: '말라카',   x: 0.26, y: 0.90, price: { silk: 1.5, porcelain: 1.6, pepper: 0.5 }, nation: 'malay' }, // 후추 산지
+    { id: 'nagasaki',  name: '나가사키', lon: 129.87, lat: 32.75, area: 1, price: { silk: 1.6, porcelain: 1.5, pepper: 1.2 }, nation: 'japan' }, // 산지 없음, 대부분 비싸게 삼
+    { id: 'ningbo',    name: '닝보',     lon: 121.7,  lat: 29.9,  area: 1, price: { silk: 0.6, porcelain: 1.0, pepper: 1.4 }, nation: 'ming' }, // 비단 산지
+    { id: 'quanzhou',  name: '취안저우', lon: 118.75, lat: 24.8,  area: 1, price: { silk: 1.0, porcelain: 0.6, pepper: 1.3 }, nation: 'ming' }, // 도자기 산지
+    { id: 'malacca',   name: '말라카',   lon: 102.25, lat: 2.15,  area: 1, price: { silk: 1.5, porcelain: 1.6, pepper: 0.5 }, nation: 'malay' }, // 후추 산지
+    { id: 'busan',     name: '부산포',   lon: 129.05, lat: 35.0,  area: 2, price: { silk: 1.3, porcelain: 1.2, pepper: 1.5 }, nation: 'joseon' },
+    { id: 'sakai',     name: '사카이',   lon: 135.3,  lat: 34.55, area: 2, price: { silk: 1.7, porcelain: 1.4, pepper: 1.3 }, nation: 'japan' },
+    { id: 'naha',      name: '나하',     lon: 127.62, lat: 26.2,  area: 2, price: { silk: 1.2, porcelain: 1.1, pepper: 1.1 }, nation: 'ryukyu' }, // 중계 무역항
+    { id: 'guangzhou', name: '광저우',   lon: 113.4,  lat: 22.9,  area: 2, price: { silk: 0.7, porcelain: 0.7, pepper: 1.4 }, nation: 'ming' },
+    { id: 'macau',     name: '마카오',   lon: 113.6,  lat: 22.1,  area: 2, price: { silk: 1.1, porcelain: 1.0, pepper: 1.2 }, nation: 'portugal' },
+    { id: 'manila',    name: '마닐라',   lon: 120.85, lat: 14.55, area: 2, price: { silk: 1.6, porcelain: 1.5, pepper: 1.0 }, nation: 'spain' },
+    { id: 'hoian',     name: '호이안',   lon: 108.4,  lat: 15.9,  area: 3, price: { silk: 0.8, porcelain: 1.3, pepper: 0.9 }, nation: 'daiviet' },
+    { id: 'ayutthaya', name: '아유타야', lon: 100.6,  lat: 13.35, area: 3, price: { silk: 1.3, porcelain: 1.3, pepper: 0.8 }, nation: 'siam' },
+    { id: 'brunei',    name: '브루나이', lon: 114.9,  lat: 5.0,   area: 3, price: { silk: 1.4, porcelain: 1.2, pepper: 0.9 }, nation: 'brunei' },
+    { id: 'banten',    name: '반텐',     lon: 106.15, lat: -5.9,  area: 3, price: { silk: 1.5, porcelain: 1.5, pepper: 0.5 }, nation: 'banten' },
+    { id: 'ternate',   name: '테르나테', lon: 127.3,  lat: 0.8,   area: 3, price: { silk: 1.6, porcelain: 1.6, pepper: 0.7 }, nation: 'ternate' },
+    { id: 'aceh',      name: '아체',     lon: 95.4,   lat: 5.7,   area: 4, price: { silk: 1.4, porcelain: 1.5, pepper: 0.5 }, nation: 'aceh' },
+    { id: 'colombo',   name: '콜롬보',   lon: 79.8,   lat: 6.95,  area: 4, price: { silk: 1.5, porcelain: 1.6, pepper: 0.7 }, nation: 'kotte' },
+    { id: 'calicut',   name: '캘리컷',   lon: 75.7,   lat: 11.25, area: 4, price: { silk: 1.6, porcelain: 1.7, pepper: 0.4 }, nation: 'calicut' },
+    { id: 'goa',       name: '고아',     lon: 73.75,  lat: 15.5,  area: 4, price: { silk: 1.7, porcelain: 1.7, pepper: 0.8 }, nation: 'portugal' },
   ],
 
-  // ── 항로 (TEMP) ── 항구 사이 연결선. days = 항해 거리(항해일) ────────
+  // ── 항로 ── 항구 사이 연결선. days 없으면 거리로 계산. via = 땅을 돌아가는 경유점 [경도, 위도]
   lanes: [
     { a: 'ningbo',   b: 'nagasaki', days: 4 },
-    { a: 'ningbo',   b: 'quanzhou', days: 3 },
+    { a: 'ningbo',   b: 'quanzhou', days: 3, via: [[121.2, 27.5], [120.2, 25.9]] },
     { a: 'quanzhou', b: 'nagasaki', days: 5 },
-    { a: 'quanzhou', b: 'malacca',  days: 8 },
+    { a: 'quanzhou', b: 'malacca',  days: 8, via: [[110.2, 12.5], [105.8, 5.0], [104.5, 1.3]] },
+    { a: 'nagasaki', b: 'busan' },
+    { a: 'ningbo',   b: 'busan' },
+    { a: 'nagasaki', b: 'sakai', via: [[129.7, 31.3], [131.9, 30.9], [133.2, 32.3], [135.0, 33.6]] },
+    { a: 'nagasaki', b: 'naha' },
+    { a: 'ningbo',   b: 'naha' },
+    { a: 'naha',     b: 'manila', via: [[123.0, 19.2], [120.3, 19.0], [119.5, 16.5], [120.2, 14.6]] },
+    { a: 'quanzhou', b: 'guangzhou', via: [[117.8, 23.5], [115.6, 22.4], [114.0, 22.0]] },
+    { a: 'guangzhou', b: 'macau' },
+    { a: 'macau',    b: 'manila', via: [[120.2, 14.6]] },
+    { a: 'quanzhou', b: 'manila', via: [[119.4, 16.5], [120.2, 14.6]] },
+    { a: 'macau',    b: 'hoian', via: [[111.8, 18.0]] },
+    { a: 'hoian',    b: 'ayutthaya', via: [[109.6, 12.2], [107.2, 9.6], [104.6, 8.0], [102.2, 10.6], [100.9, 12.6]] },
+    { a: 'ayutthaya', b: 'malacca', via: [[101.0, 10.5], [102.8, 7.8], [104.5, 3.6], [104.5, 1.3]] },
+    { a: 'macau',    b: 'brunei' },
+    { a: 'malacca',  b: 'brunei', via: [[104.5, 1.3], [108.0, 3.0]] },
+    { a: 'manila',   b: 'brunei', via: [[120.2, 14.6], [119.0, 12.5], [116.5, 9.0]] },
+    { a: 'brunei',   b: 'ternate', via: [[116.2, 7.6], [119.6, 6.1], [123.0, 3.0]] },
+    { a: 'malacca',  b: 'banten', via: [[104.5, 1.3], [105.2, 0.0], [106.6, -3.0]] },
+    { a: 'brunei',   b: 'banten', via: [[110.2, 3.0], [108.2, 1.0], [108.2, -3.5]] },
+    { a: 'ternate',  b: 'banten', via: [[127.2, -1.6], [123.6, -5.6], [115.0, -5.4], [109.0, -5.4]] },
+    { a: 'malacca',  b: 'aceh', via: [[101.0, 2.8], [99.6, 4.4], [97.6, 6.1]] },
+    { a: 'aceh',     b: 'colombo' },
+    { a: 'colombo',  b: 'calicut', via: [[77.6, 7.3], [76.0, 9.0]] },
+    { a: 'calicut',  b: 'goa', via: [[74.6, 12.0], [73.5, 14.5]] },
   ],
 
   // ── 위험 해역 1곳 (TEMP) ─────────────────────────────────────────
   // links = 지도에 빨간 점선으로 이어 보여 줄 항구 (자동 항로에는 포함되지 않음)
   zones: [
     {
-      id: 'pirate_sea', name: '남중국해 해적 해역', x: 0.70, y: 0.66, links: ['quanzhou', 'malacca'],
+      id: 'pirate_sea', name: '남중국해 해적 해역', lon: 112.8, lat: 13.2, links: ['quanzhou', 'malacca'],
       firstClearCrew: 'heuksu', // 첫 클리어 보상: 특수 동료
       // 원정 전투 공간 (논리 좌표, BAL.exp.arenaW × arenaH 기준)
       arena: {
@@ -67,6 +107,19 @@ G.DATA = {
     { id: 'ming',  name: '명',     icon: '🏯', strong: 'trade', names: ['왕린', '천우', '장하오', '류청', '저우밍'] },
     { id: 'japan', name: '일본',   icon: '⛩️', strong: 'gun',   names: ['겐지', '사부로', '다케루', '하루', '소스케'] },
     { id: 'malay', name: '말레이', icon: '🌴', strong: 'nav',   names: ['하산', '아마드', '라자', '이스칸', '무사'] },
+    // 넓은 지도 나라들 (2026-12-10). 그 나라 항구와 우호를 쌓으면 주점에 그 나라 손님이 옴
+    { id: 'joseon',   name: '조선',     icon: '🎎', strong: 'gun',   names: ['돌쇠', '만석', '복동', '칠성', '덕배'] },
+    { id: 'ryukyu',   name: '류큐',     icon: '🐚', strong: 'nav',   names: ['나칸다', '긴조', '마부이', '오야케', '데이라'] },
+    { id: 'portugal', name: '포르투갈', icon: '⛪', strong: 'nav',   names: ['주앙', '페드루', '디오구', '안토니우', '페르낭'] },
+    { id: 'spain',    name: '스페인',   icon: '👑', strong: 'gun',   names: ['미겔', '후안', '로드리고', '카를로스', '디에고'] },
+    { id: 'daiviet',  name: '대월',     icon: '🐉', strong: 'trade', names: ['응우옌', '쩐', '레반', '호앙', '팜'] },
+    { id: 'siam',     name: '시암',     icon: '🐘', strong: 'trade', names: ['솜차이', '쁘라삿', '나린', '깨우', '분미'] },
+    { id: 'brunei',   name: '브루나이', icon: '🕌', strong: 'trade', names: ['볼키아', '아왕', '다우드', '유수프', '하킴'] },
+    { id: 'banten',   name: '반텐',     icon: '🌶️', strong: 'trade', names: ['하사누딘', '유숩', '아궁', '수탄', '와흐유'] },
+    { id: 'ternate',  name: '테르나테', icon: '🌋', strong: 'nav',   names: ['바불라', '하이룬', '사이드', '무다', '카이칠'] },
+    { id: 'aceh',     name: '아체',     icon: '⚔️', strong: 'gun',   names: ['이스칸다르', '알리', '테우쿠', '무하맛', '압둘'] },
+    { id: 'kotte',    name: '실론',     icon: '🐅', strong: 'nav',   names: ['부와네카', '다르마', '위자야', '라자싱하', '세나'] },
+    { id: 'calicut',  name: '캘리컷',   icon: '🪷', strong: 'trade', names: ['마나비크라마', '쿤잘리', '라만', '고빈단', '케랄란'] },
   ],
 
   // ── 옛 동료 (2026-12-09 폐지: 주점 선원으로 통합). 예전 저장의 동료를 같은 이름의 선원으로 바꿀 때만 씀 ──
@@ -92,6 +145,13 @@ G.DATA = {
 
 // ── 밸런스 수치 (전부 TEMP) ──────────────────────────────────────────
 G.BAL = {
+  // 구역 개방: 해적 해역(pirate_sea) 위험도 need를 제압하면 그 구역 항구가 열림 (2026-12-10 넓은 지도)
+  areas: [
+    { id: 1, name: '동중국해', need: 0 },
+    { id: 2, name: '조선·일본·남중국해 북부', need: 3 },
+    { id: 3, name: '남중국해·자바해', need: 5 },
+    { id: 4, name: '인도양', need: 7 },
+  ],
   start: { gold: 150, supplies: 6, seed: 20261206, route: ['ningbo', 'nagasaki'] },
 
   voyage: {
@@ -197,7 +257,16 @@ G.BAL = {
 };
 
 // 조회용 색인
+// 경도·위도 → 지도 0~1 좌표 (항구·해역·항로 경유점)
+G.DATA.proj = (lon, lat) => { const g = G.DATA.geo; return { x: (lon - g.lon0) / (g.lon1 - g.lon0), y: (g.lat0 - lat) / (g.lat0 - g.lat1) }; };
+for (const n of G.DATA.ports.concat(G.DATA.zones)) Object.assign(n, G.DATA.proj(n.lon, n.lat));
 G.DATA.portById = {}; for (const p of G.DATA.ports) G.DATA.portById[p.id] = p;
+for (const l of G.DATA.lanes) { // 경유점 포함 꺾은선(0~1 좌표)과 항해일(없으면 거리 기준: 1일 ≈ 3.1도)
+  const A = G.DATA.portById[l.a], B = G.DATA.portById[l.b];
+  const ll = [[A.lon, A.lat]].concat(l.via || [], [[B.lon, B.lat]]);
+  l.pts = ll.map(([lo, la]) => G.DATA.proj(lo, la));
+  if (!l.days) { let d = 0; for (let i = 1; i < ll.length; i++) d += Math.hypot(ll[i][0] - ll[i - 1][0], ll[i][1] - ll[i - 1][1]); l.days = Math.max(2, Math.round(d / 3.1)); }
+}
 G.DATA.goodById = {}; for (const g of G.DATA.goods) G.DATA.goodById[g.id] = g;
 G.DATA.zoneById = {}; for (const z of G.DATA.zones) G.DATA.zoneById[z.id] = z;
 G.DATA.nationById = {}; for (const n of G.DATA.nations) G.DATA.nationById[n.id] = n;

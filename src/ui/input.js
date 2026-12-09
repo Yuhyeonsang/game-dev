@@ -10,7 +10,7 @@ G.Input = {
   init(canvas, app) {
     this.app = app;
     const pos = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-    let down = null;
+    let down = null; const pts = new Map(); let pinch = 0; // 지도: 손가락들 (끌기·두 손가락 확대)
 
     canvas.addEventListener('pointerdown', e => {
       e.preventDefault();
@@ -20,9 +20,12 @@ G.Input = {
         this.joy = { id: e.pointerId, ox: p.x, oy: p.y, dx: 0, dy: 0 };
         canvas.setPointerCapture(e.pointerId);
       } else {
-        down = { id: e.pointerId, x: p.x, y: p.y };
+        pts.set(e.pointerId, p); try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
+        if (pts.size === 1) down = { id: e.pointerId, x: p.x, y: p.y, moved: 0 };
+        else { down = null; const [A, B] = [...pts.values()]; pinch = Math.hypot(A.x - B.x, A.y - B.y); }
       }
     });
+    canvas.addEventListener('wheel', e => { if (app.s.exp) return; e.preventDefault(); const p = pos(e); G.Render.zoomAt(p.x, p.y, e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
     canvas.addEventListener('pointermove', e => {
       if (this.joy && e.pointerId === this.joy.id) {
         const p = pos(e), R = 44;
@@ -30,13 +33,22 @@ G.Input = {
         const m = Math.hypot(dx, dy);
         if (m > 1) { dx /= m; dy /= m; }
         this.joy.dx = dx; this.joy.dy = dy;
+        return;
       }
+      if (app.s.exp || !pts.has(e.pointerId)) return;
+      const p = pos(e), o = pts.get(e.pointerId); pts.set(e.pointerId, p);
+      if (pts.size >= 2) { // 두 손가락: 가운데 기준 확대·이동
+        const [A, B] = [...pts.values()], d = Math.hypot(A.x - B.x, A.y - B.y);
+        if (pinch > 0) G.Render.zoomAt((A.x + B.x) / 2, (A.y + B.y) / 2, d / pinch);
+        G.Render.pan((p.x - o.x) / 2, (p.y - o.y) / 2); pinch = d;
+      } else { G.Render.pan(p.x - o.x, p.y - o.y); if (down) down.moved += Math.hypot(p.x - o.x, p.y - o.y); }
     });
     const up = e => {
       if (this.joy && e.pointerId === this.joy.id) this.joy = null;
+      pts.delete(e.pointerId); if (pts.size < 2) pinch = 0;
       if (down && e.pointerId === down.id) {
         const p = pos(e);
-        if (e.type === 'pointerup' && Math.hypot(p.x - down.x, p.y - down.y) < 12) app.onMapTap(p.x, p.y);
+        if (e.type === 'pointerup' && down.moved < 12) app.onMapTap(p.x, p.y);
         down = null;
       }
     };

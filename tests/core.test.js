@@ -17,9 +17,25 @@ console.log('core tests');
 
 G.Trade._noSeason = true; // 계절(실제 시각)에 따라 결과가 바뀌지 않게. 계절 테스트에서만 켬
 
-test('데이터: 항구 4곳, 특산품 3종, 위험 해역 1곳, 항구마다 3종 시세', () => {
-  assert(G.DATA.ports.length === 4 && G.DATA.goods.length === 3 && G.DATA.zones.length === 1);
-  for (const p of G.DATA.ports) for (const g of G.DATA.goods) assert(p.price[g.id] > 0, p.id + g.id);
+test('데이터: 처음 구역 항구 4곳, 특산품 3종, 위험 해역 1곳, 항구마다 3종 시세·나라·항로', () => {
+  assert(G.DATA.ports.filter(p => p.area === 1).length === 4 && G.DATA.goods.length === 3 && G.DATA.zones.length === 1);
+  for (const p of G.DATA.ports) {
+    for (const g of G.DATA.goods) assert(p.price[g.id] > 0, p.id + g.id);
+    assert(G.DATA.nationById[p.nation], p.id + ' 나라');
+    assert(p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1, p.id + ' 지도 안');
+    assert(G.DATA.lanes.some(l => l.a === p.id || l.b === p.id), p.id + ' 항로');
+  }
+});
+
+test('넓은 지도: 구역은 해적 해역 제압으로 열리고, 잠긴 항구는 항로에서 빠짐', () => {
+  const s = G.State.create(0);
+  G.Routes.sync(s); assert(G.Routes.maxArea === 1 && !G.Routes.isOpen('manila') && !G.Routes.path('quanzhou', 'manila'));
+  s.zoneLv = { pirate_sea: 3 }; G.Routes.sync(s); assert(G.Routes.maxArea === 2 && G.Routes.path('quanzhou', 'manila'));
+  s.zoneLv = { pirate_sea: 7 }; G.Routes.sync(s); const p = G.Routes.path('nagasaki', 'goa');
+  assert(G.Routes.maxArea === 4 && p && p.nodes[p.nodes.length - 1] === 'goa');
+  const r = G.Trade.bestRoute(s); assert(r && G.Routes.validRoute(r));
+  const pos = G.Routes.lanePts('goa', 'calicut'); assert(pos[0] === G.DATA.portById.goa || Math.abs(pos[0].x - G.DATA.portById.goa.x) < 1e-9);
+  G.Routes.maxArea = 1;
 });
 
 test('항로: 직접 연결 / 경유 최단 경로', () => {

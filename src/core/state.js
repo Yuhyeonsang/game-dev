@@ -57,6 +57,7 @@ G.State = {
       if (c.role === 'fighter' && lv > 0) { guns += 1 + Math.floor((lv - 1) / 2); gunLv += lv; } // 전투원 수·능력치 → 포탄 수·재장전
     }
     const ob = G.Officer ? G.Officer.bonus(s) : { nav: 0, trade: 0, gun: 0 };
+    guns += Math.floor(s.ship.cannon / B.gunsPerCannonLv); // 대포 증설 몇 단계마다 현당 포 +1 (포수를 더 태울 수 있음)
     return {
       capacity: B.baseCapacity + B.capacityPerLv * s.ship.hold,
       maxHp: B.baseHp + B.hpPerLv * s.ship.hull + hp,

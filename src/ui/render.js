@@ -619,7 +619,8 @@ G.Render = {
         const blink = P.dashT > 0 || (P.hitCd > 0 && Math.floor(time * 20) % 2 === 0);
         c.globalAlpha = blink ? 0.55 : 1;
         const lk = this.myLook(s);
-        this.ship(c, 'me', P.x, P.y, P.ang, 17 + lk.grow, lk.hull, lk.sail, time,
+        const rl = P.roll || 0, hx = Math.sin(P.ang) * rl * 2.4, hy = -Math.cos(P.ang) * rl * 2.4; // 포 반동: 쏜 반대쪽으로 살짝 밀렸다 돌아옴
+        this.ship(c, 'me', P.x + hx, P.y + hy, P.ang + rl * 0.05, 17 + lk.grow, lk.hull, lk.sail, time,
           Object.assign({}, lk, { ref: P.speed, sails: P.sailK, oars: 1 - P.sailK, wind: Wd.ang, guns: P.guns, swell: P.swell }));
         // 현측 재장전 게이지: 배 양옆 짧은 막대 (가득 차면 금색 = 그 현이 쏠 준비됨)
         const fx2 = Math.cos(P.ang), fy2 = Math.sin(P.ang);
@@ -682,6 +683,14 @@ G.Render = {
         c.strokeStyle = fx.rock ? `rgba(200,190,170,${1 - k})` : `rgba(235,250,255,${1 - k})`; c.lineWidth = 2;
         c.beginPath(); c.ellipse(fx.x, fx.y, 4 + k * 12, (4 + k * 12) * 0.6, 0, 0, Math.PI * 2); c.stroke();
         if (!fx.hit && !fx.rock) { c.fillStyle = `rgba(235,250,255,${0.8 * (1 - k)})`; c.fillRect(fx.x - 1.5, fx.y - 14 * Math.sin(k * Math.PI), 3, 14 * Math.sin(k * Math.PI)); }
+      } else if (fx.type === 'muzzle' && fx.one) { // 한 문씩: 불꽃 + 바깥으로 퍼지며 떠오르는 포연
+        const ca = Math.cos(fx.ang), sa = Math.sin(fx.ang);
+        if (fx.t < 0.07) { c.fillStyle = `rgba(255,214,120,${1 - fx.t / 0.07})`; c.beginPath(); c.arc(fx.x + ca * 4, fx.y + sa * 4, 4.5, 0, Math.PI * 2); c.fill(); }
+        for (let i = 0; i < 3; i++) {
+          const d = 3 + k * (10 + i * 6), r = 2.5 + k * (6 + i * 2);
+          c.fillStyle = `rgba(225,225,215,${0.6 * (1 - k) * (1 - i * 0.2)})`;
+          c.beginPath(); c.arc(fx.x + ca * d, fx.y + sa * d - k * (4 + i * 3), r, 0, Math.PI * 2); c.fill();
+        }
       } else if (fx.type === 'muzzle') { // 포연
         c.fillStyle = `rgba(220,220,210,${0.55 * (1 - k)})`;
         const nx = -Math.sin(fx.ang), ny = Math.cos(fx.ang), n = Math.min(fx.n, 5);

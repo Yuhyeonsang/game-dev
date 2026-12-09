@@ -207,7 +207,7 @@ G.Hud = {
     let h = `<div class="card"><h3>🏛 상관 (근해 교역) ${office.length}/${C.officeSlots} · ⚔ 승선 (원정) ${s.party.length}/${C.slots}</h3>
       <div class="muted">상관에 둔 동료는 교역 차익을, 승선한 동료는 원정 전투력(과 근해 해적 현상금)을 올립니다. 한 동료는 한 곳에만. 영입한 동료는 영구 소장 (은퇴·사망 없음)</div>
       <div class="muted">⚔ 선단 전투력 <b>${G.State.power(s).toLocaleString()}</b> (승선 동료·대포·선체로 오름) · 교역 보너스 +${Math.round(d.tradeBonus * 100)}% (항로 안전도 +${Math.round(d.safety * 100)}% 포함) · 화력 ${d.fire} · 내구도 ${d.maxHp} · 현당 포 ${d.guns}문 · 재장전 ${d.reload.toFixed(1)}초</div>
-      <div class="muted">전투원은 승선 1명마다 현당 포 +1문(Lv.3·5에 +1씩 더), 레벨이 오를수록 재장전이 빨라집니다</div></div>`;
+      <div class="muted">전투원은 승선 1명마다 현당 포 +1문(Lv.3·5에 +1씩 더), 대포 증설 ${G.BAL.ship.gunsPerCannonLv}단계마다 +1문(현당 최대 ${G.BAL.ship.maxGuns}문). 포는 무작위 순서로 한 문씩 연달아 쏴요. 레벨이 오를수록 재장전이 빨라집니다</div></div>`;
     if ((s.quest || 0) >= G.BAL.officer.afterQuest) h += this.officers(s);
     for (const c of G.DATA.crew) {
       const own = s.crew[c.id], lv = own ? own.lv : 1;

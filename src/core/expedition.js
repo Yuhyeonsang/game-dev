@@ -182,17 +182,32 @@ G.Exp = {
     const e = this.sideTarget(X, side);
     if (!e) return 0;
     P[key] = P.reload;
-    const fx = Math.cos(P.ang), fy = Math.sin(P.ang), sx = -fy * side, sy = fx * side; // 앞쪽, 현 바깥쪽
-    const spread = C.spread * (1 + P.swell * G.BAL.exp.swell.aimSpread);
-    for (let i = 0; i < P.guns; i++) {
-      const u = (i - (P.guns - 1) / 2) * 6;               // 포문 간격 → 탄착도 한 줄로 퍼짐
+    // 2026-12-09 사용자 요청: 한 번에 다 나가지 않고 포문마다 무작위 순서로 한 문씩 연달아 (C.seqGap초 간격)
+    const order = []; for (let i = 0; i < P.guns; i++) order.splice(Math.floor(R() * (order.length + 1)), 0, i);
+    P.salvo = P.salvo || [];
+    order.forEach((i, k) => P.salvo.push({ side, i, n: P.guns, at: k * C.seqGap * (0.8 + 0.4 * R()), e }));
+    this.salvoTick(s, 0);
+    return P.guns;
+  },
+
+  // 대기 중인 포를 차례로 쏨. 목표가 이미 가라앉았으면 그 현의 다른 목표, 없으면 그 포는 쉼
+  salvoTick(s, dt) {
+    const X = s.exp, P = X.p, C = G.BAL.exp.cannon, R = () => G.State.rand(s);
+    if (!P.salvo || !P.salvo.length) return;
+    for (const q of P.salvo) q.at -= dt;
+    const due = P.salvo.filter(q => q.at <= 1e-9); P.salvo = P.salvo.filter(q => q.at > 1e-9);
+    for (const q of due) {
+      let e = q.e;
+      if (!X.enemies.includes(e) || e.hp <= 0) { e = this.sideTarget(X, q.side); if (!e) continue; }
+      const side = q.side, fx = Math.cos(P.ang), fy = Math.sin(P.ang), sx = -fy * side, sy = fx * side; // 앞쪽, 현 바깥쪽
+      const spread = C.spread * (1 + P.swell * G.BAL.exp.swell.aimSpread);
+      const u = (q.i - (q.n - 1) / 2) * 6;               // 포문 위치 → 탄착도 한 줄로 퍼짐
       const mx = P.x + fx * u + sx * 8, my = P.y + fy * u + sy * 8;
       const tx = e.x + fx * u * 0.8 + (R() * 2 - 1) * spread, ty = e.y + fy * u * 0.8 + (R() * 2 - 1) * spread;
-      const dist = Math.hypot(tx - mx, ty - my);
-      this.shoot(X, 'p', mx, my, tx, ty, dist / C.ballSpeed, P.fire, C.splash);
+      this.shoot(X, 'p', mx, my, tx, ty, Math.hypot(tx - mx, ty - my) / C.ballSpeed, P.fire, C.splash);
+      X.fx.push({ type: 'muzzle', x: mx + sx * 3, y: my + sy * 3, ang: Math.atan2(sy, sx), n: 1, t: 0, life: 0.9, one: true });
+      P.roll = side * Math.min(1, Math.abs(P.roll || 0) + 0.35); // 배가 쏜 반대쪽으로 살짝 기울었다 돌아옴 (화면)
     }
-    X.fx.push({ type: 'muzzle', x: P.x + sx * 10, y: P.y + sy * 10, ang: Math.atan2(sy, sx), n: P.guns, t: 0, life: 0.3 });
-    return P.guns;
   },
 
   // inp: { mx, my (조타 방향 -1~1), dash, sail (돛/노 전환, 한 번 누름) }
@@ -278,6 +293,8 @@ G.Exp = {
 
     // ── 현측 포격: 좌·우 각각 재장전, 조준각 안에 적이 있으면 각자 발사 ──
     P.cdL = Math.max(0, P.cdL - dt); P.cdR = Math.max(0, P.cdR - dt);
+    this.salvoTick(s, dt);
+    if (P.roll) P.roll = Math.abs(P.roll) < 0.01 ? 0 : P.roll * Math.exp(-5 * dt);
     this.broadside(s, -1); this.broadside(s, 1);
 
     // ── 적선: 측면을 내 쪽으로 돌려 현측 포격 ──

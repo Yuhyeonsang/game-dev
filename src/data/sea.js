@@ -114,7 +114,7 @@ G.BAL = {
     baseFire: 8, firePerLv: 5,           // 화력 (포탄 1발 피해, 근해 현상금)
     baseSpeed: 70, speedPerLv: 5,        // 원정 최고 속도(px/s). 2026-12-07 크게 하향 (묵직한 범선)
     // 현측 포 (SPEC 3.4): 현(좌·우)당 동시 발사 포탄 수 = baseGuns + 편성 전투원마다 (1 + floor((Lv-1)/2)), 최대 maxGuns
-    baseGuns: 2, maxGuns: 7,
+    baseGuns: 2, maxGuns: 8, gunsPerCannonLv: 5, // 2026-12-09: 대포 증설 5단계마다 현당 +1, 최대 8
     // 재장전(초) = baseReload / (1 + reloadPerLv × 편성 전투원 Lv 합), 최소 minReload
     baseReload: 2.8, reloadPerLv: 0.08, minReload: 1.2,
   },
@@ -168,7 +168,7 @@ G.BAL = {
     sail: { oar: 0.6, oarTurn: 1.5, furlTime: 0.6, curve: [[0, 1.4], [40, 1.3], [80, 1.0], [110, 0.7], [140, 0.35], [180, 0.2]] },
     wind: { every: [16, 24], turnDeg: [50, 150], blend: 3, drift: 6 }, // 풍향 변화 주기(초)·회전 폭·전환 시간, 돛 편 배가 바람에 밀리는 속도
     swell: { push: 22, aimSpread: 2.2 },                   // 너울: 미는 힘, 안에서 쏘면 탄착 흩어짐 배율
-    cannon: { halfArcDeg: 40, range: 210, ballSpeed: 240, spread: 9, splash: 14, flagPriority: 80 }, // flagPriority: 기함은 이만큼 더 가까운 것으로 쳐서 우선 조준 // 내 현측 포: 측면 조준각 ±40°, 사거리
+    cannon: { seqGap: 0.11, halfArcDeg: 40, range: 210, ballSpeed: 240, spread: 9, splash: 14, flagPriority: 80 }, // flagPriority: 기함은 이만큼 더 가까운 것으로 쳐서 우선 조준 // 내 현측 포: 측면 조준각 ±40°, 사거리
     reefDmg: 6, bounce: 0.4,                               // 암초·연안 충돌: 피해, 튕김 후 남는 속도 비율
     waveEvery: 7, waveGrowSec: 30, maxAlive: 5,
     // 적: 측면을 내 쪽으로 돌려 현측 포격. 포탄은 쏘는 순간 내 위치로 날아가 떨어짐 (flight초 동안 낙하 원 예고)

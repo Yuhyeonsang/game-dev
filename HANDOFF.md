@@ -40,6 +40,12 @@
 
 <!-- ▼ 새 항목은 이 줄 바로 아래에 추가 ▼ -->
 
+### [2026-12-09 밤 2] 작성자: Claude (Firebase 시작 — 진행 중)
+
+- 사용자가 Firebase 프로젝트 생성: projectId `game1-f1a85`, 웹 앱 `game1`. 웹 설정값(공개 값)은 `src/net/cloud.js`의 cfg. 사용자가 Google·익명 로그인, 승인 도메인 `yuhyeonsang.github.io`, Firestore(서울, 프로덕션 모드) 켜는 중
+- SDK: 외부 CDN 금지 원칙이라 Firebase JS SDK 13.4.0 compat 빌드(app·auth·firestore)를 `src/vendor/`에 받아 둠(gstatic 공식)
+- 계획: ① 익명 로그인 + 클라우드 저장(`saves/{uid}` 문서에 직렬화 문자열, 60초마다·앱 숨김 때 올림, 시작 때 클라우드가 더 최근이면 불러오기 묻기) + 설정에 [구글 계정 연결] ② 주간 랭킹(무역 = 이번 주 계약 점수, 전투 = 최고 위험도) ③ 부정 검사. 보안 규칙은 `firestore.rules`(사용자가 콘솔 [규칙] 탭에 붙여 넣음)
+
 ### [2026-12-09 밤] 작성자: Claude (대포 연속 발사)
 
 - 사용자 요청: 현측 포가 한꺼번에 나가지 않고 포문마다 무작위 순서로 한 문씩 연달아(`BAL.exp.cannon.seqGap` 0.11초). `G.Exp.broadside`는 대기열 `P.salvo`에 넣고 `salvoTick`이 차례로 발사(목표가 가라앉았으면 그 현 다른 목표). 발사마다 불꽃·포연(`muzzle` fx `one`), 배가 쏜 반대쪽으로 살짝 밀림(`P.roll`)

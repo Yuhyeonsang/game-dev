@@ -1,0 +1,17 @@
+rules_version = '2';
+// Firebase 콘솔 → Firestore Database → [규칙] 탭에 이 내용을 통째로 붙여 넣고 [게시]
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 클라우드 저장: 본인만 읽고 쓰기, 문서 크기 제한
+    match /saves/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if request.auth != null && request.auth.uid == uid
+                   && request.resource.data.save is string
+                   && request.resource.data.save.size() < 900000;
+    }
+    // 그 밖의 문서는 막음 (랭킹은 나중에 추가)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

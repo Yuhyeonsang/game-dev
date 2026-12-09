@@ -265,6 +265,10 @@ G.Hud = {
       교역 차익 <b>${this.num(st.tradeProfit)}</b>💰 · 근해 현상금 <b>${this.num(st.bounty)}</b>💰 · 입항 <b>${(s.docks || 0).toLocaleString()}</b>번 · 화물 줍기 <b>${st.flotsam || 0}</b>번 · 계약 <b>${st.contracts || 0}</b>건 (명성 ${s.fame || 0})<br>
       원정 <b>${st.expeditions}</b>번 · 기함 격침 <b>${st.clears}</b>번 · 해적선 격침 <b>${(st.sunk || 0).toLocaleString()}</b>척 · 최고 제압 위험도 <b>${best || '-'}</b><br>만난 해적: ${Object.keys(G.DATA.foes).map(k => (s.seen || {})[k] ? G.DATA.foes[k].name : '???').join(' · ')}</div></div>`;
     const vib = !(s.settings && s.settings.vibrate === false), snd = !(s.settings && s.settings.sound === false);
+    const CL = G.Cloud, anon = !CL || !CL.user || CL.user.isAnonymous;
+    h += `<div class="card"><h3>☁ 계정·클라우드 저장</h3><div class="muted">${CL ? CL.label() : '사용 안 함'}</div>
+      <div class="muted">1분마다, 앱을 닫을 때 클라우드에 저장돼요. ${anon ? '구글 계정을 연결하면 폰을 바꿔도 이어서 할 수 있어요.' : ''}</div>
+      <div class="btns">${anon ? '<button class="btn gold" data-act="cloud-google">구글 계정 연결</button>' : ''}<button class="btn gray" data-act="cloud-push" ${CL && CL.ok() ? '' : 'disabled'}>지금 저장</button></div></div>`;
     h += `<div class="card"><h3>⚙ 설정</h3>
       <div class="row"><div class="grow muted">🔊 효과음</div><button class="btn ${snd ? 'gold' : 'gray'}" data-act="sound">${snd ? '켬' : '끔'}</button></div>
       <div class="row" style="margin-top:6px"><div class="grow muted">📳 원정 피격 진동</div><button class="btn ${vib ? 'gold' : 'gray'}" data-act="vibrate">${vib ? '켬' : '끔'}</button></div>

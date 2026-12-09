@@ -52,14 +52,15 @@ G.App = {
       this.s.notesSeen = N.ver;
     }
     this.save();
+    if (G.Cloud) G.Cloud.init(() => this.onCloudUser());
 
     // 앱 전환·화면 꺼짐: 저장 / 복귀: 오프라인 보상 또는 밀린 시간만큼 근해 진행 (원정은 일시정지)
     document.addEventListener('visibilitychange', () => {
       if (G.Sfx.ctx) try { document.hidden ? G.Sfx.ctx.suspend() : G.Sfx.ctx.resume(); } catch (e) { /* 무시 */ } // 백그라운드에선 오디오 정지 (배터리)
-      if (document.hidden) { this.save(); if (this.s.exp && !this.view.paused) this.act('pause'); return; } // 앱 전환 시 원정은 멈춤 창
+      if (document.hidden) { this.save(true); if (this.s.exp && !this.view.paused) this.act('pause'); return; } // 앱 전환 시 원정은 멈춤 창
       this.resume(G.Sim.elapsed(this.s, Date.now()));
     });
-    window.addEventListener('pagehide', () => this.save());
+    window.addEventListener('pagehide', () => this.save(true));
     // 폰 '뒤로 가기': 앱을 나가지 않고 창 닫기 → 원정 멈춤 → 항로 편집 취소 → 시트 접기 순 (Capacitor에선 @capacitor/app backButton으로 같은 함수 연결)
     try { history.pushState({ game: 1 }, ''); } catch (e) { /* file:// 등 */ }
     window.addEventListener('popstate', () => { this.back(); try { history.pushState({ game: 1 }, ''); } catch (e) { /* 무시 */ } });
@@ -84,7 +85,21 @@ G.App = {
     return false; // 닫을 게 없음
   },
 
-  save() { this.s.savedAt = Date.now(); G.Storage.save(G.State.serialize(this.s)); },
+  save(force) { this.s.savedAt = Date.now(); G.Storage.save(G.State.serialize(this.s)); if (G.Cloud) G.Cloud.push(this.s, force); },
+
+  // 클라우드 로그인될 때: 클라우드 저장이 이 기기보다 1분 넘게 최근이면 불러올지 묻고, 아니면 이 기기 저장을 올림
+  async onCloudUser() {
+    const c = await G.Cloud.pull();
+    if (c && c.save && (c.savedAt || 0) > (this.s.savedAt || 0) + 60e3) {
+      const t = G.State.deserialize(c.save);
+      if (t) {
+        G.Hud.modal(`<h2>☁ 클라우드 저장</h2><p>다른 기기(또는 계정)에 더 최근 저장이 있어요.</p><p class="muted">클라우드: 금화 ${G.Hud.num(t.gold)} · ${new Date(c.savedAt).toLocaleString()}<br>이 기기: 금화 ${G.Hud.num(this.s.gold)} · ${new Date(this.s.savedAt).toLocaleString()}</p>
+          <div class="btns" style="justify-content:center"><button class="btn gold" data-act="cloud-load">클라우드 불러오기</button></div>`, '이 기기 유지');
+        return;
+      }
+    }
+    G.Cloud.push(this.s, true);
+  },
 
   grantOffline(sec) {
     const r = G.Sim.applyOffline(this.s, sec);
@@ -277,6 +292,9 @@ G.App = {
       }
       case 'hire': { const [i, post] = String(arg).split(':'); const r = G.Officer.hire(s, +i, post); res(r); if (r.ok) { G.Sfx.play('up'); H.toast(`${G.Officer.post(post).icon} ${s.officers[post].name}을(를) ${G.Officer.post(post).name}로 고용했어요 (−${H.num(r.fee)}💰)`); this.save(); } break; }
       case 'fire': G.Officer.fire(s, arg); H.toast('간부를 내보냈어요'); this.save(); break;
+      case 'cloud-load': { const c = G.Cloud.lastPull, t = c && G.State.deserialize(c.save); H.closeModal(); if (t) { this.s = t; G.Storage.save(G.State.serialize(t)); this.grantOffline(G.Sim.elapsed(t, Date.now())); H.toast('클라우드 저장을 불러왔어요'); } break; }
+      case 'cloud-push': G.Cloud.push(s, true).then(ok => H.toast(ok ? '클라우드에 저장했어요' : '클라우드 저장 실패: ' + (G.Cloud.err || '연결 안 됨'))); break;
+      case 'cloud-google': G.Cloud.linkGoogle().then(r => H.toast(r.ok ? (r.switched ? '그 구글 계정으로 들어갔어요' : '구글 계정을 연결했어요. 다른 기기에서도 이어서 할 수 있어요') : '연결 실패: ' + r.reason)); break;
       case 'contract-take': { const r = G.Trade.contractTake(s, +arg); res(r); if (r.ok) { G.Sfx.play('up'); const R = G.Trade.contractRoute(s); if (R && R.join() !== s.voyage.route.join()) { v.edit = R; H.toast('계약을 이루는 항로를 편집란에 넣었어요. 저장하면 출항해요'); } else H.toast('지금 항로로 배달할 수 있어요'); this.save(); } break; }
       case 'contract-route': { const R = G.Trade.contractRoute(s); if (R) { v.edit = R; v.tab = 'voyage'; v.sheetOpen = true; } break; }
       case 'contract-drop': G.Trade.contractDrop(s); H.toast('계약을 포기했어요'); this.save(); break;

@@ -591,5 +591,20 @@ test('수리공: 맞으면 파손 자국, 잠시 뒤 능력치만큼 수리하�
   const o = G.Officer.clean({ name: 'x', nation: 'ming', age: 20, st: { nav: 10, trade: 10, gun: 10 } }); assert(o.st.fix === 30, '옛 저장 간부는 수리 30');
 });
 
+test('선원: 주점에서 고용 → 내 선원 → 직책 배치·교체·내리기, 유료 다시 둘러보기, 나이·은퇴', () => {
+  const s = G.State.create(0); s.quest = 9; s.gold = 1e7;
+  G.Officer.tick(s, G.BAL.officer.first + 1);
+  const o = s.tavern[0]; assert(o.look && o.grade >= 0, 'look·grade');
+  let r = G.Officer.hire(s, 0); assert(r.ok && s.roster[0] === o, 'hire → roster');
+  r = G.Officer.assign(s, 0, 'carpenter'); assert(r.ok && s.officers.carpenter === o && s.roster.length === 0, 'assign');
+  G.Officer.hire(s, 0); G.Officer.assign(s, 0, 'carpenter'); assert(s.roster[0] === o, '교체되면 내 선원으로');
+  const c0 = G.Officer.rollCost(s), g0 = s.gold; r = G.Officer.reroll(s);
+  assert(r.ok && s.gold === g0 - c0 && G.Officer.rollCost(s) > c0 && s.tavern.length === G.BAL.officer.candidates, 'reroll');
+  const t = G.State.deserialize(G.State.serialize(s)); assert(t.roster.length === 1 && t.officers.carpenter && t.officers.carpenter.look, '저장');
+  const O = G.BAL.officer; s.officers.carpenter.age = O.retire - 1; s.roster[0].age = 30;
+  const out = G.Officer.tick(s, O.hoursPerYear * 3600 + 1);
+  assert(out.length === 1 && !s.officers.carpenter && s.roster[0].age === 31, '은퇴·나이');
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

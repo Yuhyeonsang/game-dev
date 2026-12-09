@@ -34,10 +34,29 @@ G.Officer = {
   make(s) {
     const O = G.BAL.officer, r = () => G.State.rand(s);
     const ns = this.nations(s), nid = ns[Math.floor(r() * ns.length)], n = G.DATA.nationById[nid];
-    const st = {};
-    for (const k of ['nav', 'trade', 'gun', 'fix']) st[k] = Math.round(O.stat[0] + r() * (O.stat[1] - O.stat[0]));
+    let roll = r(), gi = 0; while (gi < O.grades.length - 1 && roll >= O.grades[gi].p) { roll -= O.grades[gi].p; gi++; }
+    const g = O.grades[gi], st = {};
+    for (const k of ['nav', 'trade', 'gun', 'fix']) st[k] = Math.round(g.stat[0] + r() * (g.stat[1] - g.stat[0]));
     st[n.strong] = Math.min(100, st[n.strong] + O.natBonus);
-    return { name: n.names[Math.floor(r() * n.names.length)], nation: nid, age: Math.round(O.age[0] + r() * (O.age[1] - O.age[0])), st };
+    return { name: n.names[Math.floor(r() * n.names.length)], nation: nid, age: Math.round(O.age[0] + r() * ((O.ageMax || O.age[1]) - O.age[0])), st, grade: gi, look: this.look(r) };
+  },
+
+  // 생김새: 렌더(G.Tavern.portrait)가 그리는 번호들 (피부·머리 모양·머리색·눈·수염·옷색·모자·체격)
+  LOOK: { skin: 4, hair: 6, hc: 6, eyes: 3, beard: 4, body: 6, hat: 5, build: 3 },
+  look(r) { const L = {}; for (const k in this.LOOK) L[k] = Math.floor(r() * this.LOOK[k]); return L; },
+
+  // 다시 둘러보기 비용 / 돌리기
+  rollCost(s) {
+    const O = G.BAL.officer, base = Math.max(O.rollMin, G.Trade.estimate(s).goldPerSec * 60 * O.rollIncomeMin);
+    return Math.round(base * Math.pow(O.rollGrowth, s.tavernRolls || 0) / 10) * 10;
+  },
+  reroll(s) {
+    if ((s.quest || 0) < G.BAL.officer.afterQuest) return { ok: false, reason: '아직 주점이 열리지 않았어요' };
+    const cost = this.rollCost(s);
+    if (s.gold < cost) return { ok: false, reason: '금화 부족' };
+    s.gold -= cost; s.stats.officerFees = (s.stats.officerFees || 0) + cost; s.tavernRolls = (s.tavernRolls || 0) + 1;
+    s.tavern = []; for (let i = 0; i < G.BAL.officer.candidates; i++) s.tavern.push(this.make(s));
+    return { ok: true, cost };
   },
 
   // 이 후보가 가장 잘하는 자리
@@ -56,36 +75,77 @@ G.Officer = {
     if ((s.quest || 0) < O.afterQuest) return;
     if (s.tavernIn == null) s.tavernIn = O.first;
     if ((s.tavernIn -= dt) <= 0) {
-      s.tavernIn = O.refresh; s.tavern = [];
+      s.tavernIn = O.refresh; s.tavern = []; s.tavernRolls = 0;
       for (let i = 0; i < O.candidates; i++) s.tavern.push(this.make(s));
     }
+    const out = [];
     for (const p of O.posts) {
       const o = s.officers[p.id]; if (!o) continue;
-      o.st[p.stat] = Math.min(100, o.st[p.stat] + dt / 3600 * O.growPerHour);
+      const g = o.age >= O.decline ? -O.declinePerHour : o.age >= O.peak ? 0 : O.growPerHour; // 젊으면 성장, 전성기 뒤 정체, 늙으면 쇠퇴
+      o.st[p.stat] = Math.max(1, Math.min(100, o.st[p.stat] + dt / 3600 * g));
+      o.ageT = (o.ageT || 0) + dt;
+      while (o.ageT >= O.hoursPerYear * 3600) { o.ageT -= O.hoursPerYear * 3600; o.age++; }
+      if (o.age >= O.retire) { s.officers[p.id] = null; out.push({ post: p.id, name: o.name, age: o.age }); }
     }
+    s.roster = (s.roster || []).filter(o => { // 자리에 없는 선원도 나이는 먹음 (성장은 일할 때만)
+      o.ageT = (o.ageT || 0) + dt;
+      while (o.ageT >= O.hoursPerYear * 3600) { o.ageT -= O.hoursPerYear * 3600; o.age++; }
+      if (o.age >= O.retire) { out.push({ post: null, name: o.name, age: o.age }); return false; }
+      return true;
+    });
+    return out; // 은퇴한 선원들 (UI 알림)
   },
 
+  // 2026-12-09 (사용자): 간부를 따로 뽑지 않고, 주점에서 '선원'을 고용해 내 선원(s.roster)에 두고 원하는 직책 자리에 배치
+  // 고용비 = 가장 잘하는 직책 기준. postId를 주면 고용하면서 바로 그 자리에 배치
+  hireCost(s, o) { return this.fee(s, o, this.bestPost(o).id); },
   hire(s, i, postId) {
-    const o = s.tavern && s.tavern[i], p = this.post(postId);
-    if (!o || !p) return { ok: false, reason: '없는 후보' };
-    const fee = this.fee(s, o, postId);
+    const o = s.tavern && s.tavern[i];
+    if (!o) return { ok: false, reason: '없는 후보' };
+    s.roster = s.roster || [];
+    if (!postId && s.roster.length >= G.BAL.officer.rosterMax) return { ok: false, reason: `선원실이 꽉 찼어요 (최대 ${G.BAL.officer.rosterMax}명)` };
+    const fee = this.hireCost(s, o);
     if (s.gold < fee) return { ok: false, reason: '금화 부족' };
     s.gold -= fee; s.stats.officerFees = (s.stats.officerFees || 0) + fee;
     s.tavern.splice(i, 1);
+    s.roster.push(o);
+    const r = postId ? this.assign(s, s.roster.length - 1, postId) : { ok: true };
+    return { ok: true, fee, replaced: r.replaced || null };
+  },
+  // 내 선원 i번을 직책 자리에: 그 자리에 있던 사람은 내 선원으로 돌아옴
+  assign(s, i, postId) {
+    const o = s.roster && s.roster[i];
+    if (!o || !this.post(postId)) return { ok: false, reason: '없는 선원' };
+    s.roster.splice(i, 1);
     const old = s.officers[postId];
     s.officers[postId] = o;
-    return { ok: true, fee, replaced: old || null };
+    if (old) s.roster.push(old);
+    return { ok: true, replaced: old || null };
   },
+  // 자리에서 내림 → 내 선원으로 (선원실이 꽉 차면 못 내림)
+  unassign(s, postId) {
+    const o = s.officers && s.officers[postId];
+    if (!o) return { ok: false, reason: '빈 자리' };
+    s.roster = s.roster || [];
+    if (s.roster.length >= G.BAL.officer.rosterMax) return { ok: false, reason: '선원실이 꽉 찼어요' };
+    s.officers[postId] = null; s.roster.push(o);
+    return { ok: true };
+  },
+  dismiss(s, i) { if (s.roster && s.roster[i]) s.roster.splice(i, 1); },
   fire(s, postId) { if (s.officers) s.officers[postId] = null; },
 
   // 정산 때 뗄 급여 (차익 > 0일 때만)
   wage(s, profit) { return profit > 0 ? Math.round(profit * this.bonus(s).wage) : 0; },
 
+  seeded(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) % 1e6) / 1e6; },
+
   // 저장 정리
   clean(o) {
     const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
     if (!o || typeof o !== 'object' || !G.DATA.nationById[o.nation] || !o.st) return null;
-    return { name: String(o.name || '선원').slice(0, 12), nation: o.nation, age: num(o.age, 14, 90, 25),
+    const r = this.seeded(String(o.name || '') + o.nation), L = {}, lk = o.look || {};
+    for (const k in this.LOOK) L[k] = Number.isInteger(lk[k]) && lk[k] >= 0 && lk[k] < this.LOOK[k] ? lk[k] : Math.floor(r() * this.LOOK[k]);
+    return { name: String(o.name || '선원').slice(0, 12), nation: o.nation, age: num(o.age, 14, 90, 25), ageT: num(o.ageT, 0, 1e7, 0), grade: Math.floor(num(o.grade, 0, G.BAL.officer.grades.length - 1, 0)), look: L,
       st: { nav: num(o.st.nav, 1, 100, 30), trade: num(o.st.trade, 1, 100, 30), gun: num(o.st.gun, 1, 100, 30), fix: num(o.st.fix, 1, 100, 30) } };
   },
 };

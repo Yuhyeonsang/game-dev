@@ -82,6 +82,16 @@
   #modal h2 { margin: 0 0 8px; font-size: 18px; }
   #toast { position: absolute; left: 50%; bottom: 140px; transform: translateX(-50%); background: rgba(0,0,0,.75); padding: 8px 14px; border-radius: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 6; white-space: nowrap; }
   #toast.on { opacity: 1; }
+  #toast { z-index: 9; }
+  #tavern { position: absolute; inset: 0; z-index: 7; display: none; flex-direction: column; background: #1a1008; }
+  #tavern.on { display: flex; }
+  #tavern-cv { width: 100%; height: 38%; flex: none; display: block; }
+  #tavern-cards { flex: 1; overflow-y: auto; padding: 8px; }
+  #tavern-bar { padding: 8px 8px 14px; justify-content: center; flex-wrap: wrap; background: #24160c; }
+  #tavern .tv-skilled { box-shadow: 0 0 0 2px #6fa8e8 inset; }
+  #tavern .tv-master { box-shadow: 0 0 0 2px #ffd24a inset; background: #3a2a10; }
+  #tavern .tv-star { color: #ffd24a; }
+  #tavern .gold { color: #ffd24a; }
 </style>
 </head>
 <body>
@@ -119,6 +129,7 @@
 <script src="src/ui/render.js"></script>
 <script src="src/ui/input.js"></script>
 <script src="src/ui/sfx.js"></script>
+<script src="src/ui/tavern.js"></script>
 <script src="src/ui/hud.js"></script>
 <script src="src/vendor/firebase-app-compat.js"></script>
 <script src="src/vendor/firebase-auth-compat.js"></script>

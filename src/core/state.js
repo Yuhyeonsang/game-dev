@@ -21,7 +21,7 @@ G.State = {
       quest: 0,          // 첫 세션 안내 목표 진행 (G.Quest)
       docks: 0, clockDebt: 0, // 시계를 뒤로 돌린 만큼의 초 (Sim.elapsed)
       friend: {},        // 항구 id → 그 항구에 판 누적 수량 (우호도)
-      officers: { nav: null, purser: null, gunner: null }, tavern: [], tavernIn: null, // 고용 간부·주점 후보 (G.Officer)
+      officers: { nav: null, purser: null, gunner: null, carpenter: null }, tavern: [], tavernIn: null, roster: [], // 고용 간부·주점 후보 (G.Officer)
       contracts: [], contract: null, contractIn: null, fame: 0, // 계약 게시판·상회 명성 (G.Trade.contract*)
       news: null, newsIn: null, // 항구 소문 {port, good, mul, left, dur} (G.Trade.newsTick)
       demand: {},        // 항구.품목 → 수요(판매가 배율, 없으면 1). 수요 포화
@@ -173,10 +173,13 @@ G.State = {
       s.contractIn = o.contractIn == null ? null : num(o.contractIn, null); s.fame = Math.floor(num(o.fame, 0));
       const w = o.week; s.week = w && typeof w === 'object' ? { k: Math.floor(num(w.k, 0)), trade: Math.max(0, Math.floor(num(w.trade, 0))), best: Math.max(0, Math.floor(num(w.best, 0))), clears: Math.max(0, Math.floor(num(w.clears, 0))) } : null;
       s.nick = typeof o.nick === 'string' ? o.nick.slice(0, 12) : '';
-      s.officers = { nav: null, purser: null, gunner: null };
+      s.officers = {};
+      for (const p of G.BAL.officer.posts) s.officers[p.id] = null;
       for (const k in s.officers) s.officers[k] = G.Officer.clean(o.officers && o.officers[k]);
       s.tavern = (Array.isArray(o.tavern) ? o.tavern : []).map(x => G.Officer.clean(x)).filter(Boolean).slice(0, G.BAL.officer.candidates);
       s.tavernIn = o.tavernIn == null ? null : num(o.tavernIn, null);
+      s.tavernRolls = Math.max(0, Math.floor(num(o.tavernRolls, 0)));
+      s.roster = (Array.isArray(o.roster) ? o.roster : []).map(x => G.Officer.clean(x)).filter(Boolean).slice(0, G.BAL.officer.rosterMax);
       s.newsIn = o.newsIn == null ? null : num(o.newsIn, null);
       s.savedAt = num(o.savedAt, 0); s.docks = Math.floor(num(o.docks, 0)); s.clockDebt = num(o.clockDebt, 0);
       s.ship = Object.assign({ hull: 0, cannon: 0, sail: 0, hold: 0 }, o.ship);

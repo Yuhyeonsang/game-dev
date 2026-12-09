@@ -136,11 +136,16 @@ G.BAL = {
   // 고용비 = 지금 수입 feeMin분치 × 능력치/100. 일한 시간 1시간마다 그 자리 능력치 +growPerHour
   officer: { afterQuest: 4, first: 20, refresh: 600, candidates: 3, stat: [20, 60], natBonus: 15, age: [18, 35],
     wageRate: 0.08, feeMin: 20, minFee: 300, growPerHour: 1,
+    // 2026-12-09 주점 뽑기: 등급(확률·능력치 범위), 다시 둘러보기 비용 = max(rollMin, 근해 수입 rollIncomeMin분치) × rollGrowth^(이번 손님 뒤 돌린 횟수), 무료 갱신(refresh) 때 초기화
+    grades: [{ id: 'common', name: '일반', stars: 1, p: 0.72, stat: [20, 60] }, { id: 'skilled', name: '숙련', stars: 2, p: 0.24, stat: [40, 75] }, { id: 'master', name: '명인', stars: 3, p: 0.04, stat: [60, 90] }],
+    rollMin: 100, rollIncomeMin: 1.5, rollGrowth: 1.5, ageMax: 50, rosterMax: 8, // rosterMax = 자리에 없는 내 선원 최대 수
+    // 나이: 일한 시간 hoursPerYear시간마다 한 살. peak살부터 성장 멈춤, decline살부터 능력치가 시간당 declinePerHour씩 떨어짐, retire살이면 은퇴(자리 빔)
+    hoursPerYear: 12, peak: 45, decline: 55, declinePerHour: 1, retire: 65,
     posts: [
       { id: 'nav',    name: '항해사', icon: '🧭', stat: 'nav',   max: 0.2,  eff: '근해 항해 속도' },
       { id: 'purser', name: '회계사', icon: '📒', stat: 'trade', max: 0.25, eff: '교역 차익' },
       { id: 'gunner', name: '포술장', icon: '💥', stat: 'gun',   max: 0.3,  eff: '원정 화력' },
-      { id: 'carpenter', name: '수리공', icon: '🔨', stat: 'fix', max: 0.012, eff: '원정 중 선체 수리 (초당 최대 체력의 %, 맞은 뒤 2초 쉬고 시작)', pct: 2 },
+      { id: 'carpenter', name: '수리공', icon: '🔨', stat: 'fix', max: 0.012, eff: '원정 중 선체 수리 (초당 체력 %)' },
     ] },
   // 계약 게시판 (SPEC 2.5, 2026-12-09): 항구에 의뢰 3개. 받으면 기한(켜 둔 시간) 안에 산지에서 사서 그 항구에 qty만큼 팔기
   // 보상 = 지금 항로 수익 goldSec초치 × 크기, 물자, 상회 명성. 위험 해역을 제압할수록(bestLv) 큰 '위험 항로' 계약이 열림

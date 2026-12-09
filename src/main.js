@@ -85,6 +85,8 @@ G.App = {
     return false; // 닫을 게 없음
   },
 
+  retired(list) { if (list && list.length) G.Hud.toast(list.map(r => r.post ? `${G.Officer.post(r.post).icon} ${r.name}(${r.age}세)이(가) 은퇴했어요. 새 ${G.Officer.post(r.post).name}을(를) 배치하세요` : `${r.name}(${r.age}세)이(가) 은퇴했어요`).join(' / ')); },
+
   save(force) { this.s.savedAt = Date.now(); G.Storage.save(G.State.serialize(this.s)); if (G.Cloud) G.Cloud.push(this.s, force); },
 
   // 클라우드 로그인될 때: 클라우드 저장이 이 기기보다 1분 넘게 최근이면 불러올지 묻고, 아니면 이 기기 저장을 올림
@@ -123,7 +125,7 @@ G.App = {
     if (sec >= G.BAL.offline.minSec) this.grantOffline(sec);
     else if (sec > 0) G.Sim.tick(this.s, sec);
     if (sec > 0) G.Trade.newsTick(this.s, sec); // 앱을 끈 동안 소문도 흘러감
-    if (sec > 0) G.Officer.tick(this.s, Math.min(sec, G.BAL.offline.maxHours * 3600)); // 간부도 일한 만큼 성장
+    if (sec > 0) this.retired(G.Officer.tick(this.s, Math.min(sec, G.BAL.offline.maxHours * 3600))); // 간부도 일한 만큼 성장
     this.last = performance.now();
   },
 
@@ -149,7 +151,7 @@ G.App = {
       }
     }
     this.flotsam(s, view, dt);
-    G.Officer.tick(s, dt);
+    this.retired(G.Officer.tick(s, dt));
     const ce = G.Trade.contractTick(s, dt);
     if (ce && ce.failed) G.Hud.toast(`📜 ${G.DATA.portById[ce.failed.port].name} 계약 기한이 지났어요 (벌금은 없어요)`);
     const news = G.Trade.newsTick(s, dt);
@@ -290,10 +292,16 @@ G.App = {
         if (best) { v.edit = best; v.tab = 'voyage'; v.sheetOpen = true; }
         break;
       }
-      case 'hire': { const [i, post] = String(arg).split(':'); const r = G.Officer.hire(s, +i, post); res(r); if (r.ok) { G.Sfx.play('up'); H.toast(`${G.Officer.post(post).icon} ${s.officers[post].name}을(를) ${G.Officer.post(post).name}로 고용했어요 (−${H.num(r.fee)}💰)`); this.save(); } break; }
-      case 'fire': G.Officer.fire(s, arg); H.toast('간부를 내보냈어요'); this.save(); break;
+      case 'hire': { const o = s.tavern[+arg]; const r = G.Officer.hire(s, +arg); res(r); if (r.ok) { G.Sfx.play('up'); H.toast(`${o.name}을(를) 고용했어요 (−${H.num(r.fee)}💰). [함대] 탭에서 직책에 배치하세요`); } break; }
+      case 'assign': { const [i, post] = String(arg).split(':'); const o = s.roster[+i]; const r = G.Officer.assign(s, +i, post); res(r); if (r.ok) H.toast(`${G.Officer.post(post).icon} ${o.name}을(를) ${G.Officer.post(post).name}로 배치했어요`); break; }
+      case 'unassign': res(G.Officer.unassign(s, arg)); break;
+      case 'dismiss': { const o = s.roster[+arg]; if (o && window.confirm(`${o.name}을(를) 내보낼까요? (되돌릴 수 없음)`)) { G.Officer.dismiss(s, +arg); H.toast(`${o.name}이(가) 배를 떠났어요`); this.save(); } break; }
+      case 'fire': res(G.Officer.unassign(s, arg)); break;
       case 'rank-open': H.rankModal(s, arg === 'battle' ? 'battle' : 'trade'); break;
       case 'nick': { const v = window.prompt('랭킹에 보일 이름 (1~12자)', s.nick || G.Cloud.nick(s)); if (v != null) { const n = v.replace(/s+/g, ' ').trim().slice(0, 12); s.nick = n; this.save(true); H.toast(n ? `이름을 "${n}"(으)로 바꿨어요` : '기본 이름으로 돌렸어요'); } break; }
+      case 'tavern': G.Tavern.open(this); break;
+      case 'tavern-close': G.Tavern.close(); break;
+      case 'reroll': { const r = G.Officer.reroll(s); res(r); if (r.ok) { G.Sfx.play('up'); G.Tavern.enter(); } break; }
       case 'cloud-load': { const c = G.Cloud.lastPull, t = c && G.State.deserialize(c.save); H.closeModal(); if (t) { this.s = t; G.Storage.save(G.State.serialize(t)); this.grantOffline(G.Sim.elapsed(t, Date.now())); H.toast('클라우드 저장을 불러왔어요'); } break; }
       case 'cloud-push': G.Cloud.push(s, true).then(ok => H.toast(ok ? '클라우드에 저장했어요' : '클라우드 저장 실패: ' + (G.Cloud.err || '연결 안 됨'))); break;
       case 'cloud-google': G.Cloud.linkGoogle().then(r => H.toast(r.ok ? (r.switched ? '그 구글 계정으로 들어갔어요' : '구글 계정을 연결했어요. 다른 기기에서도 이어서 할 수 있어요') : '연결 실패: ' + r.reason)); break;
@@ -376,6 +384,7 @@ G.App = {
       }
     }
     H.slow(s, v);
+    if (G.Tavern && G.Tavern.on) G.Tavern.cards();
   },
 };
 

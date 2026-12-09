@@ -70,7 +70,7 @@ G.Hud = {
     const sheet = this.$('sheet');
     sheet.classList.toggle('closed', !view.sheetOpen);
     const html = view.sheetOpen ? this[view.tab](s, view) : '';
-    if (html !== this.lastSheet) { sheet.innerHTML = html; this.lastSheet = html; }
+    if (html !== this.lastSheet) { sheet.innerHTML = html; this.lastSheet = html; if (G.Tavern) G.Tavern.paint(sheet); }
   },
 
   // 탭 빨간 점: 지금 살 수 있는 강화·영입·승급이 있으면
@@ -105,21 +105,28 @@ G.Hud = {
       <div class="muted">${hv}${off ? ` · ${this.good(off)} 철 아님 (산지 값 +${Math.round((S.offMul - 1) * 100)}%)` : ''}<br>${wind}</div></div>`;
   },
 
-  // 간부 카드: 자리 3개 + 주점 후보
+  // 간부 카드: 직책 자리 + 내 선원(배치 대기) + 주점 입구. 2026-12-09 선원을 고용해 직책에 배치하는 방식
   officers(s) {
     const O = G.BAL.officer, ob = G.Officer.bonus(s), nat = id => G.DATA.nationById[id];
     const stats = o => O.posts.map(p => `${p.icon}${Math.floor(o.st[p.stat])}`).join(' ');
-    let h = `<div class="card"><h3>⚓ 간부 (고용 선원)</h3><div class="muted">자리마다 그 능력치만큼 효과. 급여로 교역 차익의 ${Math.round(ob.wage * 100)}%를 떼요 · 일한 시간만큼 능력치가 올라요</div>`;
+    const star = o => '★'.repeat(O.grades[o.grade || 0].stars);
+    const pct = (o, p) => (Math.min(100, o.st[p.stat]) / 100 * p.max * 100).toFixed(p.max < 0.05 ? 1 : 0);
+    const ageTag = o => o.age >= O.decline ? ' <span style="color:#ff9a7a">노쇠</span>' : o.age >= O.peak ? ' <span class="muted">전성기 지남</span>' : '';
+    let h = `<div class="card"><h3>⚓ 직책</h3><div class="muted">선원을 직책에 앉히면 그 능력치만큼 효과. 급여로 교역 차익의 ${Math.round(ob.wage * 100)}%를 떼요 · 일한 만큼 능력치가 오르고, ${O.peak}세부터 멈추고 ${O.decline}세부터 떨어지며 ${O.retire}세에 은퇴해요</div>`;
     for (const p of O.posts) {
       const o = s.officers && s.officers[p.id];
-      h += `<div class="row" style="margin-top:6px"><div class="grow"><b>${p.icon} ${p.name}</b> ${o ? `${nat(o.nation).icon}${o.name} (${o.age}세) · ${stats(o)}<div class="muted">${p.eff} +${(Math.min(100, o.st[p.stat]) / 100 * p.max * 100).toFixed(p.max < 0.05 ? 1 : 0)}% · 급여 차익의 ${Math.round(Math.min(100, o.st[p.stat]) / 100 * O.wageRate * 100)}%</div>` : `<span class="muted">비어 있음 (${p.eff} 최대 +${(p.max * 100).toFixed(p.max < 0.05 ? 1 : 0)}%)</span>`}</div>${o ? `<button class="btn gray" data-act="fire" data-arg="${p.id}">내보내기</button>` : ''}</div>`;
+      h += `<div class="row" style="margin-top:6px">${o ? `<canvas class="pt" data-pt="p:${p.id}" style="width:44px;height:52px;border-radius:6px;margin-right:6px"></canvas>` : ''}<div class="grow"><b>${p.icon} ${p.name}</b> ${o ? `${nat(o.nation).icon}${o.name} ${star(o)} (${o.age}세${ageTag(o)}) · ${stats(o)}<div class="muted">${p.eff} +${pct(o, p)}%</div>` : `<span class="muted">비어 있음 (${p.eff} 최대 +${(p.max * 100).toFixed(p.max < 0.05 ? 1 : 0)}%)</span>`}</div>${o ? `<button class="btn gray" data-act="unassign" data-arg="${p.id}">내리기</button>` : ''}</div>`;
     }
-    h += `<h3 style="margin-top:10px">🍺 주점</h3>`;
-    if (!(s.tavern || []).length) h += `<div class="muted">곧 선원들이 찾아와요</div>`;
-    (s.tavern || []).forEach((o, i) => {
-      const bp = G.Officer.bestPost(o), fee = G.Officer.fee(s, o, bp.id), cur = s.officers && s.officers[bp.id];
-      h += `<div class="row" style="margin-top:6px"><div class="grow">${nat(o.nation).icon} <b>${o.name}</b> <span class="muted">${nat(o.nation).name} · ${o.age}세</span><div class="muted">${stats(o)} · ${bp.name} 적임${cur ? ` (지금 ${Math.floor(cur.st[bp.stat])})` : ''}</div></div><button class="btn gold" data-act="hire" data-arg="${i}:${bp.id}" ${s.gold < fee ? 'disabled' : ''}>${bp.icon} 고용 ${this.num(fee)}💰</button></div>`;
+    const R = s.roster || [];
+    h += `<h3 style="margin-top:10px">👥 내 선원 ${R.length}/${O.rosterMax}</h3>`;
+    if (!R.length) h += '<div class="muted">대기 중인 선원이 없어요. 주점에서 고용하세요</div>';
+    R.forEach((o, i) => {
+      const bp = G.Officer.bestPost(o);
+      h += `<div class="row" style="margin-top:6px"><canvas class="pt" data-pt="r:${i}" style="width:44px;height:52px;border-radius:6px;margin-right:6px"></canvas><div class="grow">${nat(o.nation).icon} <b>${o.name}</b> ${star(o)} <span class="muted">${o.age}세${ageTag(o)}</span><div class="muted">${stats(o)} · ${bp.name} 적임</div>
+        <div class="btns" style="margin-top:4px">${O.posts.map(p => `<button class="btn ${p.id === bp.id ? 'gold' : 'gray'}" data-act="assign" data-arg="${i}:${p.id}">${p.icon}${pct(o, p)}%</button>`).join('')}<button class="btn gray" data-act="dismiss" data-arg="${i}">✕</button></div></div></div>`;
     });
+    const n = (s.tavern || []).length;
+    h += `<div class="btns" style="margin-top:8px"><button class="btn gold" data-act="tavern">🍺 주점 들어가기${n ? ` (손님 ${n}명)` : ''}</button></div>`;
     const ns = G.Officer.nations(s).map(id => nat(id).icon + nat(id).name).join('·');
     h += `<div class="muted">지금 오는 나라: ${ns}. 새 나라 항구와 교역하면 그 나라 선원도 와요 (명 = 교역, 일본 = 포술, 말레이 = 항해에 강함)</div></div>`;
     return h;

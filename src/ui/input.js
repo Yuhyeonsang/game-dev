@@ -37,18 +37,23 @@ G.Input = {
       }
       if (app.s.exp || !pts.has(e.pointerId)) return;
       const p = pos(e), o = pts.get(e.pointerId); pts.set(e.pointerId, p);
-      if (pts.size >= 2) { // 두 손가락: 가운데 기준 확대·이동
-        const [A, B] = [...pts.values()], d = Math.hypot(A.x - B.x, A.y - B.y);
+      if (pts.size >= 2) { // 두 손가락: 가운데 기준 확대·이동 (먼저 댄 두 손가락만)
+        const ids = [...pts.keys()].slice(0, 2); if (!ids.includes(e.pointerId)) return;
+        const A = pts.get(ids[0]), B = pts.get(ids[1]), d = Math.hypot(A.x - B.x, A.y - B.y);
         if (pinch > 0) G.Render.zoomAt((A.x + B.x) / 2, (A.y + B.y) / 2, d / pinch);
         G.Render.pan((p.x - o.x) / 2, (p.y - o.y) / 2); pinch = d;
-      } else { G.Render.pan(p.x - o.x, p.y - o.y); if (down) down.moved += Math.hypot(p.x - o.x, p.y - o.y); }
+      } else if (down) { // 한 손가락: 8px 넘게 움직여야 끌기 (탭할 때 떨림으로 지도가 밀리지 않게)
+        down.moved += Math.hypot(p.x - o.x, p.y - o.y);
+        if (down.moved >= 8) G.Render.pan(p.x - o.x, p.y - o.y);
+      }
     });
     const up = e => {
       if (this.joy && e.pointerId === this.joy.id) this.joy = null;
-      pts.delete(e.pointerId); if (pts.size < 2) pinch = 0;
+      pts.delete(e.pointerId);
+      if (pts.size >= 2) { const v = [...pts.values()]; pinch = Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y); } else pinch = 0; // 손가락 쌍이 바뀌면 거리 다시 잼
       if (down && e.pointerId === down.id) {
         const p = pos(e);
-        if (e.type === 'pointerup' && down.moved < 12) app.onMapTap(p.x, p.y);
+        if (e.type === 'pointerup' && down.moved < 12 && Math.hypot(p.x - down.x, p.y - down.y) < 12) app.onMapTap(p.x, p.y);
         down = null;
       }
     };

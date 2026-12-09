@@ -405,9 +405,22 @@ G.Render = {
     for (let y = 20; y < H; y += 34) for (let x = ((y / 34) % 2) * 30 + ((time * 6) % 60) - 60; x < W; x += 60) {
       c.beginPath(); c.arc(x, y, 7, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
     }
-    // 섬(항구 주변 육지 장식)
+    const ART = G.Art && G.Art.ready;
+    if (ART) { // 쿼터뷰 바다 타일 (Kenney CC0): 마름모 물 타일을 엇갈려 깔고 반짝임
+      const tw = 46, th = 23, s0 = tw / 132;
+      c.globalAlpha = 0.55;
+      for (let row = -1; row * th / 2 < H + th; row++) for (let col = -1; col * tw < W + tw; col++) G.Art.spr(c, 'iso066', col * tw + (row % 2 ? tw / 2 : 0), row * th / 2 + 83 * s0 - 4, s0);
+      c.globalAlpha = 1;
+    }
+    // 섬(항구 주변 육지): 그림 에셋이면 모래·풀 타일 섬 + 야자수
     for (const p of D.ports) {
       const q = this.mapXY(p);
+      if (ART) {
+        const sc = 0.36, tw = 132 * sc;
+        [[-1, 0, 'iso059'], [1, 0, 'iso059'], [0, -0.5, 'iso067'], [0, 0.5, 'iso059']].forEach(([dx, dy, n]) => G.Art.spr(c, n, q.x - 6 + dx * tw / 2, q.y + 12 + dy * tw / 2 + 99 * sc / 2, sc));
+        G.Art.spr(c, 'nat169', q.x - 30, q.y + 6, 0.32); G.Art.spr(c, 'nat167', q.x + 14, q.y + 14, 0.26);
+        continue;
+      }
       c.fillStyle = '#5f7f4a'; c.beginPath(); c.ellipse(q.x - 10, q.y + 4, 26, 16, -0.4, 0, Math.PI * 2); c.fill();
       c.fillStyle = '#c9b682'; c.beginPath(); c.ellipse(q.x - 10, q.y + 4, 26, 16, -0.4, 0, Math.PI * 2); c.globalAlpha = .25; c.fill(); c.globalAlpha = 1;
     }
@@ -466,8 +479,13 @@ G.Render = {
     // 항구 노드
     for (const p of D.ports) {
       const q = this.mapXY(p);
+      if (ART) { // 항구 = 포대 달린 항구 건물
+        if (view.selected === p.id) { c.strokeStyle = '#ffd27a'; c.lineWidth = 3; c.beginPath(); c.ellipse(q.x, q.y + 6, 20, 10, 0, 0, Math.PI * 2); c.stroke(); }
+        G.Art.spr(c, 'gal001_5', q.x, q.y + 12, 0.36);
+      } else {
       c.fillStyle = '#f2e6c4'; c.beginPath(); c.arc(q.x, q.y, 10, 0, Math.PI * 2); c.fill();
       c.lineWidth = 3; c.strokeStyle = view.selected === p.id ? '#ffd27a' : '#6b4f2a'; c.stroke();
+      }
       const cheap = D.goods.filter(g => G.Trade.tag(p.id, g.id) === 'cheap').map(g => g.icon).join('');
       this.text(c, p.name + (cheap ? ' ' + cheap : ''), q.x, q.y - 21, '#fff', 13, 'center', true);
       const fl = G.Trade.friendLv(s, p.id);
@@ -498,6 +516,7 @@ G.Render = {
       const ang = sp.docked ? -Math.PI / 2 : Math.atan2(Math.sin(sp.ang) * (this.h - 80), Math.cos(sp.ang) * (this.w - 88));
       // 정박 위치(+20,+8)로 순간이동하면 항적이 자동으로 끊김. 정박 중엔 속력 0, 항해 중엔 일정 속력
       const lk = this.myLook(s);
+      if (ART) G.Art.ship(c, 'gal007', q.x + (sp.docked ? 24 : 0), q.y + (sp.docked ? 14 : 0), sp.docked ? Math.PI : ang, (13 + lk.grow * 0.7) * 2.3, time, {}); else
       this.ship(c, 'map', q.x + (sp.docked ? 20 : 0), q.y + bob + (sp.docked ? 8 : 0), ang, 13 + lk.grow * 0.7, lk.hull, lk.sail, time,
         Object.assign({}, lk, { spd: sp.docked ? 0 : 0.75, noWake: sp.docked, sails: sp.docked ? 0 : 1, oars: 0 }));
       if (s.voyage.cargo && !sp.docked) this.text(c, G.DATA.goodById[s.voyage.cargo.good].icon, q.x + 14, q.y - 14, '#fff', 12);

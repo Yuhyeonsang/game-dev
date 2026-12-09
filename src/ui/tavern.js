@@ -3,7 +3,7 @@
 var G = globalThis.G = globalThis.G || {};
 
 G.Tavern = {
-  on: false, PX: 2.5,
+  on: false, PX: 1, // 1 = 매끈한 로우폴리 쿼터뷰 (2.5면 도트 느낌)
   SKIN: ['#f3d2b0', '#e0b48a', '#c18b5e', '#8a5a3a'],
   HAIRC: ['#1b1510', '#3b2414', '#6b3e1e', '#a8642a', '#c9a050', '#5a1e14'],
   CLOTH: ['#7a2a2a', '#2a4a7a', '#3a6a3a', '#6a4a8a', '#8a6a2a', '#3a3a3a'],
@@ -43,9 +43,9 @@ G.Tavern = {
 
   // 주점 배경 + 손님들: 쿼터뷰(아이소메트릭) 방. 바닥 타일 N×N, 뒤 두 벽, 바 카운터·술통·탁자, 손님은 왼쪽 문으로 들어와 바 앞에 섬
   draw(t) {
-    const cv = this.cv, W = cv.clientWidth, Hh = cv.clientHeight, PX = this.PX; // 도트 느낌: PX분의 1 해상도로 그려 크게 늘림 (CSS pixelated)
+    const cv = this.cv, W = cv.clientWidth, Hh = cv.clientHeight, PX = this.PX === 1 ? 1 / Math.min(2, window.devicePixelRatio || 1) : this.PX; // 도트 느낌: PX분의 1 해상도로 그려 크게 늘림 (CSS pixelated)
     if (cv.width !== Math.round(W / PX)) { cv.width = Math.round(W / PX); cv.height = Math.round(Hh / PX); }
-    const c = cv.getContext('2d'); c.setTransform(1 / PX, 0, 0, 1 / PX, 0, 0); c.imageSmoothingEnabled = false;
+    const c = cv.getContext('2d'); c.setTransform(1 / PX, 0, 0, 1 / PX, 0, 0); c.imageSmoothingEnabled = this.PX === 1;
     const N = 6, a = Math.min(W / (2 * N + 1), (Hh * 0.72) / (N + 2.4)), cx = W / 2, top = Hh - N * a - a * 0.4;
     const P = (i, j, z) => [cx + (i - j) * a, top + (i + j) * a / 2 - (z || 0) * a];
     const poly = (pts, fill, line) => { c.beginPath(); pts.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fillStyle = fill; c.fill(); if (line) { c.strokeStyle = line; c.lineWidth = 1; c.stroke(); } };
@@ -219,8 +219,8 @@ G.Tavern = {
     root.querySelectorAll('canvas.pt').forEach(cv => {
       const [k, v] = cv.dataset.pt.split(':'), o = k === 'p' ? s.officers[v] : (s.roster || [])[+v];
       if (!o) return;
-      cv.width = 22; cv.height = 26; cv.style.imageRendering = 'pixelated';
-      const c = cv.getContext('2d'); c.setTransform(0.5, 0, 0, 0.5, 0, 0);
+      cv.width = 88; cv.height = 104;
+      const c = cv.getContext('2d'); c.setTransform(2, 0, 0, 2, 0, 0);
       c.fillStyle = '#3a2414'; c.fillRect(0, 0, 44, 52);
       this.portrait(c, o, 22, 74, 64, 1);
     });

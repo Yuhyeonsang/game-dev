@@ -108,7 +108,10 @@ G.Tavern = {
       items.push({ d: ii + jj, f: () => {
         const p = P(ii, jj), g = o.grade || 0, hgt = a * 2.6, hop = walking ? Math.abs(Math.sin(el * 11)) * a * 0.12 : 0;
         if (g > 0 && !walking) { const gl = c.createRadialGradient(p[0], p[1] - hgt * 0.5, 0, p[0], p[1] - hgt * 0.5, a * 1.6); gl.addColorStop(0, g === 2 ? 'rgba(255,215,90,.55)' : 'rgba(150,200,255,.4)'); gl.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gl; c.fillRect(p[0] - a * 1.6, p[1] - hgt - a, a * 3.2, hgt + a * 1.6); }
-        this.portrait(c, o, p[0], p[1] - hop, hgt, t + i * 1.3, walking ? 1 : (i === 0 ? 1 : i === 2 ? -1 : 1));
+        const C3 = G.Crew3D, yaw = walking ? Math.atan2(sp[0] - 0.3, sp[1] - 4.2) : Math.PI / 4 + (i - 1) * 0.5;
+        const im = C3 && C3.sprite(o, walking ? 'walk' : 'idle', yaw, walking ? Math.floor(el * 8) : Math.floor((t + i * 0.7) * 1.5));
+        if (im) { const sh = hgt * 1.25, sw = sh * im.width / im.height; c.drawImage(im, p[0] - sw / 2, p[1] - sh * im.foot, sw, sh); } // 3D 캐릭터 그림
+        else this.portrait(c, o, p[0], p[1] - hop, hgt, t + i * 1.3, walking ? 1 : (i === 0 ? 1 : i === 2 ? -1 : 1));
         if (!walking) G.Render.text(c, '★'.repeat(G.BAL.officer.grades[g].stars), p[0], p[1] - hgt - 4, g === 2 ? '#ffd24a' : g === 1 ? '#9cc8ff' : '#e8dcc8', 12, 'center', true);
       } });
     });
@@ -222,7 +225,8 @@ G.Tavern = {
       cv.width = 88; cv.height = 104;
       const c = cv.getContext('2d'); c.setTransform(2, 0, 0, 2, 0, 0);
       c.fillStyle = '#3a2414'; c.fillRect(0, 0, 44, 52);
-      this.portrait(c, o, 22, 74, 64, 1);
+      const im = G.Crew3D && G.Crew3D.sprite(o, 'face', Math.PI / 4, 0);
+      if (im) c.drawImage(im, 0, 0, 44, 52); else { this.portrait(c, o, 22, 74, 64, 1); if (G.Crew3D && !G.Crew3D.failed && !this._repaint) this._repaint = setTimeout(() => { this._repaint = 0; this.paint(root); }, 400); }
     });
   },
 

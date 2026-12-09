@@ -33,7 +33,7 @@ NOTES = {
     '.gitignore': 'git에 안 올릴 파일 목록', '.nojekyll': 'GitHub Pages가 파일을 그대로 서비스하게 하는 표시',
     'CLAUDE.md': 'AI 작업 규칙 (역할 분담, "업뎃" 명령)', 'HANDOFF.md': '작업 인계 기록과 현재 상태 요약', 'SPEC.md': '확정된 기획서',
     'STUDY_NOTES.md': '학습 정리', 'capacitor.config.json': '안드로이드 앱 포장 설정 (Capacitor)', 'docs/CAPACITOR.md': '앱 포장 절차',
-    'docs/STORE.md': '스토어 등록 문구 초안', 'docs/index.html': '기록 웹 페이지 (폰으로 보기, tools/docs_page.py가 만듦)', 'assets/kenney/atlas.png': '그림 에셋 모음(범선 8방향·폭발·연기·타일). Kenney CC0', 'assets/kenney/LICENSE.txt': '그림 에셋 라이선스(CC0) 안내', 'firestore.rules': 'Firestore 보안 규칙 (콘솔에 붙여 넣는 원본)', 'icon.svg': '앱 아이콘 원본 (임시)',
+    'docs/STORE.md': '스토어 등록 문구 초안', 'docs/index.html': '기록 웹 페이지 (폰으로 보기, tools/docs_page.py가 만듦)', 'assets/kenney/atlas.png': '그림 에셋 모음(범선 8방향·폭발·연기·타일). Kenney CC0', 'assets/kenney/crew': '선원 3D 캐릭터 모델(Kenney Mini Characters CC0, 애니메이션 줄인 GLB) + 색 팔레트', 'src/vendor/three': 'three.js r170 (MIT): 선원 3D 모델을 2D 그림으로 찍는 데만 씀', 'assets/kenney/LICENSE.txt': '그림 에셋 라이선스(CC0) 안내', 'firestore.rules': 'Firestore 보안 규칙 (콘솔에 붙여 넣는 원본)', 'icon.svg': '앱 아이콘 원본 (임시)',
     'index.html': '게임 화면 뼈대와 스타일, 스크립트 불러오는 순서', 'manifest.webmanifest': '홈 화면에 추가할 때 앱 정보', 'push.bat': 'PC에서 GitHub에 올리는 단축 실행 파일',
     '업데이트기록.xlsx': '날짜별 업데이트 기록 (tools/update_log.py가 만듦)', '프로그램구성.xlsx': '이 파일: 프로그램·서버·DB·파일 구성 (tools/arch_doc.py가 만듦)',
     'src/vendor/firebase-app-compat.js': 'Firebase SDK (기본)', 'src/vendor/firebase-auth-compat.js': 'Firebase SDK (로그인)', 'src/vendor/firebase-firestore-compat.js': 'Firebase SDK (DB)',

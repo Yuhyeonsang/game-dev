@@ -8,35 +8,63 @@ G.Sim = {
     if (!G.Routes.validRoute(route)) return false;
     const cargo = s.voyage ? s.voyage.cargo : null;
     if (s.voyage && s.stats) s.stats.routeEdits = (s.stats.routeEdits || 0) + 1; // 처음 항로 지정(새 게임)은 세지 않음
-    s.voyage = { route: route.slice(), leg: 0, sailing: false, path: null, prog: 0, dock: G.BAL.voyage.dockSec, cargo, enc: null };
+    s.voyage = { route: route.slice(), leg: 0, sailing: false, path: null, prog: 0, dock: G.BAL.voyage.dockSec, cargo, enc: null, detour: null, detourAt: false };
     G.Trade.settle(s, route[0], route[1]);
     return true;
   },
 
-  nextStop(s) { const V = s.voyage; return V.route[(V.leg + 1) % V.route.length]; },
+  routeNext(s) { const V = s.voyage; return V.route[(V.leg + 1) % V.route.length]; },
+  dockPort(s) { const V = s.voyage; return (V.detourAt && V.detour) || V.route[V.leg]; },
+  nextStop(s) {
+    const V = s.voyage;
+    if (V.sailing) return V.path.nodes[V.path.nodes.length - 1];
+    return (!V.detourAt && V.detour !== this.dockPort(s) && V.detour) || this.routeNext(s);
+  },
+  detourPlan(s, port) {
+    const V = s.voyage;
+    if (V.detour) return null;
+    const leg = V.sailing ? (V.leg + 1) % V.route.length : V.leg;
+    const from = V.route[leg], next = V.route[(leg + 1) % V.route.length];
+    const out = G.Routes.path(from, port), back = G.Routes.path(port, next);
+    const direct = G.Routes.path(from, next);
+    return out && back && direct ? { out, back, direct } : null;
+  },
+  setDetour(s, port) {
+    G.Routes.sync(s);
+    if (!this.detourPlan(s, port)) return false;
+    s.voyage.detour = port;
+    return true;
+  },
 
   depart(s) {
     const V = s.voyage, B = G.BAL.voyage;
-    V.path = G.Routes.path(V.route[V.leg], this.nextStop(s));
-    V.prog = 0; V.sailing = true; V.wind = G.Trade.windMul(V.route[V.leg], this.nextStop(s)); // 계절풍
+    const from = this.dockPort(s), to = this.nextStop(s);
+    V.path = G.Routes.path(from, to);
+    V.prog = 0; V.sailing = true; V.wind = G.Trade.windMul(from, to); // 계절풍
     V.enc = G.State.rand(s) < B.encounterChance ? 0.3 + 0.4 * G.State.rand(s) : null; // 조우 지점(항로 비율)
   },
 
   // dt초 진행. 화면 연출용 이벤트 목록을 돌려준다.
-  tick(s, dt) {
+  tick(s, dt, withNews = false) {
     G.Routes.sync(s); // 열린 구역 맞춤 (해적 해역 제압 단계)
     const ev = [], V = s.voyage, B = G.BAL.voyage;
+    const advanceNews = sec => {
+      if (!withNews) return;
+      const news = G.Trade.newsTick(s, sec);
+      if (news) ev.push({ type: 'news', news });
+    };
+    if (dt > 0) advanceNews(0);
     let guard = 0;
     while (dt > 1e-9 && guard++ < 200) {
       if (!V.sailing) {
         const use = Math.min(dt, V.dock);
-        V.dock -= use; dt -= use; G.Trade.recover(s, use);
+        V.dock -= use; dt -= use; G.Trade.recover(s, use); advanceNews(use);
         if (V.dock <= 1e-9) this.depart(s);
         continue;
       }
       const dps = G.State.derived(s).daysPerSec * (V.wind || 1);
       const use = Math.min(dt, (V.path.days - V.prog) / dps);
-      V.prog += use * dps; dt -= use; G.Trade.recover(s, use);
+      V.prog += use * dps; dt -= use; G.Trade.recover(s, use); advanceNews(use);
       if (V.enc != null && V.prog >= V.enc * V.path.days) {
         const bounty = B.bountyBase + B.bountyPerFire * G.State.derived(s).fire;
         s.gold += bounty; s.stats.bounty += bounty;
@@ -44,9 +72,16 @@ G.Sim = {
         V.enc = null;
       }
       if (V.prog >= V.path.days - 1e-9) {
-        V.leg = (V.leg + 1) % V.route.length;
+        const port = this.nextStop(s);
+        if (port === this.routeNext(s)) {
+          V.leg = (V.leg + 1) % V.route.length;
+          if (V.detourAt || V.detour === port || V.detour === this.routeNext(s)) V.detour = null;
+          V.detourAt = false;
+        } else {
+          V.detour = port;
+          V.detourAt = true;
+        }
         V.sailing = false; V.dock = B.dockSec; V.path = null; V.prog = 0;
-        const port = V.route[V.leg];
         const e = G.Trade.settle(s, port, this.nextStop(s));
         ev.push({ type: 'trade', port, entry: e });
       }
@@ -57,7 +92,7 @@ G.Sim = {
   // 배 위치 (노드 맵 0~1 좌표) + 진행 방향
   shipPos(s) {
     const V = s.voyage, P = G.DATA.portById;
-    if (!V.sailing) { const p = P[V.route[V.leg]]; return { x: p.x, y: p.y, ang: 0, docked: true }; }
+    if (!V.sailing) { const p = P[this.dockPort(s)]; return { x: p.x, y: p.y, ang: 0, docked: true }; }
     let left = V.prog;
     for (let i = 0; i < V.path.segs.length; i++) {
       const a = P[V.path.nodes[i]], b = P[V.path.nodes[i + 1]], seg = V.path.segs[i];
@@ -86,15 +121,28 @@ G.Sim = {
     return sec - pay;
   },
 
-  // 오프라인(앱을 끈 동안) 보상: 경과 시간 × 항로 평균 수익을 한 번에 지급 (최대 누적 시간 제한)
-  applyOffline(s, sec) {
+  // 오프라인에는 예약된 우회부터 실제로 진행하고 남은 시간은 항로 평균 수익으로 정산한다.
+  applyOffline(s, sec, withNews = false) {
     const O = G.BAL.offline;
     if (!(sec >= O.minSec)) return null;
     const capped = Math.min(sec, O.maxHours * 3600);
+    const V = s.voyage, goldBefore = s.gold, suppliesBefore = s.supplies;
+    let remaining = capped;
+    while (V.detour && remaining > 1e-9) {
+      const untilStop = V.sailing
+        ? (V.path.days - V.prog) / (G.State.derived(s).daysPerSec * (V.wind || 1))
+        : V.dock;
+      const use = Math.min(remaining, Math.max(1e-8, untilStop));
+      this.tick(s, use, withNews);
+      remaining -= use;
+    }
     const r = G.Trade.estimate(s);
-    const gold = Math.floor(r.goldPerSec * capped * O.efficiency);
-    const supplies = Math.floor(r.suppliesPerSec * capped * O.suppliesEff);
-    s.gold += gold; s.supplies += supplies;
-    return { sec, capped: capped < sec, gold, supplies, loops: Math.floor(capped / r.loopSec), route: s.voyage.route.slice() };
+    s.gold += Math.floor(r.goldPerSec * remaining * O.efficiency);
+    s.supplies += Math.floor(r.suppliesPerSec * remaining * O.suppliesEff);
+    if (withNews) {
+      G.Routes.sync(s);
+      G.Trade.newsTick(s, remaining + sec - capped);
+    }
+    return { sec, capped: capped < sec, gold: s.gold - goldBefore, supplies: s.supplies - suppliesBefore, loops: Math.floor(remaining / r.loopSec), route: V.route.slice() };
   },
 };

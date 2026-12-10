@@ -23,7 +23,7 @@ G.State = {
       friend: {},        // 항구 id → 그 항구에 판 누적 수량 (우호도)
       officers: { nav: null, purser: null, gunner: null, carpenter: null }, tavern: [], tavernIn: null, roster: [], // 고용 간부·주점 후보 (G.Officer)
       contracts: [], contract: null, contractIn: null, fame: 0, // 계약 게시판·상회 명성 (G.Trade.contract*)
-      news: null, newsIn: null, // 항구 소문 {port, good, mul, left, dur} (G.Trade.newsTick)
+      news: null, newsIn: null, newsNext: null, // 항구 소문 {port, good, mul, left, dur, cap} (G.Trade.newsTick)
       demand: {},        // 항구.품목 → 수요(판매가 배율, 없으면 1). 수요 포화
       zoneLv: {},        // 위험 해역별 제압한 최고 위험도 (0 = 아직 없음)          // 누적 입항 횟수 (물자 확정 주기용)    // 위험 해역 첫 클리어 여부
       stats: { tradeProfit: 0, bounty: 0, expeditions: 0, clears: 0, routeEdits: 0, sunk: 0, flotsam: 0, contracts: 0, wages: 0, officerFees: 0 },
@@ -144,14 +144,27 @@ G.State = {
   deserialize(str) {
     try {
       const o = JSON.parse(str);
-      if (!o || o.v !== this.VERSION || !o.voyage || !G.Routes.validRoute(o.voyage.route)) return null;
+      if (!o || o.v !== this.VERSION || !o.voyage) return null;
+      const area = G.Routes.areaOf(o), previousArea = G.Routes.maxArea;
+      try {
+        G.Routes.maxArea = area;
+        if (!G.Routes.validRoute(o.voyage.route)) return null;
+      } finally { G.Routes.maxArea = previousArea; }
       const base = this.create(0);
       const s = Object.assign(base, o, { exp: null });
       // 숫자가 깨진 저장(NaN·음수·문자열)은 기본값으로 — 금화 NaN 하나로 게임 전체가 멈추는 것 방지
       const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : d);
       const def = this.create(0); // base는 위에서 o로 덮였으니 새 기본값
       s.gold = num(o.gold, def.gold); s.supplies = Math.floor(num(o.supplies, def.supplies));
-      if (s.news && !(G.DATA.portById[s.news.port] && G.DATA.goodById[s.news.good] && num(s.news.mul, 0) > 0 && num(s.news.left, 0) > 0)) s.news = null;
+      const openPort = id => G.DATA.ports.some(p => p.id === id && (p.area || 1) <= area);
+      const validNews = n => n && openPort(n.port) && G.DATA.goods.some(g => g.id === n.good);
+      if (validNews(s.news) && num(s.news.mul, 0) > 0 && num(s.news.left, 0) > 0) {
+        s.news.cap = Math.floor(num(s.news.cap, 0));
+      } else s.news = null;
+      s.newsNext = validNews(o.newsNext) ? { port: o.newsNext.port, good: o.newsNext.good } : null;
+      const V = s.voyage;
+      V.detour = openPort(V.detour) ? V.detour : null;
+      V.detourAt = V.detour !== null && V.detourAt === true;
       const okC = c => c && G.DATA.portById[c.port] && G.DATA.portById[c.from] && G.DATA.goodById[c.good] && num(c.need, 0) > 0 && num(c.gold, -1) >= 0 && num(c.left, 0) > 0;
       s.contracts = Array.isArray(o.contracts) ? o.contracts.filter(okC).slice(0, G.BAL.contract.offers) : [];
       s.contract = okC(o.contract) ? Object.assign({ got: 0 }, o.contract) : null; if (s.contract) s.contract.got = num(s.contract.got, 0);

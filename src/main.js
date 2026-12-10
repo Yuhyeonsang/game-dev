@@ -106,7 +106,7 @@ G.App = {
   },
 
   grantOffline(sec) {
-    const r = G.Sim.applyOffline(this.s, sec);
+    const r = G.Sim.applyOffline(this.s, sec, true);
     if (r && this.s.exp) this.view.reopenPause = true; // 원정 중이었으면 보상 창을 닫은 뒤 멈춤 창으로
     if (r) G.Hud.modal(`<h2>⛵ 근해 방치 보상</h2><p>자리를 비운 ${G.Hud.fmtTime(r.sec)} 동안${r.capped ? ` (최대 ${G.BAL.offline.maxHours}시간)` : ''}</p>
       <p style="font-size:18px">💰 +${r.gold.toLocaleString()} &nbsp; 📦 +${r.supplies}</p>
@@ -125,8 +125,7 @@ G.App = {
   },
   resume(sec) {
     if (sec >= G.BAL.offline.minSec) this.grantOffline(sec);
-    else if (sec > 0) G.Sim.tick(this.s, sec);
-    if (sec > 0) G.Trade.newsTick(this.s, sec); // 앱을 끈 동안 소문도 흘러감
+    else if (sec > 0) G.Sim.tick(this.s, sec, true);
     if (sec > 0) this.retired(G.Officer.tick(this.s, Math.min(sec, G.BAL.offline.maxHours * 3600))); // 간부도 일한 만큼 성장
     this.last = performance.now();
   },
@@ -139,7 +138,8 @@ G.App = {
     const s = this.s, view = this.view;
 
     // 근해 방치는 원정 중에도 계속 진행
-    for (const e of G.Sim.tick(s, dt)) {
+    let news = null;
+    for (const e of G.Sim.tick(s, dt, true)) {
       if (e.type === 'trade') {
         const p = G.DATA.portById[e.port], sold = e.entry.sold;
         if (sold && sold.profit > 0 && !s.exp) G.Sfx.play('coin');
@@ -150,14 +150,15 @@ G.App = {
         if (e.entry.supplies) view.fx.push({ x: p.x, y: p.y, dy: 16, text: `+${e.entry.supplies}📦`, color: '#bfe6ff', t: -0.35, life: 1.8 }); // 금화 뒤에 살짝 늦게
       } else if (e.type === 'pirate') {
         view.fx.push({ x: e.pos.x, y: e.pos.y, text: `해적 격퇴 +${e.gold}`, color: '#8fe0a0', t: 0, life: 1.8 });
+      } else if (e.type === 'news') {
+        news = e.news;
       }
     }
     this.flotsam(s, view, dt);
     this.retired(G.Officer.tick(s, dt));
     const ce = G.Trade.contractTick(s, dt);
     if (ce && ce.failed) G.Hud.toast(`📜 ${G.DATA.portById[ce.failed.port].name} 계약 기한이 지났어요 (벌금은 없어요)`);
-    const news = G.Trade.newsTick(s, dt);
-    if (news && !s.exp && !(s.settings && s.settings.quiet)) {
+    if (news && news === s.news && !s.exp && !(s.settings && s.settings.quiet)) {
       view.say = { name: "📜 소문", text: `${G.DATA.portById[news.port].name}에서 ${G.DATA.goodById[news.good].icon}${G.DATA.goodById[news.good].name} 값이 ×${news.mul}로 뛰었대요!`, t: 0 };
       G.Sfx.play("up"); view.mapTalkAt = Math.max(view.mapTalkAt || 0, performance.now() + 8000);
     }
@@ -283,17 +284,9 @@ G.App = {
       case 'route-undo': v.edit.pop(); break;
       case 'route-best': v.edit = G.Trade.bestRoute(s).slice(); H.toast('지금 함선·선원 기준 예상 수익이 가장 큰 항로예요'); break;
       case 'route-cancel': v.edit = null; break;
-      case 'route-news': { // 소문 항구를 지금 항로에 끼워 넣은 안을 편집란에 (항해일 합이 가장 짧은 자리). 저장은 플레이어가
-        const n = s.news, R = s.voyage.route;
-        if (!n || R.includes(n.port)) break;
-        let best = null, bd = 1e9;
-        for (let i = 1; i <= R.length; i++) {
-          const r = R.slice(0, i).concat(n.port, R.slice(i));
-          if (!G.Routes.validRoute(r)) continue;
-          let d = 0; for (let j = 0; j < r.length; j++) d += G.Routes.path(r[j], r[(j + 1) % r.length]).days;
-          if (d < bd) { bd = d; best = r; }
-        }
-        if (best) { v.edit = best; v.tab = 'voyage'; v.sheetOpen = true; }
+      case 'route-news': {
+        const n = s.news;
+        if (n && n.left > 0 && G.Sim.setDetour(s, n.port)) this.save();
         break;
       }
       case 'hire': { const o = s.tavern[+arg]; const r = G.Officer.hire(s, +arg); res(r); if (r.ok) { G.Sfx.play('up'); H.toast(`${o.name}을(를) 고용했어요 (−${H.num(r.fee)}💰). [함대] 탭에서 직책에 배치하세요`); } break; }

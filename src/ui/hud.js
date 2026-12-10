@@ -168,12 +168,25 @@ G.Hud = {
         <button class="btn gray" data-act="route-cancel">취소</button></div></div>`;
     } else {
       const n = s.news;
-      if (n) {
-        const onRoute = V.route.includes(n.port), mins = Math.max(1, Math.ceil(n.left / 60));
-        h += `<div class="card news"><b>📜 소문</b> ${this.port(n.port)}에서 ${this.good(n.good)} 값이 뛰었어요 (판매가 ×${n.mul}) · 약 ${mins}분 남음
-          <div class="row"><div class="grow muted">${onRoute ? "지금 항로에 있는 항구라 자동으로 실어 팔아요" : "지금 항로엔 없는 항구 — 들르면 이득"}</div>${onRoute ? '' : '<button class="btn gold" data-act="route-news">항로에 넣어 보기</button>'}</div></div>`;
+      const preview = s.newsIn != null && s.newsIn <= 60 ? s.newsNext : null;
+      if (n || V.detour || preview) {
+        h += '<div class="card news">';
+        if (n) {
+          const mins = Math.max(1, Math.ceil(n.left / 60));
+          const cap = G.Trade.newsQty(s, n.port, n.good, Infinity);
+          h += `<b>📜 소문</b> ${this.port(n.port)}에서 ${this.good(n.good)} 값이 뛰었어요 (판매가 ×${n.mul}) · 약 ${mins}분 남음
+            <div class="muted">남은 우대 수량 ${this.num(cap)}개</div>`;
+        }
+        if (V.detour) {
+          h += `<div class="muted">${this.port(V.detour)} 들르는 중</div>`;
+        } else if (n) {
+          const e = G.Trade.detourEstimate(s);
+          if (e) h += `<div class="row"><div class="grow muted">들르면 예상 +${this.num(e.gold)}💰 (원래 항로 대비, 지연 ${e.days.toFixed(1)}일)</div><button class="btn gold" data-act="route-news">한 번 들르기</button></div>`;
+        }
+        if (preview) h += `<div class="muted">곧 소문: ${this.port(preview.port)} 항구 ${this.good(preview.good)}</div>`;
+        h += '</div>';
       }
-      const status = V.sailing ? `${this.port(V.route[V.leg])} → ${this.port(G.Sim.nextStop(s))} 항해 중` : `${this.port(V.route[V.leg])} 정박·정산 중`;
+      const status = V.sailing ? `${this.port(V.path.nodes[0])} → ${this.port(G.Sim.nextStop(s))} 항해 중` : `${this.port(G.Sim.dockPort(s))} 정박·정산 중`;
       const legs = V.route.map((id, i) => {
         const nx = V.route[(i + 1) % V.route.length], b = G.Trade.bestGood(id, nx, s);
         return `<div class="muted">${this.port(id)} → ${this.port(nx)} : ${b ? `${this.good(b.good)} (단위당 +${b.margin})` : '실을 품목 없음'}</div>`;

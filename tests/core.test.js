@@ -450,7 +450,7 @@ test("떠다니는 화물: 최소 금화 보장, 수익이 클수록 커짐, 확
 });
 
 test("항구 소문: 첫 소문 → 그 항구·품목만 판매가 ×mul, 시간이 지나면 사라지고 저장도 됨", () => {
-  const s = G.State.create(0), N = G.BAL.news;
+  const s = G.State.create(0), N = G.BAL.news; G.Routes.sync(s); // 앞 테스트가 연 구역이 남지 않게
   assert(G.Trade.newsTick(s, N.first - 1) === null && !s.news);
   const n = G.Trade.newsTick(s, 2);
   assert(n && s.news === n && G.Trade.tag(n.port, n.good) !== "cheap" && n.mul >= N.mul[0] && n.mul <= N.mul[1]);
@@ -645,6 +645,38 @@ test('집중 포격: 화면 왼쪽 탭으로 장전된 좌현을 즉시 발사�
   G.Exp.step(s, 1 / 60, { focusL: true });
   assert(Math.abs(P.cdL - P.reload * 1.5) < 1e-6, '좌현 재장전 1.5배');
   assert(P.cdR === 0, '우현은 장전 완료 상태 유지');
+});
+
+test('소문 판매: 남은 우대 수량까지만 배율 적용', () => {
+  const s = G.State.create(0), port = s.voyage.route[1], good = G.DATA.goods[0].id;
+  const normal = G.Trade.sellPrice(s, port, good);
+  const expected = Math.round(3 * normal * 1.5 + 5 * normal);
+  s.news = { port, good, mul: 1.5, left: 60, dur: 60, cap: 3 };
+  s.voyage.cargo = { good, qty: 8, cost: expected };
+  const entry = G.Trade.settle(s, port, null);
+  assert(entry.sold.revenue === expected, '우대 3개와 일반가 5개로 정산');
+  assert(s.news.cap === 0 && G.Trade.newsMul(s, port, good) === 1, '우대 수량 소진');
+});
+
+test('소문 우회: 항해 중 예약해 한 번 들른 뒤 원래 항로로 복귀', () => {
+  const s = G.State.create(0);
+  G.Routes.sync(s);
+  const ports = G.Routes.openPorts().map(p => p.id);
+  const route = ports.slice(0, 3), rumor = ports[3];
+  assert(G.Sim.setRoute(s, route));
+  const B = G.BAL.voyage;
+  G.Sim.tick(s, B.dockSec + 0.01);
+  assert(s.voyage.sailing && G.Sim.nextStop(s) === route[1]);
+  assert(G.Sim.setDetour(s, rumor));
+  assert(G.Sim.nextStop(s) === route[1], '이미 출항한 구간은 마저 항해');
+  const days = G.Routes.path(route[1], rumor).days + G.Routes.path(rumor, route[2]).days;
+  const dps = G.State.derived(s).daysPerSec;
+  const duration = (s.voyage.path.days - s.voyage.prog) / (dps * s.voyage.wind)
+    + days / dps + 2 * B.dockSec + 0.001;
+  const stops = G.Sim.tick(s, duration).filter(e => e.type === 'trade').map(e => e.port);
+  assert(stops.join() === [route[1], rumor, route[2]].join(), '현재 구간 완료 → 소문 항구 정산 → 원래 다음 항구');
+  assert(s.voyage.route.join() === route.join() && s.voyage.leg === 2);
+  assert(s.voyage.detour === null && G.Sim.nextStop(s) === route[0]);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

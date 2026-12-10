@@ -40,28 +40,65 @@ G.Trade = {
     const d = s && s.demand && s.demand[portId + '.' + goodId];
     return d == null ? 1 : d;
   },
-  // 판매 단가 (수요 반영)
-  sellPrice(s, portId, goodId) { return this.price(portId, goodId) * this.demand(s, portId, goodId) * this.newsMul(s, portId, goodId) * (1 + this.friendLv(s, portId) * G.BAL.friend.per); },
+  // 판매 단가 (수요·우호도·우대 수량 반영)
+  sellPrice(s, portId, goodId, qty = 1) {
+    const normal = this.price(portId, goodId) * this.demand(s, portId, goodId) * (1 + this.friendLv(s, portId) * G.BAL.friend.per);
+    const favored = this.newsQty(s, portId, goodId, qty);
+    return favored > 0 ? normal * (1 + (s.news.mul - 1) * favored / qty) : normal;
+  },
 
   // 항구 우호도 단계 (0~4): 그 항구에 판 누적 수량 기준
   friendLv(s, portId) { const n = (s && s.friend && s.friend[portId]) || 0; let lv = 0; for (const a of G.BAL.friend.at) if (n >= a) lv++; return lv; },
 
   // ── 항구 소문 (2026-12-09 라운드 42) ── 잠깐 동안 한 항구의 한 품목이 비싸게 팔림 → 항로를 바꿀 이유
-  newsMul(s, portId, goodId) { const n = s && s.news; return n && n.left > 0 && n.port === portId && n.good === goodId ? n.mul : 1; },
+  newsQty(s, portId, goodId, qty) {
+    const n = s && s.news;
+    return n && n.left > 0 && n.port === portId && n.good === goodId && Number.isFinite(n.cap)
+      ? Math.min(qty, Math.max(0, Math.floor(n.cap))) : 0;
+  },
+  newsMul(s, portId, goodId) { return this.newsQty(s, portId, goodId, 1) ? s.news.mul : 1; },
+  newsPick(s) {
+    const opts = [];
+    for (const p of G.Routes.openPorts()) for (const g of G.DATA.goods) {
+      if (this.tag(p.id, g.id) !== 'cheap') opts.push({ port: p.id, good: g.id });
+    }
+    return opts.length ? opts[Math.floor(G.State.rand(s) * opts.length)] : null;
+  },
   // dt초 진행. 새 소문이 나면 그 소문을 돌려준다 (화면 알림용)
   newsTick(s, dt) {
     const N = G.BAL.news;
-    if (s.news && (s.news.left -= dt) <= 0) s.news = null;
     if (s.newsIn == null) s.newsIn = N.first;
-    if ((s.newsIn -= dt) > 0 || s.news) return null;
-    s.newsIn = N.every[0] + G.State.rand(s) * (N.every[1] - N.every[0]);
-    // 산지가 아닌 항구·품목 중 하나 (산지에서 비싸지면 사는 값과 엇갈려 헷갈림)
-    const opts = [];
-    for (const p of G.Routes.openPorts()) for (const g of G.DATA.goods) if (this.tag(p.id, g.id) !== "cheap") opts.push([p.id, g.id]);
-    const o = opts[Math.floor(G.State.rand(s) * opts.length)];
-    const mul = Math.round((N.mul[0] + G.State.rand(s) * (N.mul[1] - N.mul[0])) * 20) / 20;
-    s.news = { port: o[0], good: o[1], mul, left: N.dur, dur: N.dur };
-    return s.news;
+    if (!s.newsNext) s.newsNext = this.newsPick(s);
+    let fresh = null;
+    do {
+      const untilExpiry = s.news ? s.news.left : Infinity;
+      const untilNews = s.newsNext && !s.news ? s.newsIn : Infinity;
+      const use = Math.min(dt, untilExpiry, untilNews);
+      dt -= use;
+      s.newsIn = Math.max(0, s.newsIn - use);
+      if (s.news && (s.news.left -= use) <= 0) s.news = null;
+      if (!s.news && s.newsIn <= 0 && s.newsNext) {
+        const mul = Math.round((N.mul[0] + G.State.rand(s) * (N.mul[1] - N.mul[0])) * 20) / 20;
+        fresh = s.news = { ...s.newsNext, mul, left: N.dur, dur: N.dur, cap: G.State.derived(s).capacity * N.capMul };
+        s.newsIn = N.every[0] + G.State.rand(s) * (N.every[1] - N.every[0]);
+        s.newsNext = this.newsPick(s);
+      }
+    } while (dt > 0);
+    return fresh && s.news === fresh ? fresh : null;
+  },
+  detourEstimate(s) {
+    const n = s.news;
+    if (!n || n.left <= 0) return null;
+    const plan = G.Sim.detourPlan(s, n.port);
+    if (!plan) return null;
+    let cost = Infinity;
+    for (const p of G.Routes.openPorts()) {
+      if (this.tag(p.id, n.good) === 'cheap') cost = Math.min(cost, this.price(p.id, n.good));
+    }
+    const load = Math.floor(G.State.derived(s).capacity / (G.DATA.goodById[n.good].w || 1));
+    const qty = this.newsQty(s, n.port, n.good, load);
+    const gold = Math.round(qty * Math.max(0, this.sellPrice(s, n.port, n.good) - cost));
+    return { gold, days: Math.max(0, plan.out.days + plan.back.days - plan.direct.days) };
   },
   // 수요 회복: 남은 부족분이 회복 속도로 지수적으로 줄어듦 (dt를 나눠 적용해도 결과가 같음)
   recover(s, dt) {
@@ -77,7 +114,11 @@ G.Trade = {
   bestGood(from, to, s) {
     let best = null;
     for (const g of G.DATA.goods) {
-      const margin = Math.round(this.sellPrice(s, to, g.id)) - this.price(from, g.id), per = margin / (g.w || 1); // 칸당 차익으로 비교 (무거운 품목은 덜 실림)
+      const weight = g.w || 1;
+      const buy = this.price(from, g.id);
+      const qty = s && s.news && s.news.port === to && s.news.good === g.id
+        ? Math.max(1, Math.min(Math.floor(G.State.derived(s).capacity / weight), Math.floor(s.gold / buy))) : 1;
+      const margin = Math.round(this.sellPrice(s, to, g.id, qty)) - buy, per = margin / weight;
       if (margin > 0 && (!best || per > best.per)) best = { good: g.id, margin, per };
     }
     return best;
@@ -92,7 +133,9 @@ G.Trade = {
     if (V.cargo) {
       const c = V.cargo;
       const M = G.BAL.market, key = portId + '.' + c.good;
-      const revenue = Math.round(c.qty * this.sellPrice(s, portId, c.good));
+      const favored = this.newsQty(s, portId, c.good, c.qty);
+      const revenue = Math.round(c.qty * this.sellPrice(s, portId, c.good, c.qty));
+      if (favored > 0) s.news.cap -= favored;
       s.demand = s.demand || {};
       s.friend = s.friend || {}; const fl0 = this.friendLv(s, portId);
       if (!s.friendFixed) s.friend[portId] = (s.friend[portId] || 0) + c.qty; // 우호도: 판 수량 누적 (값은 판 뒤부터 반영)

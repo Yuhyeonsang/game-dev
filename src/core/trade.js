@@ -2,8 +2,8 @@
 var G = globalThis.G = globalThis.G || {};
 
 G.Trade = {
-  price(portId, goodId) {
-    return Math.round(G.DATA.goodById[goodId].base * G.DATA.portById[portId].price[goodId] * this.harvestMul(portId, goodId));
+  price(portId, goodId, nowMs) {
+    return Math.round(G.DATA.goodById[goodId].base * G.DATA.portById[portId].price[goodId] * this.harvestMul(portId, goodId, nowMs));
   },
 
   // ── 계절 (2026-12-09) ── 실제 시간 기준이라 앱을 꺼도 흐름. _season을 넣으면 고정 (테스트용)
@@ -11,9 +11,9 @@ G.Trade = {
   season(nowMs) { return G.BAL.season.list[this.seasonIdx(nowMs)]; },
   seasonLeft(nowMs) { const t = nowMs == null ? Date.now() : nowMs, L = G.BAL.season.hours * 3600e3; return (L - t % L) / 1000; },
   // 산지 사는 값: 수확철 싸고, 반대 철(두 계절 뒤) 조금 비쌈
-  harvestMul(portId, goodId) {
+  harvestMul(portId, goodId, nowMs) {
     if (this._noSeason) return 1; // 테스트: 계절 효과 끔
-    const S = G.BAL.season, i = this.seasonIdx();
+    const S = G.BAL.season, i = this.seasonIdx(nowMs);
     if (G.DATA.portById[portId].price[goodId] > 0.7) return 1;
     if (S.list[i].harvest === goodId) return S.harvestMul;
     if (S.list[(i + 2) % S.list.length].harvest === goodId) return S.offMul;
@@ -41,8 +41,8 @@ G.Trade = {
     return d == null ? 1 : d;
   },
   // 판매 단가 (수요·우호도·우대 수량 반영)
-  sellPrice(s, portId, goodId, qty = 1) {
-    const normal = this.price(portId, goodId) * this.demand(s, portId, goodId) * (1 + this.friendLv(s, portId) * G.BAL.friend.per);
+  sellPrice(s, portId, goodId, qty = 1, market) {
+    const normal = (market?.base ?? this.price(portId, goodId)) * (market?.demand ?? this.demand(s, portId, goodId)) * (1 + this.friendLv(s, portId) * G.BAL.friend.per);
     const favored = this.newsQty(s, portId, goodId, qty);
     return favored > 0 ? normal * (1 + (s.news.mul - 1) * favored / qty) : normal;
   },
@@ -124,6 +124,24 @@ G.Trade = {
     return best;
   },
 
+  netProfit(s, revenue, cost, entry) {
+    let profit = revenue - cost;
+    if (profit > 0) profit = Math.round(profit * (1 + G.State.derived(s).tradeBonus) * (G.BAL.voyage.profitMul || 1));
+    const wage = G.Officer ? G.Officer.wage(s, profit) : 0;
+    if (wage && entry) {
+      s.stats.wages = (s.stats.wages || 0) + wage;
+      entry.wage = wage;
+    }
+    return profit - wage;
+  },
+
+  contractDeliver(s, port, good, qty) {
+    const K = s.contract;
+    if (!K || K.port !== port || K.good !== good) return null;
+    K.got = Math.min(K.need, K.got + qty);
+    return K.got >= K.need ? this.contractDone(s) : null;
+  },
+
   // 입항 자동 정산: 실은 화물을 모두 팔고 → 다음 기항지에서 가장 남는 품목을 적재량만큼 산다
   settle(s, portId, nextId) {
     const d = G.State.derived(s);
@@ -141,19 +159,13 @@ G.Trade = {
       if (!s.friendFixed) s.friend[portId] = (s.friend[portId] || 0) + c.qty; // 우호도: 판 수량 누적 (값은 판 뒤부터 반영)
       if (this.friendLv(s, portId) > fl0) entry.friendUp = this.friendLv(s, portId);
       s.demand[key] = Math.max(M.floor, this.demand(s, portId, c.good) - c.qty * M.drop); // 판 만큼 수요 감소
-      let profit = revenue - c.cost;
-      if (profit > 0) profit = Math.round(profit * (1 + d.tradeBonus) * (G.BAL.voyage.profitMul || 1)); // 상인 동료 보너스 × 느린 항해 보정
-      const wage = G.Officer ? G.Officer.wage(s, profit) : 0; // 간부 급여: 차익에서 뗌
-      if (wage) { profit -= wage; s.stats.wages = (s.stats.wages || 0) + wage; entry.wage = wage; }
+      const profit = this.netProfit(s, revenue, c.cost, entry);
       const got = c.cost + profit;
       s.gold += got;
       s.stats.tradeProfit += profit;
       entry.sold = { good: c.good, qty: c.qty, revenue: got, profit };
-      const K = s.contract;
-      if (K && K.port === portId && K.good === c.good) {
-        K.got = Math.min(K.need, K.got + c.qty);
-        if (K.got >= K.need) entry.contract = this.contractDone(s);
-      }
+      const delivered = this.contractDeliver(s, portId, c.good, c.qty);
+      if (delivered) entry.contract = delivered;
       entry.gain = profit;
       V.cargo = null;
     }
@@ -212,7 +224,7 @@ G.Trade = {
     let tradePerSec = this._est[key];
     if (tradePerSec == null) {
       const c = { ship: s.ship, crew: s.crew, party: s.party, office: s.office, officers: s.officers, roster: s.roster, zoneLv: s.zoneLv, gold: 1e12, supplies: 0, seed: 1, docks: 0, demand: {}, friend: null, friendFixed: true,
-        log: [], stats: { tradeProfit: 0, bounty: 0 }, voyage: null };
+        log: [], stats: { tradeProfit: 0, bounty: 0 }, settings: { manual: false }, voyage: null };
       const saveChance = V.encounterChance; V.encounterChance = 0; // 사본 항해에선 해적 조우 끔 (기대값으로 따로 더함)
       try {
         c.friend = {}; for (const p of G.DATA.ports) { const lv = this.friendLv(s, p.id); c.friend[p.id] = lv ? G.BAL.friend.at[lv - 1] : 0; } // 지금 단계로 고정해서 잼 (friendFixed: 사본 안에서는 안 오름)

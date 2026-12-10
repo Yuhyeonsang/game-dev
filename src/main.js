@@ -38,6 +38,7 @@ G.App = {
     const main = G.Storage.load(), bak = G.Storage.loadBackup();
     this.s = (main && G.State.deserialize(main)) || (bak && G.State.deserialize(bak)) || G.State.create(now);
     this.view.scene = this.s.settings.scene;
+    if (this.s.settings.manual && !main && !bak) this.view.sheetOpen = false;
     if (G.Art) G.Art.load();
     G.Render.setup(document.getElementById('cv'));
     G.Input.init(document.getElementById('cv'), this);
@@ -87,6 +88,8 @@ G.App = {
     const v = this.view, s = this.s;
     if (document.getElementById('modal').classList.contains('on')) { this.act('modal-close'); return true; }
     if (s.exp) { this.act('pause'); return true; }
+    if (v.market) { this.act('market-close'); return true; }
+    if (s.settings.manual && v.scene === 'map') { this.act('map-back'); return true; }
     if (v.edit) { this.act('route-cancel'); return true; }
     if (v.sheetOpen) { this.act('sheet-close'); return true; }
     return false; // 닫을 게 없음
@@ -111,7 +114,14 @@ G.App = {
   },
 
   grantOffline(sec) {
+    const manual = this.s.settings.manual, wasSailing = this.s.voyage.sailing;
     const r = G.Sim.applyOffline(this.s, sec, true);
+    if (manual) {
+      this.view.offline = null;
+      if (wasSailing && this.s.voyage.docked) G.Hud.toast(`⚓ ${G.Hud.port(G.Sim.dockPort(this.s))} 입항 · 교역소에서 거래하세요`);
+      if (r) this.save();
+      return r;
+    }
     this.view.offline = r || null;
     if (r && this.s.exp) this.view.reopenPause = true; // 원정 중이었으면 보상 창을 닫은 뒤 멈춤 창으로
     if (r) G.Hud.modal(`<h2>⛵ 근해 방치 보상</h2><p>자리를 비운 ${G.Hud.fmtTime(r.sec)} 동안${r.capped ? ` (최대 ${G.BAL.offline.maxHours}시간)` : ''}</p>
@@ -264,6 +274,11 @@ G.App = {
     }
     if (!hit) { v.selected = null; return; }
     v.selected = hit.id;
+    if (this.s.settings.manual && hit.kind === 'port') {
+      G.Hud.slow(this.s, v);
+      return;
+    }
+    if (this.s.settings.manual) this.act('scene', 'sail');
     v.tab = 'voyage'; v.sheetOpen = true;
     G.Hud.slow(this.s, v);
     G.Hud.$('sheet-body').scrollTop = 0;
@@ -302,7 +317,25 @@ G.App = {
   act(a, arg) {
     const s = this.s, v = this.view, H = G.Hud;
     const res = r => { if (r && !r.ok) H.toast(r.reason); else this.save(); };
+    if (a.startsWith('market-')) {
+      G.MarketUI.act(this, a, arg);
+      H.slow(this.s, v);
+      return;
+    }
     switch (a) {
+      case 'map-zoom':
+        G.Render.zoomAt(G.Render.w / 2, G.Render.h / 2, arg === 'in' ? 1.25 : 1 / 1.25);
+        break;
+      case 'map-ship': {
+        const p = G.Sim.shipPos(s), world = G.Render.world(), cam = G.Render.camera();
+        cam.x = p.x * world.W;
+        cam.y = p.y * world.H;
+        G.Render.clampCam();
+        break;
+      }
+      case 'map-back':
+        this.act('scene', v.mapFrom || 'sail');
+        return;
       case 'tab':
         if (s.exp) return;
         if (v.tab === arg) v.sheetOpen = !v.sheetOpen; else { v.tab = arg; v.sheetOpen = true; }
@@ -329,6 +362,12 @@ G.App = {
         break;
       case 'scene':
         if (s.exp || (arg !== 'sail' && arg !== 'map' && arg !== 'deck')) return;
+        if (arg === 'map' && v.scene !== 'map') v.mapFrom = v.scene;
+        if (arg === 'map' && !v.mapVisited) {
+          v.mapVisited = true;
+          v.zoomHintUntil = performance.now() + 1800;
+        }
+        v.market = null;
         if (arg === 'deck') {
           if (v.scene !== 'deck') G.Deck.enter();
           v.edit = null;
@@ -340,6 +379,7 @@ G.App = {
         break;
       case 'voyage-card': {
         if (s.exp || (arg !== 'news' && arg !== 'pirate')) return;
+        if (s.settings.manual && v.scene === 'map') this.act('scene', 'sail');
         v.tab = 'voyage'; v.sheetOpen = true;
         H.slow(s, v);
         const card = H.$(`voyage-${arg}`);
@@ -347,6 +387,7 @@ G.App = {
         return;
       }
       case 'route-edit':
+        if (s.settings.manual) { this.act('scene', 'map'); return; }
         v.scene = 'map'; v.edit = []; v.selected = null;
         v.tab = 'voyage'; v.sheetOpen = true;
         H.$('sheet-body').scrollTop = 0;
@@ -356,9 +397,15 @@ G.App = {
       case 'route-cancel': v.edit = null; break;
       case 'route-news': {
         const n = s.news;
-        if (n && n.left > 0 && G.Sim.setDetour(s, n.port)) this.save();
+        if (n && n.left > 0 && G.Sim.setDetour(s, n.port)) {
+          if (s.settings.manual) { v.selected = n.port; this.act('scene', 'map'); }
+          this.save();
+        }
         break;
       }
+      case 'news-map':
+        if (s.news) { v.selected = s.news.port; this.act('scene', 'map'); }
+        break;
       case 'hire': { const o = s.tavern[+arg]; const r = G.Officer.hire(s, +arg); res(r); if (r.ok) { G.Sfx.play('up'); H.toast(`${o.name}을(를) 고용했어요 (−${H.num(r.fee)}💰). [함대] 탭에서 직책에 배치하세요`); } break; }
       case 'assign': { const [i, post] = String(arg).split(':'); const o = s.roster[+i]; const r = G.Officer.assign(s, +i, post); res(r); if (r.ok) H.toast(`${G.Officer.post(post).icon} ${o.name}을(를) ${G.Officer.post(post).name}로 배치했어요`); break; }
       case 'unassign': res(G.Officer.unassign(s, arg)); break;
@@ -369,11 +416,11 @@ G.App = {
       case 'tavern': G.Tavern.open(this); break;
       case 'tavern-close': G.Tavern.close(); break;
       case 'reroll': { const r = G.Officer.reroll(s); res(r); if (r.ok) { G.Sfx.play('up'); G.Tavern.enter(); } break; }
-      case 'cloud-load': { const c = G.Cloud.lastPull, t = c && G.State.deserialize(c.save); H.closeModal(); if (t) { this.s = t; v.scene = t.settings.scene; v.edit = null; G.Storage.save(G.State.serialize(t)); this.grantOffline(G.Sim.elapsed(t, Date.now())); H.toast('클라우드 저장을 불러왔어요'); } break; }
+      case 'cloud-load': { const c = G.Cloud.lastPull, t = c && G.State.deserialize(c.save); H.closeModal(); if (t) { this.s = t; v.scene = t.settings.scene; v.edit = null; v.market = null; G.Storage.save(G.State.serialize(t)); this.grantOffline(G.Sim.elapsed(t, Date.now())); H.toast('클라우드 저장을 불러왔어요'); } break; }
       case 'cloud-push': G.Cloud.push(s, true).then(ok => H.toast(ok ? '클라우드에 저장했어요' : '클라우드 저장 실패: ' + (G.Cloud.err || '연결 안 됨'))); break;
       case 'cloud-google': G.Cloud.linkGoogle().then(r => H.toast(r.ok ? (r.switched ? '그 구글 계정으로 들어갔어요' : '구글 계정을 연결했어요. 다른 기기에서도 이어서 할 수 있어요') : '연결 실패: ' + r.reason)); break;
-      case 'contract-take': { const r = G.Trade.contractTake(s, +arg); res(r); if (r.ok) { G.Sfx.play('up'); const R = G.Trade.contractRoute(s); if (R && R.join() !== s.voyage.route.join()) { v.scene = 'map'; v.edit = R; H.toast('계약을 이루는 항로를 편집란에 넣었어요. 저장하면 출항해요'); } else H.toast('지금 항로로 배달할 수 있어요'); this.save(); } break; }
-      case 'contract-route': { const R = G.Trade.contractRoute(s); if (R) { v.scene = 'map'; v.edit = R; v.tab = 'voyage'; v.sheetOpen = true; } break; }
+      case 'contract-take': { const r = G.Trade.contractTake(s, +arg); res(r); if (r.ok) { G.Sfx.play('up'); if (s.settings.manual) { this.act('contract-route'); break; } const R = G.Trade.contractRoute(s); if (R && R.join() !== s.voyage.route.join()) { v.scene = 'map'; v.edit = R; H.toast('계약을 이루는 항로를 편집란에 넣었어요. 저장하면 출항해요'); } else H.toast('지금 항로로 배달할 수 있어요'); this.save(); } break; }
+      case 'contract-route': { if (s.settings.manual && s.contract) { v.selected = s.contract.port; this.act('scene', 'map'); break; } const R = G.Trade.contractRoute(s); if (R) { v.scene = 'map'; v.edit = R; v.tab = 'voyage'; v.sheetOpen = true; } break; }
       case 'contract-drop': G.Trade.contractDrop(s); H.toast('계약을 포기했어요'); this.save(); break;
       case 'route-save':
         if (s.voyage.pirate || s.voyage.pirateDelay > 0) { H.toast('해적 조우 처리가 끝난 뒤 항로를 바꿀 수 있어요'); break; }
@@ -462,7 +509,11 @@ G.App = {
         const c = G.Quest.current(s);
         if (!c) break;
         if (c.ready) { const r = G.Quest.claim(s); if (r.ok) { G.Sfx.play('up'); H.toast(`목표 달성 보상 +${r.reward.gold}💰 +${r.reward.supplies}📦`); this.save(); } }
-        else if (c.tab) { v.tab = c.tab; v.sheetOpen = true; v.edit = null; }
+        else if (c.tab === 'map') this.act('scene', 'map');
+        else if (c.tab) {
+          if (s.settings.manual && v.scene === 'map') this.act('scene', 'sail');
+          v.tab = c.tab; v.sheetOpen = true; v.edit = null;
+        }
         else { v.scene = 'map'; v.sheetOpen = false; v.edit = null; if (!v.flot) v.flotIn = Math.min(v.flotIn == null ? 3 : v.flotIn, 3); } // 지도 목표: 시트를 닫고 상자를 곧 띄움
         break;
       }

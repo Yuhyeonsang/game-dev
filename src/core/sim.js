@@ -6,16 +6,28 @@ G.Sim = {
   // (MVP 단순화: 항해 중에 항로를 바꾸면 첫 기항지로 바로 옮겨짐. 실은 화물은 유지)
   setRoute(s, route) {
     if (!G.Routes.validRoute(route)) return false;
+    if (s.settings?.manual === true && s.voyage) {
+      const V = s.voyage;
+      V.port = this.dockPort(s);
+      V.route = route.slice();
+      V.leg = Math.max(0, V.route.indexOf(V.port));
+      if (s.stats) s.stats.routeEdits = (s.stats.routeEdits || 0) + 1;
+      return true;
+    }
     if (s.voyage && s.voyage.pirate) this.passPirate(s); // 해적 결정 대기 중에 항로를 바꾸면 자동 통과로 정산하고 진행 (항로 변경이 막히지 않게)
     const cargo = s.voyage ? s.voyage.cargo : null;
     if (s.voyage && s.stats) s.stats.routeEdits = (s.stats.routeEdits || 0) + 1; // 처음 항로 지정(새 게임)은 세지 않음
     s.voyage = { route: route.slice(), leg: 0, sailing: false, path: null, prog: 0, dock: G.BAL.voyage.dockSec, cargo, enc: null, detour: null, detourAt: false, pirate: null, pirateDelay: 0 };
-    G.Trade.settle(s, route[0], route[1]);
+    if (s.settings?.manual === true) {
+      s.voyage.port = route[0];
+      s.voyage.docked = true;
+      s.voyage.dock = 0;
+    } else G.Trade.settle(s, route[0], route[1]);
     return true;
   },
 
   routeNext(s) { const V = s.voyage; return V.route[(V.leg + 1) % V.route.length]; },
-  dockPort(s) { const V = s.voyage; return (V.detourAt && V.detour) || V.route[V.leg]; },
+  dockPort(s) { const V = s.voyage; return (s.settings?.manual === true && V.port) || (V.detourAt && V.detour) || V.route[V.leg]; },
   nextStop(s) {
     const V = s.voyage;
     if (V.sailing) return V.path.nodes[V.path.nodes.length - 1];
@@ -23,6 +35,12 @@ G.Sim = {
   },
   detourPlan(s, port) {
     const V = s.voyage;
+    if (s.settings?.manual === true) {
+      if (V.sailing || V.manualVia) return null;
+      const from = this.dockPort(s), next = this.routeNext(s);
+      const out = G.Routes.path(from, port), back = G.Routes.path(port, next), direct = G.Routes.path(from, next);
+      return out && back && direct ? { out, back, direct } : null;
+    }
     if (V.detour) return null;
     const leg = V.sailing ? (V.leg + 1) % V.route.length : V.leg;
     const from = V.route[leg], next = V.route[(leg + 1) % V.route.length];
@@ -32,15 +50,21 @@ G.Sim = {
   },
   setDetour(s, port) {
     G.Routes.sync(s);
+    if (s.settings?.manual === true) {
+      if (!s.voyage.docked || !G.Routes.path(this.dockPort(s), port)) return false;
+      s.voyage.manualVia = port;
+      return true;
+    }
     if (!this.detourPlan(s, port)) return false;
     s.voyage.detour = port;
     return true;
   },
 
-  depart(s, mode = 'live') {
+  depart(s, mode = 'live', manualPath = null) {
     const V = s.voyage, B = G.BAL.voyage, P = G.BAL.pirate;
-    const from = this.dockPort(s), to = this.nextStop(s);
-    V.path = G.Routes.path(from, to);
+    if (s.settings?.manual === true && !manualPath) return null;
+    const from = this.dockPort(s), to = manualPath ? manualPath.nodes[manualPath.nodes.length - 1] : this.nextStop(s);
+    V.path = manualPath || G.Routes.path(from, to);
     V.prog = 0; V.sailing = true; V.wind = G.Trade.windMul(from, to); // 계절풍
     V.enc = G.State.rand(s) < B.encounterChance ? 0.3 + 0.4 * G.State.rand(s) : null; // 조우 지점(항로 비율)
     if (mode === 'estimate') return null;
@@ -65,6 +89,7 @@ G.Sim = {
     if (!p) return null;
     const fee = Math.min(s.gold, p.fee);
     s.gold -= fee;
+    if (s.settings?.manual === true) V.tripCost = (V.tripCost || 0) + fee;
     V.pirateDelay = (V.pirateDelay || 0) + p.delay;
     V.pirate = null;
     const event = { type: 'pirate', port: p.port, fee, delay: p.delay };
@@ -74,19 +99,31 @@ G.Sim = {
   },
 
   // dt초 진행. 화면 연출용 이벤트 목록을 돌려준다.
-  tick(s, dt, withNews = false, mode = 'live') {
+  tick(s, dt, withNews = false, mode = 'live', startMs) {
     G.Routes.sync(s); // 열린 구역 맞춤 (해적 해역 제압 단계)
     const ev = [], V = s.voyage, B = G.BAL.voyage;
+    const manual = s.settings?.manual === true;
+    let now = manual ? (startMs ?? G.Market.now() - dt * 1000) : 0;
     const advanceNews = sec => {
       if (!withNews) return;
       const news = G.Trade.newsTick(s, sec);
       if (news) ev.push({ type: 'news', news });
     };
-    const advance = sec => { dt -= sec; G.Trade.recover(s, sec); advanceNews(sec); };
-    if (mode === 'offline' && V.pirate) ev.push(this.passPirate(s));
+    const advance = sec => {
+      dt -= sec;
+      if (manual) now += sec * 1000;
+      else G.Trade.recover(s, sec);
+      advanceNews(sec);
+    };
+    if (!manual && mode === 'offline' && V.pirate) ev.push(this.passPirate(s));
     if (dt > 0) advanceNews(0);
     let guard = 0;
     while (dt > 1e-9 && (mode === 'offline' || guard++ < 200)) {
+      if (manual && (!V.sailing || (mode === 'offline' && V.pirate))) {
+        V.docked = !V.sailing;
+        advance(dt);
+        break;
+      }
       if (V.pirateDelay > 0) {
         const use = Math.min(dt, V.pirateDelay);
         V.pirateDelay -= use; advance(use);
@@ -122,6 +159,20 @@ G.Sim = {
       }
       if (!V.pirate && V.prog >= V.path.days - 1e-9) {
         const port = this.nextStop(s);
+        if (manual) {
+          V.port = port; V.leg = Math.max(0, V.route.indexOf(port));
+          V.sailing = false; V.docked = true; V.dock = 0; V.path = null; V.prog = 0;
+          V.detour = null; V.detourAt = false;
+          const cost = V.tripCost || 0;
+          V.lastTrip = { port, cost, profit: cost ? -cost : 0 };
+          V.tripCost = 0;
+          s.docks = (s.docks || 0) + 1;
+          const supplies = s.docks % B.suppliesEvery === 0 ? 1 : 0;
+          s.supplies += supplies;
+          G.Market.observe(s, port, now);
+          ev.push({ type: 'trade', port, entry: { port, sold: null, bought: null, supplies, gain: 0 } });
+          continue;
+        }
         if (port === this.routeNext(s)) {
           V.leg = (V.leg + 1) % V.route.length;
           if (V.detourAt || V.detour === port) V.detour = null;
@@ -172,6 +223,13 @@ G.Sim = {
 
   applyOffline(s, sec, withNews = false) {
     const O = G.BAL.offline;
+    if (s.settings?.manual === true) {
+      if (!Number.isFinite(sec) || !(sec > 0)) return null;
+      const capped = Math.min(sec, O.maxHours * 3600);
+      const gold = s.gold, supplies = s.supplies;
+      this.tick(s, capped, withNews, 'offline', Math.max(0, G.Market.now() - sec * 1000));
+      return { sec, capped: capped < sec, gold: s.gold - gold, supplies: s.supplies - supplies, loops: 0, route: s.voyage.route.slice() };
+    }
     if (!(sec >= O.minSec)) return null;
     const capped = Math.min(sec, O.maxHours * 3600);
     const V = s.voyage, goldBefore = s.gold, suppliesBefore = s.supplies;

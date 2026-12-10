@@ -82,12 +82,15 @@ G.Hud = {
     const V = s.voyage, leg = view.leg = G.Render.voyageLeg(s);
     const text = (id, value) => { const el = this.$(id); if (el.textContent !== value) el.textContent = value; };
     for (const b of this.sceneButtons) b.setAttribute('aria-pressed', String(b.dataset.arg === view.scene));
-    text('status-leg', V.sailing ? `${this.port(leg.from)} → ${this.port(leg.to)} · ${G.Render.legTime(leg.seconds)}` : `⚓ ${this.port(leg.from)} 정박 중`);
+    text('status-leg', V.sailing
+      ? `${s.settings.manual ? '' : this.port(leg.from) + ' → '}${this.port(leg.to)} · ${G.Render.legTime(leg.seconds)}`
+      : `⚓ ${this.port(leg.from)} 정박 중`);
     this.$('status-offline').hidden = !view.offline;
     if (view.offline) text('status-offline', `💰 지난 접속 +${view.offline.gold.toLocaleString()}`);
     const n = s.news;
-    const relevant = n && n.left > 0 && G.Trade.newsQty(s, n.port, n.good, Infinity) > 0 && (V.route.includes(n.port) || leg.to === n.port || leg.from === n.port);
-    const news = V.detour ? `📜 ${this.port(V.detour)} 경유` : relevant ? `📜 ${this.port(n.port)} ${G.DATA.goodById[n.good].icon}↑` : '';
+    const relevant = n && n.left > 0 && G.Trade.newsQty(s, n.port, n.good, Infinity) > 0 && (s.settings.manual || V.route.includes(n.port) || leg.to === n.port || leg.from === n.port);
+    const via = s.settings.manual ? V.manualVia : V.detour;
+    const news = via ? `📜 ${this.port(via)} 경유` : relevant ? `📜 ${this.port(n.port)} ${G.DATA.goodById[n.good].icon}↑` : '';
     this.$('status-news').hidden = !news;
     if (news) text('status-news', news);
   },
@@ -95,8 +98,9 @@ G.Hud = {
   // 시트·상단 수익 표시 (0.25초마다). 내용이 바뀔 때만 DOM 교체 → 누르는 도중 버튼이 사라지지 않게
   slow(s, view) {
     if (!s.exp) this.voyageStatus(s, view);
-    const r = G.Trade.estimate(s);
-    this.$('t-rate').textContent = `근해 수익 ≈ ${this.num(r.goldPerSec * 60)}/분`;
+    this.$('t-rate').textContent = s.settings.manual
+      ? `명성 ${this.num(s.fame || 0)}`
+      : `근해 수익 ≈ ${this.num(G.Trade.estimate(s).goldPerSec * 60)}/분`;
     const dots = this.dots(s);
     for (const b of document.querySelectorAll('#tabs button')) {
       b.classList.toggle('on', b.dataset.arg === view.tab && view.sheetOpen);
@@ -110,6 +114,7 @@ G.Hud = {
     this.$('sheet-open').hidden = view.sheetOpen;
     const html = view.sheetOpen ? this[view.tab](s, view) : '';
     if (html !== this.lastSheet) { body.innerHTML = html; this.lastSheet = html; if (G.Tavern) G.Tavern.paint(body); }
+    G.MarketUI.refresh(s, view);
   },
 
   // 탭 빨간 점: 지금 살 수 있는 강화·영입·승급이 있으면
@@ -181,7 +186,7 @@ G.Hud = {
       const R = s.voyage.route, ok = G.Trade.contractRoute(s), on = ok && ok.join() === R.join();
       h += `<div><b>진행 중:</b> ${line(K)}</div><div class="bar"><i style="width:${Math.round(K.got / K.need * 100)}%"></i></div>
         <div class="muted">${K.got}/${K.need}개 · 약 ${mins(K.left)}분 남음 · 보상 ${pay(K)}</div>
-        <div class="row"><div class="grow muted">${on ? '지금 항로로 배달 중이에요' : '항로에 산지 → 계약 항구가 연달아 있어야 배달돼요'}</div>${on ? '' : '<button class="btn gold" data-act="contract-route">항로 짜 보기</button>'}<button class="btn gray" data-act="contract-drop">포기</button></div>`;
+        <div class="row"><div class="grow muted">${s.settings.manual ? '계약 항구에서 해당 화물을 판매하면 납품량에 반영돼요' : on ? '지금 항로로 배달 중이에요' : '항로에 산지 → 계약 항구가 연달아 있어야 배달돼요'}</div>${s.settings.manual ? '<button class="btn gold" data-act="contract-route">납품지 보기</button>' : on ? '' : '<button class="btn gold" data-act="contract-route">항로 짜 보기</button>'}<button class="btn gray" data-act="contract-drop">포기</button></div>`;
     } else if (!(s.contracts || []).length) {
       h += `<div class="muted">곧 의뢰가 붙어요</div>`;
     } else {
@@ -196,7 +201,7 @@ G.Hud = {
     const V = s.voyage, d = G.State.derived(s);
     const pirate = V.pirate;
     let h = pirate && !pirate.fighting && !s.exp ? '<section class="card" id="voyage-pirate"><h3>☠ 해적 출현!</h3><div class="btns"><button class="btn red" data-act="pirate-fight">직접 교전</button><button class="btn gold" data-act="pirate-pass">자동 통과</button></div></section>' : '';
-    const selected = view.scene === 'map' && !view.edit && G.DATA.portById[view.selected];
+    const selected = !s.settings.manual && view.scene === 'map' && !view.edit && G.DATA.portById[view.selected];
     if (selected) {
       const nat = G.DATA.nationById[selected.nation];
       const name = `${nat ? nat.icon : ''}${selected.name}`;
@@ -205,7 +210,7 @@ G.Hud = {
       const info = G.Routes.isOpen(selected.id) ? `싼 곳: ${list('cheap')} / 비쌈: ${list('dear')}` : `🔒 해적 해역 위험도 ${area.need}을(를) 제압하면 '${area.name}' 구역이 열려요`;
       h += `<div class="card"><h3>${name}</h3><div class="muted">${info}</div></div>`;
     }
-    if (view.edit) {
+    if (!s.settings.manual && view.edit) {
       const names = view.edit.map(id => this.port(id)).join(' → ') || '(지도에서 항구를 탭)';
       const ok = G.Routes.validRoute(view.edit);
       const cmp = ok ? `<div class="muted">예상 근해 수익 ≈ <b>${Math.round(G.Trade.estimate(s, view.edit).goldPerSec * 60)}/분</b> (지금 항로 ${Math.round(G.Trade.estimate(s).goldPerSec * 60)}/분)${s.news && view.edit.includes(s.news.port) ? ' · 📜 소문 값은 예상에 안 들어가요 (잠깐 동안 덤)' : ''}</div>` : '';
@@ -219,7 +224,7 @@ G.Hud = {
     {
       const n = s.news;
       const preview = s.newsIn != null && s.newsIn <= 60 ? s.newsNext : null;
-      if (n || V.detour || preview) {
+      if (n || V.detour || V.manualVia || preview) {
         h += '<div class="card news" id="voyage-news">';
         if (n) {
           const mins = Math.max(1, Math.ceil(n.left / 60));
@@ -227,7 +232,11 @@ G.Hud = {
           h += `<b>📜 소문</b> ${this.port(n.port)}에서 ${this.good(n.good)} 값이 뛰었어요 (판매가 ×${n.mul}) · 약 ${mins}분 남음
             <div class="muted">남은 우대 수량 ${this.num(cap)}개</div>`;
         }
-        if (V.detour) {
+        if (s.settings.manual) {
+          if (V.manualVia) h += `<div>${this.port(V.manualVia)} 경유 예정</div>`;
+          if (n) h += `<div class="btns"><button class="btn" data-act="news-map">지도에서 보기</button>
+            ${V.docked && G.Sim.dockPort(s) !== n.port && G.Routes.isOpen(n.port) ? '<button class="btn gold" data-act="route-news">한 번 들르기</button>' : ''}</div>`;
+        } else if (V.detour) {
           h += `<div class="muted">${this.port(V.detour)} 들르는 중</div>`;
         } else if (n && !view.edit) {
           const e = G.Trade.detourEstimate(s);
@@ -237,7 +246,7 @@ G.Hud = {
         h += '</div>';
       }
     }
-    if (!view.edit) {
+    if (!view.edit && !s.settings.manual) {
       const legs = V.route.map((id, i) => {
         const nx = V.route[(i + 1) % V.route.length], b = G.Trade.bestGood(id, nx, s);
         return `<div class="muted">${this.port(id)} → ${this.port(nx)} : ${b ? `${this.good(b.good)} (단위당 +${b.margin})` : '실을 품목 없음'}</div>`;
@@ -246,6 +255,8 @@ G.Hud = {
         <div>${V.route.map(id => this.port(id)).join(' → ')} → (반복)</div></div>
         <button class="btn" data-act="route-edit">항로 편집</button></div>${legs}
         <div class="muted" style="margin-top:6px">적재량 ${d.capacity} · 상인 보너스 +${Math.round(d.tradeBonus * 100)}% · 물자는 입항 ${G.BAL.voyage.suppliesEvery}번마다 +1 (원정이 주 공급원) · 앱을 꺼도 최대 ${G.BAL.offline.maxHours}시간 수익이 쌓여요 (금화 ${Math.round(G.BAL.offline.efficiency * 100)}%)</div></div>`;
+    }
+    if (!view.edit) {
       h += this.seasonCard();
       if ((s.quest || 0) >= G.BAL.contract.afterQuest) h += this.contracts(s);
     }
@@ -293,24 +304,21 @@ G.Hud = {
       h += `<div class="row" style="margin:6px 0"><div class="grow"><b>${u.name}</b> Lv.${lv}<div class="muted">${val[u.id]}</div></div>
         <button class="btn gold" data-act="upgrade" data-arg="${u.id}" ${max || !G.State.canPay(s, c) ? 'disabled' : ''}>${max ? '최대' : `${this.num(c.gold)}💰 ${c.supplies}📦`}</button></div>`;
     }
-    const GS = G.DATA.goods.filter(g => G.Routes.openPorts().some(p => G.Trade.tag(p.id, g.id) !== 'normal')); // 열린 항구에서 산지·비싼 곳이 있는 품목만
-    h += `</div><div class="card"><h3>특산품 시세</h3><div style="overflow-x:auto"><table><tr><th></th>${GS.map(g => `<th>${g.icon}${g.name}</th>`).join('')}</tr>`;
-    for (const p of G.Routes.openPorts()) {
-      const fl = G.Trade.friendLv(s, p.id), fn = (s.friend && s.friend[p.id]) || 0, fat = G.BAL.friend.at[fl];
-      h += `<tr><th style="text-align:left">${p.name}<div class="muted" style="font-size:11px;font-weight:normal">🤝${'★'.repeat(fl) || '☆'}${fat ? ` ${this.num(fn)}/${this.num(fat)}` : ''}</div></th>${GS.map(g => {
-        const t = G.Trade.tag(p.id, g.id), dm = G.Trade.demand(s, p.id, g.id);
-        const sat = dm < 0.97 ? `<div class="neg" style="font-size:11px">판매 ${Math.round(G.Trade.sellPrice(s, p.id, g.id))} (수요 ${Math.round(dm * 100)}%)</div>` : '';
-        return `<td>${G.Trade.price(p.id, g.id)} <span class="tag ${t}">${t === 'cheap' ? '싼 곳' : t === 'dear' ? '비쌈' : '보통'}</span>${sat}</td>`;
-      }).join('')}</tr>`;
+    h += '</div>';
+    if (!s.settings.manual) {
+      const GS = G.DATA.goods.filter(g => G.Routes.openPorts().some(p => G.Trade.tag(p.id, g.id) !== 'normal')); // 열린 항구에서 산지·비싼 곳이 있는 품목만
+      h += `<div class="card"><h3>특산품 시세</h3><div style="overflow-x:auto"><table><tr><th></th>${GS.map(g => `<th>${g.icon}${g.name}</th>`).join('')}</tr>`;
+      for (const p of G.Routes.openPorts()) {
+        const fl = G.Trade.friendLv(s, p.id), fn = (s.friend && s.friend[p.id]) || 0, fat = G.BAL.friend.at[fl];
+        h += `<tr><th style="text-align:left">${p.name}<div class="muted" style="font-size:11px;font-weight:normal">🤝${'★'.repeat(fl) || '☆'}${fat ? ` ${this.num(fn)}/${this.num(fat)}` : ''}</div></th>${GS.map(g => {
+          const t = G.Trade.tag(p.id, g.id), dm = G.Trade.demand(s, p.id, g.id);
+          const sat = dm < 0.97 ? `<div class="neg" style="font-size:11px">판매 ${Math.round(G.Trade.sellPrice(s, p.id, g.id))} (수요 ${Math.round(dm * 100)}%)</div>` : '';
+          return `<td>${G.Trade.price(p.id, g.id)} <span class="tag ${t}">${t === 'cheap' ? '싼 곳' : t === 'dear' ? '비쌈' : '보통'}</span>${sat}</td>`;
+        }).join('')}</tr>`;
+      }
+      h += `</table></div><div class="muted" style="margin-top:6px">같은 항구에 같은 품목을 팔수록 수요가 줄어 판매가가 떨어지고(최저 ${Math.round(G.BAL.market.floor * 100)}%), 시간이 지나면 회복됩니다. 🤝 우호도: 한 항구에 많이 팔수록 그 항구 판매가가 ★마다 +${Math.round(G.BAL.friend.per * 100)}% (영구).</div></div>`;
+      h += this.tradeLog(s);
     }
-    h += `</table></div><div class="muted" style="margin-top:6px">같은 항구에 같은 품목을 팔수록 수요가 줄어 판매가가 떨어지고(최저 ${Math.round(G.BAL.market.floor * 100)}%), 시간이 지나면 회복됩니다. 🤝 우호도: 한 항구에 많이 팔수록 그 항구 판매가가 ★마다 +${Math.round(G.BAL.friend.per * 100)}% (영구).</div></div><div class="card log"><h3>정산 내역</h3>`;
-    h += s.log.slice(0, 8).map(e => {
-      if (e.type === 'pirate') return `<div><b>${this.port(e.port)}</b> ${this.pirateText(e)}</div>`;
-      const sold = e.sold ? `${this.good(e.sold.good)} ${e.sold.qty}개 판매 <span class="${e.sold.profit >= 0 ? 'pos' : 'neg'}">${e.sold.profit >= 0 ? '+' : ''}${e.sold.profit}</span>` : '';
-      const bought = e.bought ? `${this.good(e.bought.good)} ${e.bought.qty}개 매입(@${e.bought.price})` : '';
-      return `<div><b>${this.port(e.port)}</b> ${[sold, bought].filter(Boolean).join(' · ') || '거래 없음'}</div>`;
-    }).join('') || '<div class="muted">아직 없음</div>';
-    h += `</div>`;
     // 주간 랭킹 (한국 시간 월요일 0시 초기화)
     if (G.Rank) {
       const R = G.Rank.scores(s, Date.now()), left = Math.max(0, G.Rank.weekEnds(R.k) - Date.now()) / 1000, CL = G.Cloud;
@@ -339,6 +347,20 @@ G.Hud = {
   },
 
   esc(v) { return String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); },
+
+  tradeLog(s) {
+    const gold = n => n.toLocaleString('ko-KR', { maximumFractionDigits: 2 }) + 'G';
+    return `<div class="card log"><h3>정산 내역</h3>${this.tradeLogEntries(s.log.slice(0, 8), gold)}</div>`;
+  },
+
+  tradeLogEntries(entries, gold, signed = n => (n > 0 ? '+' : '') + gold(n)) {
+    return entries.map(e => {
+      if (e.type === 'pirate') return `<div><b>${this.port(e.port)}</b> ${this.pirateText(e)}</div>`;
+      const sold = e.sold ? `${this.good(e.sold.good)} ${e.sold.qty}개 판매 · 손익 ${signed(e.sold.profit)}` : '';
+      const bought = e.bought ? `${this.good(e.bought.good)} ${e.bought.qty}개 매입 · 단가 ${gold(e.bought.price)}` : '';
+      return `<div><b>${this.port(e.port)}</b> ${[sold, bought].filter(Boolean).join(' · ') || '거래 없음'}</div>`;
+    }).join('') || '<div class="muted">아직 없음</div>';
+  },
 
   // 랭킹 창: type = trade | battle
   async rankModal(s, type) {

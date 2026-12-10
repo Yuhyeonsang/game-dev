@@ -40,6 +40,14 @@
 
 <!-- ▼ 새 항목은 이 줄 바로 아래에 추가 ▼ -->
 
+### [2026-12-10 밤] 작성자: Codex 작성(샌드박스 끄고 직접 수정) + Claude 확인 (무역 개편 1~2단계)
+
+- 사용자: 자동 '딸깍' 무역 재미없음 → 항해 자동, 도착 후 매매·흥정 수동. 설계 `docs/design/2026-12-10-무역개편-UI.md`
+- `src/core/market.js` (G.Market): 수동 모드 `settings.manual`(새 게임·기존 세이브 true, 봇·estimate는 false), 화물칸 `s.hold`(여러 품목·가중평균 원가), quote/buy/sell, 관측 장부 `s.ledger`(30분 오래됨), 흥정(평판 `s.rep`), 광저우×은 희귀 시장, `sail`/`estimateTrip`, 첫 안내 `s.tutorial`, 기존 cargo 마이그레이션
+- UI: `src/ui/market.js`+`market.css` 교역소 패널, 정박 중 하단 교역소/출항 버튼, 지도 −/+/내 배로·항구 카드·출항
+- 사용자 승인: Codex 샌드박스 끄고(`--dangerously-bypass-approvals-and-sandbox -C 게임폴더`) 직접 수정
+- 남은 것: 2척째 위임(3단계), 품목 확대·밀수(4단계), 매입 실패 시 안내 메시지, 수동 모드 밸런스 확인
+
 ### [2026-12-10 밤] 작성자: Codex 작성 + Claude 적용 (정보 창 접기 + 갑판 걷기)
 
 - 정보 창: 위에 '▼ 접기' 손잡이(눌러도·아래로 끌어도 닫힘), 닫히면 상태줄 오른쪽 '▲ 정보'. `s.settings.sheetOpen` 저장

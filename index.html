@@ -107,6 +107,7 @@
   #tavern .tv-star { color: #ffd24a; }
   #tavern .gold { color: #ffd24a; }
 </style>
+<link rel="stylesheet" href="src/ui/market.css">
 </head>
 <body>
 <div id="app">
@@ -114,6 +115,7 @@
     <span id="t-gold">💰 0</span><span id="t-sup">📦 0</span><span class="rate" id="t-rate"></span>
   </div>
   <button id="goal" class="hide" data-act="goal"><span class="g-txt" id="g-txt"></span><span class="g-rew" id="g-rew"></span></button>
+  <aside id="trade-guide" hidden></aside>
   <div id="stage">
     <canvas id="cv"></canvas>
     <div id="scene-tabs" role="group" aria-label="근해 화면">
@@ -122,6 +124,11 @@
       <button type="button" data-act="scene" data-arg="deck" aria-pressed="false">갑판</button>
     </div>
   </div>
+  <section id="trade-map" hidden aria-label="항구 선택">
+    <div id="trade-map-tools" class="trade-controls map-tools"></div>
+    <div id="trade-map-detail" class="trade-map-detail"></div>
+    <div id="trade-map-actions" class="trade-controls trade-confirm"></div>
+  </section>
   <div id="voyage-status" aria-label="항해 상태">
     <div id="status-items">
       <span id="status-leg"></span><span id="status-offline" hidden></span>
@@ -130,6 +137,7 @@
     </div>
     <button type="button" id="sheet-open" data-act="sheet-open" aria-controls="sheet" aria-expanded="false" hidden>▲ 정보</button>
   </div>
+  <div id="trade-actions" hidden></div>
   <div id="actions">
     <button class="abtn" id="b-retreat"><span>⏸<br>멈춤</span></button>
     <button class="abtn" id="b-dash"><div class="cd"></div><span>💨 회피</span></button>
@@ -145,6 +153,22 @@
     <button data-act="tab" data-arg="crew">👥 함대/동료</button>
     <button data-act="tab" data-arg="ship">⚓ 함선/교역</button>
   </nav>
+  <section id="trade-panel" hidden aria-label="교역소">
+    <header id="trade-header"></header>
+    <div id="trade-tabs" role="group" aria-label="품목 분류"></div>
+    <div id="trade-list">
+      <div class="trade-row trade-labels"><span>품목</span><span>내 매입가</span><span>내 판매가</span><span>보유량</span></div>
+      <div id="trade-goods"></div>
+      <details id="trade-history" class="log">
+        <summary>최근 거래</summary>
+        <div id="trade-history-entries"></div>
+      </details>
+    </div>
+    <footer id="trade-order">
+      <div id="trade-order-detail"></div>
+      <div id="trade-order-actions" class="trade-controls trade-confirm"></div>
+    </footer>
+  </section>
   <div id="modal"><div class="box" id="modal-box"></div></div>
 </div>
 
@@ -152,6 +176,7 @@
 <script src="src/data/sea.js"></script>
 <script src="src/core/routes.js"></script>
 <script src="src/core/trade.js"></script>
+<script src="src/core/market.js"></script>
 <script src="src/core/state.js"></script>
 <script src="src/core/sim.js"></script>
 <script src="src/core/expedition.js"></script>
@@ -168,6 +193,7 @@
 <script type="module" src="src/ui/crew3d.mjs"></script>
 <script type="module" src="src/ui/ship3d.mjs"></script>
 <script src="src/ui/hud.js"></script>
+<script src="src/ui/market.js"></script>
 <script src="src/vendor/firebase-app-compat.js"></script>
 <script src="src/vendor/firebase-auth-compat.js"></script>
 <script src="src/vendor/firebase-firestore-compat.js"></script>

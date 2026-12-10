@@ -5,7 +5,7 @@ var G = globalThis.G = globalThis.G || {};
 G.State = {
   VERSION: 1,
 
-  create(nowMs) {
+  create(nowMs, { manual = this._defaultManual !== false } = {}) {
     const B = G.BAL.start;
     const s = {
       v: this.VERSION,
@@ -17,7 +17,7 @@ G.State = {
       voyage: null,
       log: [],           // 정산 내역 (최신이 앞)
       firstClear: {},
-      settings: { autoSail: false, vibrate: true, sound: true, pirateMode: 'alert', scene: 'sail', sheetOpen: true }, // 돛 자동 전환 (기본 수동, 비교 시험용)
+      settings: { manual: manual !== false, autoSail: false, vibrate: true, sound: true, pirateMode: 'alert', scene: 'sail', sheetOpen: true }, // 돛 자동 전환 (기본 수동, 비교 시험용)
       clear: {},
       quest: 0,          // 첫 세션 안내 목표 진행 (G.Quest)
       docks: 0, clockDebt: 0, // 시계를 뒤로 돌린 만큼의 초 (Sim.elapsed)
@@ -31,7 +31,9 @@ G.State = {
       savedAt: nowMs || 0,
       exp: null,
     };
-    G.Sim.setRoute(s, B.route);
+    G.Market.init(s);
+    G.Sim.setRoute(s, B.route);
+    if (s.settings.manual) G.Market.observeStart(s, nowMs > 0 ? nowMs : undefined);
     return s;
   },
 
@@ -140,7 +142,8 @@ G.State = {
   // ── 저장 ──
   serialize(s) {
     const settings = {
-      ...s.settings,
+      ...s.settings,
+      manual: s.settings?.manual !== false,
       scene: s.settings && s.settings.scene === 'map' ? 'map' : 'sail',
       sheetOpen: s.settings?.sheetOpen !== false,
     };
@@ -158,11 +161,11 @@ G.State = {
         G.Routes.maxArea = area;
         if (!G.Routes.validRoute(o.voyage.route)) return null;
       } finally { G.Routes.maxArea = previousArea; }
-      const base = this.create(0);
+      const base = this.create(0, { manual: false });
       const s = Object.assign(base, o, { exp: null });
       // 숫자가 깨진 저장(NaN·음수·문자열)은 기본값으로 — 금화 NaN 하나로 게임 전체가 멈추는 것 방지
       const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : d);
-      const def = this.create(0); // base는 위에서 o로 덮였으니 새 기본값
+      const def = this.create(0, { manual: false }); // base는 위에서 o로 덮였으니 새 기본값
       s.gold = num(o.gold, def.gold); s.supplies = Math.floor(num(o.supplies, def.supplies));
       const openPort = id => G.DATA.ports.some(p => p.id === id && (p.area || 1) <= area);
       const validNews = n => n && openPort(n.port) && G.DATA.goods.some(g => g.id === n.good);
@@ -208,11 +211,18 @@ G.State = {
       s.ship = Object.assign({ hull: 0, cannon: 0, sail: 0, hold: 0 }, o.ship);
       for (const k in s.ship) s.ship[k] = Math.floor(num(s.ship[k], 0));
       s.stats = Object.assign(def.stats, o.stats); // 새로 생긴 통계 항목은 0으로
-      s.settings = Object.assign(def.settings, o.settings);
+      s.settings = Object.assign(def.settings, o.settings);
+      s.settings.manual = o.settings?.manual !== false;
       s.settings.pirateMode = s.settings.pirateMode === 'auto' ? 'auto' : 'alert';
       s.settings.scene = s.settings.scene === 'map' ? 'map' : 'sail';
       s.settings.sheetOpen = s.settings.sheetOpen !== false;
-      s.legacyNote = this.legacy(s); // 옛 동료 → 선원 (한 번만, 바꾼 뒤엔 s.crew가 빔)
+      s.legacyNote = this.legacy(s); // 옛 동료 → 선원 (한 번만, 바꾼 뒤엔 s.crew가 빔)
+      // Earlier builds stored port observations alongside pirate discoveries.
+      s.ledger = o.ledger ?? Object.fromEntries(G.DATA.ports
+        .filter(p => o.seen?.[p.id]?.prices).map(p => [p.id, o.seen[p.id]]));
+      s.seen = Object.fromEntries(Object.keys(G.DATA.foes)
+        .filter(id => o.seen?.[id] === true).map(id => [id, true]));
+      G.Market.clean(s);
       s.party = (o.party || []).filter(id => s.crew[id] && G.DATA.crewById[id]);
       s.office = (o.office || []).filter(id => s.crew[id] && G.DATA.crewById[id] && !s.party.includes(id));
       if (!o.office) { // 2026-12-08 이전 저장: 한 편성에 있던 상인은 상관으로 옮김

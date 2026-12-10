@@ -14,6 +14,10 @@ G.Input = {
     let down = null; const pts = new Map(); let pinch = 0; // 지도: 손가락들 (끌기·두 손가락 확대)
     const mapActive = () => !app.s.exp && app.view.scene === 'map';
     const deckActive = () => !app.s.exp && app.view.scene === 'deck';
+    const capture = id => {
+      try { canvas.setPointerCapture(id); }
+      catch (error) { if (error.name !== 'NotFoundError') throw error; }
+    };
     this.deckJoy = null;
     document.getElementById('scene-tabs').addEventListener('click', () => { down = null; this.deckJoy = null; pts.clear(); pinch = 0; });
 
@@ -23,13 +27,14 @@ G.Input = {
       if (app.s.exp) {
         if (this.joy) return; // 첫 손가락만 조타
         this.joy = { id: e.pointerId, ox: p.x, oy: p.y, dx: 0, dy: 0, started: e.timeStamp, moved: 0, exp: app.s.exp };
-        canvas.setPointerCapture(e.pointerId);
+        capture(e.pointerId);
       } else if (deckActive()) {
         if (e.button !== 0 || !e.isPrimary || this.deckJoy) return;
         this.deckJoy = { id: e.pointerId, ox: p.x, oy: p.y, dx: 0, dy: 0, started: e.timeStamp, moved: 0 };
-        canvas.setPointerCapture(e.pointerId);
+        capture(e.pointerId);
       } else if (mapActive()) {
-        pts.set(e.pointerId, p); try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
+        pts.set(e.pointerId, p);
+        capture(e.pointerId);
         if (pts.size === 1) down = { id: e.pointerId, x: p.x, y: p.y, moved: 0 };
         else { down = null; const [A, B] = [...pts.values()]; pinch = Math.hypot(A.x - B.x, A.y - B.y); }
       }

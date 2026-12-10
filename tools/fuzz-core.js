@@ -1,12 +1,12 @@
 // 코어 무작위 조작 검사: 강화·영입·편성·승급·항로 변경·원정·저장 왕복을 섞어 돌리며 불변식 확인. 사용: node tools/fuzz-core.js [회차]
 const path = require('path');
-for (const f of ['data/sea', 'core/routes', 'core/trade', 'core/state', 'core/officer', 'core/rank', 'core/sim', 'core/expedition', 'core/quest']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['data/sea', 'core/routes', 'core/trade', 'core/market', 'core/state', 'core/officer', 'core/rank', 'core/sim', 'core/expedition', 'core/quest']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const G = globalThis.G;
 let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
 const pick = a => a[Math.floor(rnd() * a.length)];
 const ports = G.DATA.ports.map(p => p.id), crew = G.DATA.crew.map(c => c.id);
 const N = +process.argv[2] || 3000;
-let s = G.State.create(0), bad = 0;
+let s = G.State.create(0, { manual: false }), bad = 0;
 const check = (where) => {
   const errs = [];
   if (!Number.isFinite(s.gold) || s.gold < 0) errs.push('gold ' + s.gold);

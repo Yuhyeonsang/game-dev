@@ -3,9 +3,9 @@ var G = globalThis.G = globalThis.G || {};
 G.Deck = {
   navigator: { name: '항해사', age: 28, look: { hair: 2, body: 5, hat: 1 } },
   stations: [
-    { x: 45, y: 62, height: 24, label: '🧭 항로 편집', action: 'route-edit' },
+    { x: 45, y: 62, height: 24, label: '🧭 지도', action: 'scene', arg: 'map' },
     { x: 104, y: 31, height: 23, label: '🚪 함대/동료', action: 'deck-tab', arg: 'crew' },
-    { x: 241, y: 89, height: 12, label: '📦 함선/교역', action: 'deck-tab', arg: 'ship' },
+    { x: 241, y: 89, height: 12, label: '📦 교역소', action: 'market-open' },
   ],
 
   enter() {
@@ -64,7 +64,8 @@ G.Deck = {
     }
     if (!station) return;
     G.Sfx.play('tap');
-    G.App.act(station.action, station.arg);
+    if (!G.App.s.settings.manual && station.action === 'market-open') G.App.act('deck-tab', 'ship');
+    else G.App.act(station.action, station.arg);
   },
 
   draw(c, s, w, h, t) {
@@ -199,7 +200,7 @@ G.Deck = {
       this.selected = this.stations.find(station => this.near(station)) || null;
     }
     if (this.near(this.selected)) {
-      const label = this.selected.label;
+      const label = !s.settings.manual && this.selected.action === 'market-open' ? '📦 함선/교역' : this.selected.label;
       c.font = '700 12px system-ui, sans-serif';
       const width = c.measureText(label).width + 16;
       const x = Math.max(2, Math.min(w - width - 2, px - width / 2)), y = Math.max(43, py - 51 * scale - 24);
@@ -207,7 +208,7 @@ G.Deck = {
       const tail = Math.max(x + 7, Math.min(x + width - 7, px));
       polygon([[tail - 5, y + 23], [tail + 5, y + 23], [tail, y + 29]], '#112b3d');
       c.fillStyle = '#112b3d'; c.fillRect(x, y, width, 24);
-      G.Render.text(c, label, x + width / 2, y + 12, '#fff1cf', 12, 'center', true);
+      G.Render.text(c, label, x + width / 2, y + 12, '#fff1cf', 13, 'center', true);
 
       const buttonWidth = Math.min(240, w * 0.9), buttonHeight = Math.min(48, h * 0.8);
       const buttonX = (w - buttonWidth) / 2, buttonY = Math.max(0, h - buttonHeight - 12);

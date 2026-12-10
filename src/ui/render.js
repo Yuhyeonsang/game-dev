@@ -562,6 +562,10 @@ G.Render = {
   voyageLeg(s) {
     const V = s.voyage;
     if (!V.sailing) return { from: G.Sim.dockPort(s), to: null, progress: 0, seconds: 0 };
+    if (s.settings.manual) {
+      const seconds = (V.path.days - V.prog) / (G.State.derived(s).daysPerSec * (V.wind || 1)) + (V.pirateDelay || 0);
+      return { from: V.path.nodes[0], to: G.Sim.nextStop(s), progress: V.prog / V.path.days, seconds: Math.max(0, seconds) };
+    }
     const pos = G.Sim.shipPos(s), nodes = V.path.nodes;
     const world = this.world();
     let days = 0, elapsed = 0, nearest = Infinity;
@@ -628,7 +632,7 @@ G.Render = {
         const height = unit * (1 + (i * 2 % 3) * 0.5);
         c.fillRect(x + (i * 1.65 - 3.8) * unit, horizon - height, unit * 1.3, height);
       }
-      this.text(c, port.name, x, horizon - unit * 2 - 9, '#fff', 12, 'center', true);
+      this.text(c, port.name, x, horizon - unit * 2 - 9, '#fff', 13, 'center', true);
     }
 
     const x = W / 2, y = H * 0.65, size = Math.min(W * 0.33, H * 0.43, 155);
@@ -651,7 +655,7 @@ G.Render = {
       this.ship(c, 'sail', x, y, ang, size * 0.32, look.hull, look.sail, time, { ...look, noWake: true, spd: 0, sails: sailing ? 1 : 0 });
     }
 
-    if (sailing && D[leg.from] && D[leg.to]) {
+    if (!s.settings.manual && sailing && D[leg.from] && D[leg.to]) {
       const left = W * 0.17, right = W * 0.83, barY = H - 25;
       c.fillStyle = 'rgba(7,30,47,.75)'; c.fillRect(left, barY - 1, right - left, 3);
       c.fillStyle = '#ffd27a'; c.fillRect(left, barY - 1, (right - left) * leg.progress, 3);
@@ -683,7 +687,15 @@ G.Render = {
 
     const route = view.edit || s.voyage.route;
     const onRoute = {};
-    for (let i = 0; i < route.length && route.length >= 2; i++) {
+    if (s.settings.manual) {
+      const V = s.voyage, from = G.Sim.dockPort(s), to = view.selected;
+      const paths = V.sailing ? [V.path] : G.DATA.portById[to]
+        ? (V.manualVia && to !== V.manualVia ? [G.Routes.path(from, V.manualVia), G.Routes.path(V.manualVia, to)] : [G.Routes.path(from, to)])
+        : [];
+      if (paths.every(Boolean)) for (const path of paths) {
+        for (const lane of G.Routes.pathLanes(path)) onRoute[G.Routes.laneKey(lane)] = true;
+      }
+    } else for (let i = 0; i < route.length && route.length >= 2; i++) {
       if (view.edit && i === route.length - 1) break; // 편집 중엔 닫는 구간은 점선 미리보기만
       const p = G.Routes.path(route[i], route[(i + 1) % route.length]);
       if (p) for (let j = 1; j < p.nodes.length; j++) onRoute[[p.nodes[j - 1], p.nodes[j]].sort().join('|')] = true;
@@ -752,7 +764,7 @@ G.Render = {
       c.lineWidth = 3; c.strokeStyle = view.selected === p.id ? '#ffd27a' : '#6b4f2a'; c.stroke();
       }
       const cheap = D.goods.filter(g => G.Trade.tag(p.id, g.id) === 'cheap').map(g => g.icon).join('');
-      this.text(c, p.name + (cheap ? ' ' + cheap : ''), q.x, q.y - 21, '#fff', 13, 'center', true);
+      this.text(c, p.name + (s.contract?.port === p.id ? ' 📦' : '') + (cheap ? ' ' + cheap : ''), q.x, q.y - 21, '#fff', 13, 'center', true);
       const fl = G.Trade.friendLv(s, p.id);
       if (fl) this.text(c, '★'.repeat(fl), q.x, q.y - 34, '#9fe8c0', 9, 'center', true);
       // 수요 포화: 이 항구에서 값이 많이 떨어진 품목은 이름 아래 작게 (예: 🧵↓62%) → 항로를 바꿀 때라는 신호

@@ -1,7 +1,7 @@
 // 밸런스 시뮬: 방치 경제 (가장 싼 항목 자동 구매, 5분마다 최적 항로). 사용: node tools/sim-econ.js [원정 간격(분), 0=없음] [시간(분)]
 const path=require('path');const root=require('path').join(__dirname,'..');const expEvery=+process.argv[2]||0;const mins=+process.argv[3]||360;
-for (const f of ['data/sea','core/routes','core/trade','core/state','core/officer','core/sim','core/expedition','core/quest']) require(path.join(root,'src',f+'.js'));
-const G=globalThis.G;const s=G.State.create(0);let t=0;const log=[];const mark={};
+for (const f of ['data/sea','core/routes','core/trade','core/market','core/state','core/officer','core/sim','core/expedition','core/quest']) require(path.join(root,'src',f+'.js'));
+const G=globalThis.G;const s=G.State.create(0, { manual: false });let t=0;const log=[];const mark={};
 function tryBuy(){const opts=[];for(const k of ['hold','sail','hull','cannon'])if(s.ship[k]<10)opts.push(['up',k,G.State.upgradeCost(s.ship[k]).gold]);
  
 
@@ -13,4 +13,4 @@ for(;t<mins*60;){G.Sim.tick(s,1);t++; if(t%300===0){let b=null,bg=-1;for(const r
  while(tryBuy());}
 const ups=Object.values(s.ship).reduce((a,b)=>a+b,0);
 console.log(log.filter((l,i)=>i<25||l.includes('EXP')&&i<40).join('\n'));console.log('... actions',log.length,'ship',JSON.stringify(s.ship),'crew',JSON.stringify(s.crew),'sup',s.supplies,'gold',Math.round(s.gold),'g/min',(G.Trade.estimate(s).goldPerSec*60).toFixed(0));
-const o=G.State.create(0);console.log('offline 8h from start:',JSON.stringify(G.Sim.applyOffline(o,8*3600)));
+const o=G.State.create(0, { manual: false });console.log('offline 8h from start:',JSON.stringify(G.Sim.applyOffline(o,8*3600)));

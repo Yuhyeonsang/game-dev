@@ -19,7 +19,13 @@ G.Quest = {
   // 지금 보여 줄 목표: { i, n, text, tab, reward|null, ready }
   current(s) {
     const i = s.quest || 0, n = this.list.length;
-    if (i < n) { const q = this.list[i]; return { i, n, text: q.text, tab: q.tab, reward: q.reward, ready: q.done(s) }; }
+    if (i < n) {
+      const q = this.list[i];
+      if (q.id === 'route' && s.settings?.manual) {
+        return { i, n, text: '지도에서 목적지를 골라 출항하고 입항하기', tab: 'map', reward: q.reward, ready: s.docks > 0 || q.done(s) };
+      }
+      return { i, n, text: q.text, tab: q.tab, reward: q.reward, ready: q.done(s) };
+    }
     const lv = G.Exp.maxLv(s, 'pirate_sea'), cleared = (s.zoneLv || {}).pirate_sea || 0;
     if (cleared >= G.BAL.exp.threat.max) return null; // 전부 제압
     return { i, n, text: `위험도 ${lv} 제압 (근해 항로 안전도 +${Math.round(G.State.safetyGain(lv) * 100)}%)`, tab: 'voyage', reward: null, ready: false };

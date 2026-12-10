@@ -56,9 +56,22 @@ G.Render = {
   },
 
   // ── 원정 아레나 좌표 변환 ──
+  // 넓은 전장(2026-12-10): 화면은 viewW×viewH만 보여 주고, 카메라 X.cam이 내 배를 느슨하게 따라감
   arenaFit(X) {
-    const sc = Math.min(this.w / X.W, this.h / X.H);
-    return { sc, ox: (this.w - X.W * sc) / 2, oy: (this.h - X.H * sc) / 2 };
+    const E = G.BAL.exp, vw = Math.min(X.W, E.viewW || X.W), vh = Math.min(X.H, E.viewH || X.H);
+    const sc = Math.min(this.w / vw, this.h / vh), sw = this.w / sc, sh = this.h / sc; // sw·sh = 화면에 실제로 보이는 전장 크기
+    const C = X.cam || { x: X.p.x, y: X.p.y };
+    const cx = sw >= X.W ? X.W / 2 : Math.max(sw / 2, Math.min(X.W - sw / 2, C.x)), cy = sh >= X.H ? X.H / 2 : Math.max(sh / 2, Math.min(X.H - sh / 2, C.y));
+    return { sc, ox: this.w / 2 - cx * sc, oy: this.h / 2 - cy * sc, sw, sh, cx, cy };
+  },
+  followCam(X, dt) {
+    const K = G.BAL.exp.cam, P = X.p;
+    if (!X.cam) X.cam = { x: P.x, y: P.y, tx: P.x, ty: P.y };
+    const lx = P.x + (P.vx || 0) * K.lead, ly = P.y + (P.vy || 0) * K.lead; // 진행 방향 앞쪽을 조금 더 보여 줌
+    const C = X.cam;
+    if (lx > C.tx + K.deadX) C.tx = lx - K.deadX; else if (lx < C.tx - K.deadX) C.tx = lx + K.deadX;
+    if (ly > C.ty + K.deadY) C.ty = ly - K.deadY; else if (ly < C.ty - K.deadY) C.ty = ly + K.deadY;
+    const a = 1 - Math.exp(-K.ease * dt); C.x += (C.tx - C.x) * a; C.y += (C.ty - C.y) * a;
   },
 
   draw(s, view, time) {
@@ -693,6 +706,7 @@ G.Render = {
 
   // ───────────────────────── 원정 화면 ─────────────────────────
   drawExp(c, s, view, time) {
+    const X0 = s.exp; if (X0) { const dt = Math.min(0.1, Math.max(0, time - (X0._camT == null ? time : X0._camT))); X0._camT = time; if (!view.paused) this.followCam(X0, dt); }
     const X = s.exp, P = X.p, E = G.BAL.exp, f = this.arenaFit(X), Wd = X.wind;
     c.fillStyle = '#05101a'; c.fillRect(0, 0, this.w, this.h);
     c.save();
@@ -963,6 +977,16 @@ G.Render = {
       c.fillStyle = fg; c.fillRect(0, 0, X.W, X.H);
     }
     c.restore();
+
+    // 화면 밖 적: 가장자리에 방향 화살표 (기함은 크게·빨갛게)
+    for (const e of X.enemies) {
+      const sx = f.ox + e.x * f.sc, sy = f.oy + e.y * f.sc, m = 18;
+      if (sx > -4 && sx < this.w + 4 && sy > 40 && sy < this.h + 4) continue;
+      const ax = Math.max(m, Math.min(this.w - m, sx)), ay = Math.max(m + 44, Math.min(this.h - m - 70, sy)), ang = Math.atan2(sy - ay, sx - ax), big = e.kind === 'flagship';
+      c.save(); c.translate(ax, ay); c.rotate(ang); c.globalAlpha = 0.85;
+      c.fillStyle = big ? '#ff6b5a' : '#ffd27a'; const r = big ? 11 : 7;
+      c.beginPath(); c.moveTo(r, 0); c.lineTo(-r * 0.7, -r * 0.75); c.lineTo(-r * 0.7, r * 0.75); c.closePath(); c.fill(); c.restore();
+    }
 
     // 위기 표시: 내구도 30% 이하면 화면 가장자리가 붉게 맥박, 맞은 직후엔 잠깐 번쩍
     const low = P.hp / P.maxHp, hitK = Math.max(0, X.shake || 0) / 0.35;

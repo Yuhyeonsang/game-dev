@@ -57,12 +57,13 @@ test('넓은 지도: 구역은 해적 해역 제압으로 열리고, 잠긴 항�
 });
 
 test('항로: 직접 연결 / 경유 최단 경로', () => {
+  G.Trade._noSeason = true; // 계절(태풍철)은 실제 시각 따라 바뀌므로 끔
   const a = G.Routes.path('ningbo', 'nagasaki');
   assert(a.days === 4 && a.nodes.length === 2);
   const b = G.Routes.path('malacca', 'nagasaki'); // 말라카 → 취안저우 → 나가사키(5) = 13
   assert(b.days === 13 && b.nodes.join() === 'malacca,quanzhou,nagasaki', JSON.stringify(b));
   assert(!G.Routes.validRoute(['ningbo']) && !G.Routes.validRoute(['ningbo', 'ningbo']));
-  assert(G.Routes.validRoute(['malacca', 'nagasaki', 'ningbo']));
+  assert(G.Routes.validRoute(['malacca', 'nagasaki', 'ningbo'])); G.Trade._noSeason = false;
 });
 
 test('시세 표시: 닝보 비단 = 싼 곳, 나가사키 비단 = 비싼 곳', () => {

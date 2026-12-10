@@ -28,6 +28,8 @@ G.Exp = {
     if (!Z || s.exp) return null;
     lv = Math.max(1, Math.min(this.maxLv(s, zoneId), Math.floor(lv) || this.maxLv(s, zoneId)));
     const A = Z.arena, w0 = A.wind ? A.wind.ang : -Math.PI / 2;
+    const kx = E.arenaW / (E.viewW || E.arenaW), ky = E.arenaH / (E.viewH || E.arenaH), kr = 1 + (Math.min(kx, ky) - 1) * 0.3; // 지형을 넓힌 전장에 맞춰 늘림 (크기는 조금만)
+    const sc = o => Object.assign({}, o, { x: o.x * kx, y: o.y * ky }, o.r != null ? { r: o.r * kr } : {}, o.w != null ? { w: o.w * kx, h: o.h * ky } : {});
     s.exp = {
       zone: zoneId, lv, mul: this.lvMul(lv), autoSail: !!(s.settings && s.settings.autoSail), t: 0, W: E.arenaW, H: E.arenaH,
       p: {
@@ -41,9 +43,9 @@ G.Exp = {
       },
       wind: { ang: w0, from: w0, to: w0, bt: E.wind.blend, next: E.wind.every[0] },
       enemies: [], balls: [], fx: [],
-      reefs: A.reefs.map(r => Object.assign({}, r)).concat((A.lands || []).map(r => Object.assign({ land: true }, r))),
-      currents: A.currents.map(c => Object.assign({}, c)),
-      swells: (A.swells || []).map(c => Object.assign({}, c)),
+      reefs: A.reefs.map(sc).concat((A.lands || []).map(r => Object.assign({ land: true }, sc(r)))),
+      currents: A.currents.map(sc),
+      swells: (A.swells || []).map(sc),
       nextWave: 2, flagSpawned: false, flagDown: false, nextId: 1,
       loot: { gold: 0, supplies: 0 }, kills: 0, done: null, hurt: 0, shake: 0,
       barrels: [], nextBarrel: E.barrel.every[0],
@@ -102,6 +104,14 @@ G.Exp = {
     const from = ang + Math.PI; // 불어오는 방향
     const i = ((Math.round(from / (Math.PI / 4)) % 8) + 8) % 8;
     return names[i] + '풍';
+  },
+
+  // 넓은 전장: 내 배가 보는 화면 바로 바깥(위쪽, 위가 막혔으면 아래쪽)에서 등장. u = 0~1 가로 위치
+  edgeSpawn(X, u, out) {
+    const E = G.BAL.exp, vw = E.viewW || X.W, vh = E.viewH || X.H, P = X.p;
+    const x = Math.max(40, Math.min(X.W - 40, P.x - vw / 2 + 40 + u * (vw - 80)));
+    const up = P.y - vh * 0.62;
+    return [x, up >= -out ? up : Math.min(X.H + out, P.y + vh * 0.62)];
   },
 
   spawn(s, kind, x, y) {
@@ -421,12 +431,12 @@ G.Exp = {
     if (X.t >= X.nextWave && X.t < E.duration - 10 && !(X.flagSpawned && E.noWavesWithFlag)) { // 기함이 나오면 증원 중단 (보스전 집중)
       const want = Math.min(E.maxAlive - X.enemies.length, 1 + Math.floor(X.t / E.waveGrowSec));
       const RD = E.raider;
-      for (let i = 0; i < want; i++) this.spawn(s, X.lv >= RD.minLv && R() < RD.chance ? 'raider' : 'sloop', 40 + R() * (X.W - 80), -20);
+      for (let i = 0; i < want; i++) this.spawn(s, X.lv >= RD.minLv && R() < RD.chance ? 'raider' : 'sloop', ...this.edgeSpawn(X, R(), 20));
       X.nextWave = X.t + E.waveEvery;
     }
     if (!X.flagSpawned && (X.t >= E.flagshipAt || X.kills >= E.flagshipKills)) {
       X.flagSpawned = true;
-      this.spawn(s, 'flagship', X.W / 2, -40);
+      this.spawn(s, 'flagship', ...this.edgeSpawn(X, 0.5, 40));
       X.fx.push({ type: 'banner', horn: true, text: '해적 기함 출현!', t: 0, life: 2 });
     }
 

@@ -39,6 +39,26 @@ G.Market = (() => {
     return s.settings?.manual === true && V?.docked === true && !V.sailing && G.Sim.dockPort(s) === port;
   }
 
+  function merchant(s, port, shop) {
+    const p = own(G.DATA.portById, port) && G.DATA.portById[port];
+    const type = p && p.shops.find(x => x.id === shop);
+    if (!type) return null;
+    const i = G.DATA.shops.indexOf(type);
+    const names = G.DATA.nationById[p.nation].names;
+    const visits = s.shopTrust[port + '.' + shop]?.visits || 0;
+    return { ...type, person: names[(G.DATA.ports.indexOf(p) + i) % names.length], visits,
+      discount: visits >= 4 ? 7 : visits >= 2 ? 5 : 3 };
+  }
+
+  function haggleTerms(s, port, shop) {
+    const style = merchant(s, port, shop)?.style;
+    const rep = s.rep[port], cap = rep < 30 ? 2 : rep < 70 ? 4 : 6;
+    if (style === '꼼꼼형') return { min: 3, total: 60, cap: Math.max(2, cap - 2) };
+    if (style === '수량 중시형') return { min: 5, total: 60, cap: cap + 2 };
+    if (style === '과감형') return { min: 4, total: 60, cap: cap + 2, noCounter: true };
+    return { min: 10, total: 150, cap };
+  }
+
   function rareMul(s, key, slot) {
     const saved = s.rare[key];
     if (saved && saved.slot === slot) return saved.mul;
@@ -95,15 +115,21 @@ G.Market = (() => {
     });
   }
 
-  function pricing(s, port, good, side, qty, now) {
-    if (!valid(port, good) || (side !== 'buy' && side !== 'sell')) {
+  function pricing(s, port, good, side, qty, now, shop = null) {
+    const seller = shop === null ? null : merchant(s, port, shop);
+    if (!valid(port, good) || (side !== 'buy' && side !== 'sell') ||
+      (shop !== null && (!seller || G.DATA.goodById[good].shop !== shop))) {
       return { quote: { unit: null, total: null, maxQty: 0 } };
     }
     const m = market(s, port, good, now);
     const buy = side === 'buy';
     const stock = canStock(port, good) ? Math.max(0, Math.floor(STOCK - m.stockUsed + 1e-9)) : 0;
     const limit = buy ? Math.min(stock, Math.floor(api.holdFree(s) / weight(good))) : (s.hold?.[good]?.qty || 0);
-    const totalAt = buy ? n => curve(m.base, m.stockUsed, STOCK, n, 1) : n => saleTotal(m, n);
+    const discount = buy ? seller?.discount || 0 : 0;
+    const totalAt = buy ? n => {
+      const total = curve(m.base, m.stockUsed, STOCK, n, 1);
+      return total - Math.floor(total * discount / 100);
+    } : n => saleTotal(m, n);
     let maxQty = limit;
     if (buy) {
       let low = 0;
@@ -113,10 +139,11 @@ G.Market = (() => {
         else maxQty = mid - 1;
       }
     }
-    const unit = buy ? m.base * (1 + 0.20 * m.stockUsed / STOCK) : sellUnit(s, port, good, m);
-    const version = [m.slot, m.rev, m.stockUsed, m.sold, m.base, m.mul, m.friend, m.fixed, m.favored, m.newsMul].join('|');
+    const unit = buy ? m.base * (1 + 0.20 * m.stockUsed / STOCK) * (1 - discount / 100) : sellUnit(s, port, good, m);
+    const version = [m.slot, m.rev, m.stockUsed, m.sold, m.base, m.mul, m.friend, m.fixed, m.favored, m.newsMul,
+      ...(shop ? [shop, discount] : [])].join('|');
     const total = quantity(qty) && qty <= limit ? totalAt(qty) : null;
-    return { m, quote: { port, good, side, qty, unit, total, maxQty, stock, version, rareMul: m.mul } };
+    return { m, quote: { port, good, side, qty, unit, total, maxQty, stock, version, rareMul: m.mul, shop } };
   }
 
   function offerQuote(q, pct, expiresAt) {
@@ -135,17 +162,18 @@ G.Market = (() => {
     delete h.pending;
   }
 
-  function trade(s, port, good, side, qty, adj, now = api.now(), delegated = false) {
+  function trade(s, port, good, side, qty, adj, now = api.now(), delegated = false, shop = null) {
     if (delegated && api.isRestricted(port, good)) return failure('restricted');
     if (!delegated && !atMarket(s, port)) return failure('not-docked');
     if (!quantity(qty)) return failure('invalid-qty');
-    const { m, quote: q } = pricing(s, port, good, side, qty, now);
+    const { m, quote: q } = pricing(s, port, good, side, qty, now, shop);
     if (!m) return failure('invalid-market');
     let total = q.total;
     const useOffer = adj !== 0;
     if (useOffer) {
       const pct = typeof adj === 'object' && adj !== null ? adj.pct : adj;
       const h = s.haggles[port], p = h?.pending;
+      if (p && (p.shop ?? null) !== shop) return failure('invalid-offer', { quote: q });
       if (!p || now >= p.expiresAt || p.good !== good || p.side !== side || p.qty !== qty || p.pct !== pct) {
         if (h) delete h.pending;
         return failure('invalid-offer', { quote: q });
@@ -196,6 +224,13 @@ G.Market = (() => {
       entry.sold = { good, qty, revenue, profit, cost, total };
       entry.gain = profit;
       if (!delegated) {
+        const source = s.cargoSources[good], key = port + '.' + shop;
+        const trust = s.shopTrust[key];
+        if (shop && qty >= 5 && source && source !== port && !api.isRestricted(port, good)
+          && (trust?.slot ?? -1) < m.slot && (trust?.visits || 0) < 4) {
+          s.shopTrust[key] = { visits: (trust?.visits || 0) + 1, slot: m.slot };
+          entry.shopTrust = s.shopTrust[key].visits;
+        }
         const delivered = G.Trade.contractDeliver(s, port, good, qty);
         if (delivered) entry.contract = delivered;
         const last = s.voyage.lastTrip;
@@ -238,6 +273,7 @@ G.Market = (() => {
       s.tutorial = { step: 0, skip: false };
       s.marketSeed = s.seed >>> 0;
       s.cargoSources = {};
+      s.shopTrust = {};
       G.Fleet.init(s);
     },
 
@@ -274,13 +310,17 @@ G.Market = (() => {
       }
       return V.inspection;
     },
+    merchant,
+    haggleTerms,
     canHaggle(s, q) {
-      return !!q && atMarket(s, q.port) && q.qty >= 10 && q.qty <= q.maxQty && q.total >= 150
+      if (!q || !atMarket(s, q.port)) return false;
+      const terms = haggleTerms(s, q.port, q.shop);
+      return q.qty >= terms.min && q.qty <= q.maxQty && q.total >= terms.total
         && (s.haggles[q.port]?.slot ?? -1) < slotOf(this.now());
     },
-    quote(s, port, good, side, qty) { return pricing(s, port, good, side, qty, this.now()).quote; },
-    buy(s, port, good, qty, adj = 0) { return trade(s, port, good, 'buy', qty, adj); },
-    sell(s, port, good, qty, adj = 0) { return trade(s, port, good, 'sell', qty, adj); },
+    quote(s, port, good, side, qty, shop = null) { return pricing(s, port, good, side, qty, this.now(), shop).quote; },
+    buy(s, port, good, qty, adj = 0, shop = null) { return trade(s, port, good, 'buy', qty, adj, this.now(), false, shop); },
+    sell(s, port, good, qty, adj = 0, shop = null) { return trade(s, port, good, 'sell', qty, adj, this.now(), false, shop); },
 
     observe(s, port, now = this.now()) {
       if (!own(G.DATA.portById, port)) return;
@@ -381,31 +421,33 @@ G.Market = (() => {
       });
     },
 
-    haggle(s, port, good, side, qty, pct) {
+    haggle(s, port, good, side, qty, pct, shop = null) {
       const now = this.now();
-      const q = pricing(s, port, good, side, qty, now).quote;
+      const q = pricing(s, port, good, side, qty, now, shop).quote;
       const reject = reason => ({ result: 'reject', pct: 0, quote: q, reason });
-      if (!atMarket(s, port) || ![2, 4, 6, 8].includes(pct) || qty < 10 || qty > q.maxQty || !(q.total >= 150)) return reject('ineligible');
+      const { min, total, cap: limit, noCounter } = haggleTerms(s, port, shop);
+      if (!atMarket(s, port) || ![2, 4, 6, 8].includes(pct) || qty < min || qty > q.maxQty || !(q.total >= total)) return reject('ineligible');
       const slot = slotOf(now), h = s.haggles[port] || { slot: -1, gains: [] };
       if (h.slot >= slot) return reject('cooldown');
       h.slot = slot;
       delete h.pending;
       s.haggles[port] = h;
-      const rep = s.rep[port], limit = rep < 30 ? 2 : rep < 70 ? 4 : 6;
-      if (pct >= limit + 4) {
+      const rep = s.rep[port];
+      if (pct >= limit + 4 || (noCounter && pct > limit)) {
         s.rep[port] = Math.max(0, rep - 5);
         return reject('over-limit');
       }
       const counter = pct > limit;
       const agreed = counter ? limit - 2 : pct;
       const expiresAt = now + OFFER;
-      h.pending = { good, side, qty, pct: agreed, version: q.version, maxQty: q.maxQty, baseTotal: q.total, expiresAt, refreshed: false };
+      h.pending = { good, side, qty, shop, pct: agreed, version: q.version, maxQty: q.maxQty, baseTotal: q.total, expiresAt, refreshed: false };
       // 0% 역제안은 숫자 0(즉시 거래) 대신 반환된 quote를 adj로 전달해 체결한다.
       return { result: counter ? 'counter' : 'accept', pct: agreed, quote: offerQuote(q, agreed, expiresAt) };
     },
 
     clean(s) {
       const rawFleet = G.Fleet.snapshot(s);
+      const rawTrust = s.shopTrust;
       const raw = { sources: s.cargoSources, hold: s.hold, ledger: s.ledger, rep: s.rep, market: s.market, rare: s.rare, haggles: s.haggles, tutorial: s.tutorial, seed: s.marketSeed };
       const V = s.voyage, manual = s.settings.manual;
       this.init(s);
@@ -434,6 +476,13 @@ G.Market = (() => {
       }
       const now = this.now(), slot = slotOf(now);
       for (const { id: port } of G.DATA.ports) {
+        for (const { id } of G.DATA.portById[port].shops) {
+          const key = port + '.' + id, trust = rawTrust?.[key];
+          if (trust && Number.isSafeInteger(trust.slot) && trust.slot >= 0 && trust.slot <= slot
+            && Number.isInteger(trust.visits) && trust.visits >= 1 && trust.visits <= 4) {
+            s.shopTrust[key] = { visits: trust.visits, slot: trust.slot };
+          }
+        }
         s.rep[port] = Math.min(100, Math.floor(nonnegative(raw.rep?.[port], 50)));
         const seen = raw.ledger?.[port], prices = {};
         for (const { id: good } of G.DATA.goods) {
@@ -459,11 +508,17 @@ G.Market = (() => {
         const gains = Array.isArray(h.gains) ? h.gains.filter(x => x && Number.isFinite(x.t) && x.t > now - DAY && x.t <= now && [1, 2].includes(x.gain)).slice(-6) : [];
         const p = h.pending;
         s.haggles[port] = { slot: h.slot, gains };
-        if (p && valid(port, p.good) && ['buy', 'sell'].includes(p.side) && quantity(p.qty) && p.qty >= 10
-          && [0, 2, 4, 6].includes(p.pct) && typeof p.version === 'string' && p.version.length <= 512
-          && quantity(p.maxQty) && nonnegative(p.baseTotal) >= 150 && p.expiresAt > now && p.expiresAt <= now + OFFER) {
+        const shop = p?.shop ?? null;
+        const terms = haggleTerms(s, port, shop);
+        if (p && valid(port, p.good) && ['buy', 'sell'].includes(p.side) && quantity(p.qty)
+          && (shop === null || (merchant(s, port, shop) && G.DATA.goodById[p.good].shop === shop))
+          && p.qty >= terms.min
+          && (shop === null ? [0, 2, 4, 6] : [0, 2, 4, 6, 8]).includes(p.pct)
+          && typeof p.version === 'string' && p.version.length <= 512
+          && quantity(p.maxQty) && p.qty <= p.maxQty && nonnegative(p.baseTotal) >= terms.total
+          && p.expiresAt > now && p.expiresAt <= now + OFFER) {
           const { good, side, qty, pct, version, maxQty, baseTotal, expiresAt } = p;
-          s.haggles[port].pending = { good, side, qty, pct, version, maxQty, baseTotal, expiresAt, refreshed: p.refreshed === true };
+          s.haggles[port].pending = { good, side, qty, shop, pct, version, maxQty, baseTotal, expiresAt, refreshed: p.refreshed === true };
         }
       }
       if (!manual) return;

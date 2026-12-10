@@ -6,7 +6,7 @@ G.Deck = {
     { x: 45, y: 62, height: 24, label: '🧭 지도', action: 'scene', arg: 'map' },
     { x: 104, y: 31, height: 23, label: '🚪 함대/동료', action: 'deck-tab', arg: 'crew' },
     { x: 175, y: 62, height: 14, label: '⚒ 함선 강화', action: 'deck-tab', arg: 'ship' },
-    { x: 241, y: 89, height: 12, label: '📦 교역소', action: 'market-open' },
+    { x: 241, y: 89, height: 12, label: '📦 중계상', action: 'market-open' },
   ],
 
   start: [148, 84],
@@ -30,10 +30,12 @@ G.Deck = {
 
     const { project, unproject } = this.layout;
     const [sx, sy] = project(p.x, p.y);
-    const [x, y] = unproject(sx + dx * 95 * dt, sy + dy * 95 * dt);
+    const speed = this.walkSpeed ? this.walkSpeed * this.layout.scale : 95;
+    const [x, y] = unproject(sx + dx * speed * dt, sy + dy * speed * dt);
     const [left, right, top, bottom] = this.bounds;
-    p.x = Math.max(left, Math.min(right, x));
-    p.y = Math.max(top, Math.min(bottom, y));
+    const next = [Math.max(left, Math.min(right, x)), Math.max(top, Math.min(bottom, y))];
+    if (!this.blocks?.(next[0], p.y)) p.x = next[0];
+    if (!this.blocks?.(p.x, next[1])) p.y = next[1];
     const [nextX, nextY] = project(p.x, p.y);
     const moveX = nextX - sx, moveY = nextY - sy;
     p.walking = Math.hypot(moveX, moveY) > 1e-6;

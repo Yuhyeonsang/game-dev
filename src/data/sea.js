@@ -42,6 +42,47 @@ G.DATA = {
     { id: 'nutmeg', name: '반다 육두구', icon: '🌰', base: 38, w: 1, grade: 'rare', expansion: true },
     { id: 'benzoin', name: '수마트라 안식향', icon: '🌿', base: 22, w: 1, grade: 'fine', expansion: true },
     { id: 'sapphire', name: '사파이어', icon: '💎', base: 68, w: 1, grade: 'rare', expansion: true },
+    { id: 'ming_jacket', name: '명주 적삼', icon: '👘', base: 25, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'joseon_robe', name: '모시 도포', icon: '👘', base: 31, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'indigo_kimono', name: '쪽빛 기모노', icon: '👘', base: 34, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'batik', name: '바틱 옷감옷', icon: '👘', base: 28, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'siam_sash', name: '시암 허리띠', icon: '👘', base: 17, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'brocade', name: '금실 비단', icon: '🧵', base: 51, w: 1, grade: 'fine', shop: 'cloth', expansion: true },
+    { id: 'abaca', name: '아바카 섬유', icon: '🧵', base: 11, w: 2, grade: 'common', shop: 'cloth', expansion: true },
+    { id: 'chintz', name: '꽃무늬 면포', icon: '🧵', base: 24, w: 1, grade: 'fine', shop: 'cloth', expansion: true },
+    { id: 'indigo_cloth', name: '쪽빛 면포', icon: '🧵', base: 19, w: 1, grade: 'fine', shop: 'cloth', expansion: true },
+    { id: 'hoi_silk', name: '호이안 생사', icon: '🧵', base: 23, w: 1, grade: 'fine', shop: 'cloth', expansion: true },
+    { id: 'mace', name: '육두구 꽃껍질', icon: '🌶️', base: 35, w: 1, grade: 'rare', shop: 'spice', expansion: true },
+    { id: 'cardamom', name: '카다멈', icon: '🌶️', base: 29, w: 1, grade: 'fine', shop: 'spice', expansion: true },
+    { id: 'long_pepper', name: '긴후추', icon: '🌶️', base: 21, w: 1, grade: 'fine', shop: 'spice', expansion: true },
+    { id: 'star_anise', name: '팔각', icon: '🌶️', base: 17, w: 1, grade: 'common', shop: 'spice', expansion: true },
+    { id: 'ginger', name: '생강', icon: '🌶️', base: 11, w: 1, grade: 'common', shop: 'spice', expansion: true },
+    { id: 'celadon', name: '청자', icon: '🏺', base: 36, w: 2, grade: 'fine', shop: 'craft', expansion: true },
+    { id: 'blue_white', name: '청화백자', icon: '🏺', base: 39, w: 2, grade: 'fine', shop: 'craft', expansion: true },
+    { id: 'raku_bowl', name: '라쿠 찻사발', icon: '🏺', base: 26, w: 1, grade: 'fine', shop: 'craft', expansion: true },
+    { id: 'mother_pearl_box', name: '나전함', icon: '🏺', base: 43, w: 1, grade: 'fine', shop: 'craft', expansion: true },
+    { id: 'woven_basket', name: '등나무 바구니', icon: '🏺', base: 14, w: 2, grade: 'common', shop: 'craft', expansion: true },
+    { id: 'matcha', name: '말차', icon: '🍵', base: 22, w: 1, grade: 'fine', shop: 'food', expansion: true },
+    { id: 'oolong', name: '우롱차', icon: '🍵', base: 18, w: 1, grade: 'fine', shop: 'food', expansion: true },
+    { id: 'soy_paste', name: '된장', icon: '🍵', base: 10, w: 2, grade: 'common', shop: 'food', expansion: true },
+    { id: 'coconut_sugar', name: '야자당', icon: '🍵', base: 13, w: 2, grade: 'common', shop: 'food', expansion: true },
+    { id: 'jasmine_rice', name: '향미', icon: '🍵', base: 12, w: 2, grade: 'common', shop: 'food', expansion: true },
+    { id: 'salt', name: '천일염', icon: '🍵', base: 8, w: 2, grade: 'common', shop: 'food', expansion: true },
+    { id: 'licorice', name: '감초', icon: '🌿', base: 15, w: 1, grade: 'common', shop: 'medicine', expansion: true },
+    { id: 'angelica', name: '당귀', icon: '🌿', base: 19, w: 1, grade: 'common', shop: 'medicine', expansion: true },
+    { id: 'agarwood', name: '침향', icon: '🌿', base: 46, w: 1, grade: 'rare', shop: 'medicine', expansion: true },
+    { id: 'aloe', name: '노회', icon: '🌿', base: 17, w: 1, grade: 'common', shop: 'medicine', expansion: true },
+    { id: 'copper', name: '구리괴', icon: '⚒️', base: 23, w: 2, grade: 'common', shop: 'metal', expansion: true },
+    { id: 'iron_tools', name: '쇠 연장', icon: '⚒️', base: 16, w: 2, grade: 'common', shop: 'metal', expansion: true },
+    { id: 'brass_bowl', name: '놋대접', icon: '⚒️', base: 18, w: 2, grade: 'common', shop: 'metal', expansion: true },
+    { id: 'tin', name: '주석괴', icon: '⚒️', base: 21, w: 2, grade: 'common', shop: 'metal', expansion: true },
+    { id: 'pearls', name: '진주', icon: '💎', base: 61, w: 1, grade: 'rare', shop: 'luxury', expansion: true },
+    { id: 'jade', name: '옥 장식', icon: '💎', base: 57, w: 1, grade: 'rare', shop: 'luxury', expansion: true },
+    { id: 'garnet', name: '석류석', icon: '💎', base: 49, w: 1, grade: 'rare', shop: 'luxury', expansion: true },
+    { id: 'coral_beads', name: '산호 구슬', icon: '💎', base: 40, w: 1, grade: 'fine', shop: 'luxury', expansion: true },
+    { id: 'rope', name: '삼 밧줄', icon: '🧺', base: 12, w: 2, grade: 'common', shop: 'wares', expansion: true },
+    { id: 'cork', name: '코르크 마개', icon: '🧺', base: 10, w: 1, grade: 'common', shop: 'wares', expansion: true },
+    { id: 'rattan', name: '등나무 줄기', icon: '🧺', base: 9, w: 2, grade: 'common', shop: 'wares', expansion: true },
   ],
 
   // ── 넓은 지도 (2026-12-10) ── 실제 지도(경도·위도). x, y(0~1)는 아래 색인에서 geo로 계산
@@ -50,25 +91,25 @@ G.DATA = {
   geo: { lon0: 68, lon1: 146, lat0: 42, lat1: -10 },
   // 산지·중계 공급과 지정 구매처는 항구별로 적용한다.
   commerce: {
-    ningbo: { origin: 'silk porcelain tea silk_robe' },
-    quanzhou: { origin: 'silk porcelain tea silk_robe' },
-    guangzhou: { origin: 'silk porcelain tea silk_robe', rare: { silver: 1.65 }, restricted: ['katana'] },
-    nagasaki: { origin: 'fish metal lacquer kosode katana' },
-    sakai: { origin: 'fish metal lacquer kosode katana' },
-    malacca: { relay: 'pepper clove cotton', rare: { sapphire: 1.55 } },
-    busan: { origin: 'paper fish ramie ginseng', restricted: ['katana'] },
-    naha: { origin: 'sulfur ryukyu_lacquer', relay: 'sappanwood dye' },
-    macau: { relay: 'porcelain', rare: { ginseng: 1.55 } },
-    goa: { origin: 'cotton embroidered_cover' },
-    manila: { origin: 'beeswax', relay: 'silver', rare: { camphor: 1.55, nutmeg: 1.55 } },
-    hoian: { origin: 'incense silk pepper' },
-    ayutthaya: { origin: 'rice sappanwood deerskin' },
-    brunei: { origin: 'resin camphor' },
-    banten: { origin: 'pepper', relay: 'painted_cotton' },
-    ternate: { origin: 'clove', relay: 'nutmeg' },
-    aceh: { origin: 'pepper', relay: 'benzoin' },
-    colombo: { origin: 'cinnamon sapphire' },
-    calicut: { origin: 'cotton pepper painted_cotton' },
+    ningbo: { origin: 'silk porcelain tea silk_robe ming_jacket licorice' },
+    quanzhou: { origin: 'silk porcelain tea silk_robe blue_white oolong' },
+    guangzhou: { origin: 'silk porcelain tea silk_robe brocade star_anise jade', rare: { silver: 1.65 }, restricted: ['katana'] },
+    nagasaki: { origin: 'fish metal lacquer kosode katana matcha copper' },
+    sakai: { origin: 'fish metal lacquer kosode katana indigo_kimono raku_bowl iron_tools' },
+    malacca: { origin: 'ginger tin rattan', relay: 'pepper clove cotton', rare: { sapphire: 1.55 } },
+    busan: { origin: 'paper fish ramie ginseng joseon_robe celadon soy_paste angelica', restricted: ['katana'] },
+    naha: { origin: 'sulfur ryukyu_lacquer mother_pearl_box salt', relay: 'sappanwood dye' },
+    macau: { origin: 'coral_beads cork', relay: 'porcelain', rare: { ginseng: 1.55 } },
+    goa: { origin: 'cotton embroidered_cover indigo_cloth brass_bowl' },
+    manila: { origin: 'beeswax abaca pearls rope', relay: 'silver', rare: { camphor: 1.55, nutmeg: 1.55 } },
+    hoian: { origin: 'incense silk pepper hoi_silk agarwood' },
+    ayutthaya: { origin: 'rice sappanwood deerskin siam_sash jasmine_rice' },
+    brunei: { origin: 'resin camphor woven_basket agarwood rope' },
+    banten: { origin: 'pepper batik coconut_sugar', relay: 'painted_cotton' },
+    ternate: { origin: 'clove mace', relay: 'nutmeg' },
+    aceh: { origin: 'pepper long_pepper rattan', relay: 'benzoin' },
+    colombo: { origin: 'cinnamon sapphire aloe garnet' },
+    calicut: { origin: 'cotton pepper painted_cotton chintz cardamom' },
   },
 
   ports: [
@@ -327,7 +368,33 @@ for (const l of G.DATA.lanes) { // 경유점 포함 꺾은선(0~1 좌표)과 항
   l.pts = ll.map(([lo, la]) => G.DATA.proj(lo, la));
   if (!l.days) { let d = 0; for (let i = 1; i < ll.length; i++) d += Math.hypot(ll[i][0] - ll[i - 1][0], ll[i][1] - ll[i - 1][1]); l.days = Math.max(2, Math.round(d / 3.1)); }
 }
-G.DATA.goodById = {}; for (const g of G.DATA.goods) G.DATA.goodById[g.id] = g;
+G.DATA.shops = [
+  { id: 'clothes', icon: '👘', name: '의류점', style: '꼼꼼형' },
+  { id: 'cloth', icon: '🧵', name: '비단포목점', style: '수량 중시형' },
+  { id: 'spice', icon: '🌶️', name: '향신료상', style: '과감형' },
+  { id: 'craft', icon: '🏺', name: '도자기·공예점', style: '꼼꼼형' },
+  { id: 'food', icon: '🍵', name: '차·식료품점', style: '수량 중시형' },
+  { id: 'medicine', icon: '🌿', name: '약재·인삼상', style: '꼼꼼형' },
+  { id: 'metal', icon: '⚒️', name: '무기·금속상', style: '수량 중시형' },
+  { id: 'luxury', icon: '💎', name: '보석·사치품상', style: '과감형' },
+  { id: 'wares', icon: '🧺', name: '잡화점', style: '과감형' },
+];
+const originalShopGoods = {
+  clothes: 'silk_robe kosode',
+  cloth: 'silk dye cotton ramie embroidered_cover painted_cotton',
+  spice: 'pepper clove cinnamon nutmeg',
+  craft: 'porcelain lacquer ryukyu_lacquer',
+  food: 'rice fish tea',
+  medicine: 'incense ginseng camphor benzoin',
+  metal: 'metal katana sulfur',
+  luxury: 'silver sapphire',
+  wares: 'paper resin sappanwood beeswax deerskin',
+};
+G.DATA.goodById = {};
+for (const g of G.DATA.goods) G.DATA.goodById[g.id] = g;
+for (const [shop, ids] of Object.entries(originalShopGoods)) {
+  for (const id of ids.split(' ')) G.DATA.goodById[id].shop = shop;
+}
 for (const port of G.DATA.ports) {
   const { origin, relay, rare, restricted } = G.DATA.commerce[port.id];
   port.supply = {};
@@ -336,6 +403,8 @@ for (const port of G.DATA.ports) {
   }
   port.rareBuyers = rare || {};
   port.restricted = restricted || [];
+  port.shops = G.DATA.shops.filter(shop =>
+    Object.keys(port.supply).some(id => G.DATA.goodById[id].shop === shop.id));
   for (const g of G.DATA.goods) {
     if (!g.expansion) continue;
     port.price[g.id] = port.rareBuyers[g.id] ??

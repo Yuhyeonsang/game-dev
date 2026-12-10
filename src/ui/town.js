@@ -2,8 +2,9 @@ var G = globalThis.G = globalThis.G || {};
 
 G.Town = {
   navigator: G.Deck.navigator,
-  start: [142, 112],
-  bounds: [10, 278, 57, 160],
+  start: [420, 665],
+  bounds: [34, 806, 75, 708],
+  walkSpeed: 152,
   palettes: {
     // 지붕 색, 깃발 색, 처마 돌출, 지붕 높이, 건물 깊이
     ming: ['#a94136', '#f0bc52', 8, 16, 24],
@@ -22,13 +23,13 @@ G.Town = {
     kotte: ['#935533', '#eda279', 10, 14, 24],
     calicut: ['#744336', '#91bfd6', 11, 22, 22],
   },
-  stations: [
-    { x: 37, y: 56, height: 45, label: '📦 교역소', action: 'market-open' },
-    { x: 108, y: 56, height: 45, label: '🍺 주점', action: 'town-tavern' },
-    { x: 180, y: 56, height: 45, label: '⚒ 조선소', action: 'panel', arg: 'ship' },
-    { x: 250, y: 56, height: 45, label: '📜 계약소', action: 'panel', arg: 'contracts' },
-    { x: 234, y: 105, height: 20, label: '📋 광장 게시판', action: 'panel', arg: 'bulletin' },
-    { x: 142, y: 154, height: 16, label: '⛵ 선착장', action: 'scene', arg: 'sail' },
+  services: [
+    { x: 350, y: 555, height: 56, building: true, label: '📦 중계상', action: 'market-open' },
+    { x: 555, y: 437, height: 56, building: true, label: '🍺 주점', action: 'town-tavern' },
+    { x: 508, y: 607, height: 56, building: true, label: '⚒ 조선소', action: 'panel', arg: 'ship' },
+    { x: 275, y: 437, height: 56, building: true, label: '📜 계약소', action: 'panel', arg: 'contracts' },
+    { x: 481, y: 489, height: 20, label: '📋 광장 게시판', action: 'panel', arg: 'bulletin' },
+    { x: 420, y: 703, height: 16, label: '⛵ 선착장', action: 'scene', arg: 'sail' },
   ],
   residents: [
     { name: '상인', age: 32, look: { hair: 1, body: 3, hat: 0 } },
@@ -43,10 +44,37 @@ G.Town = {
   enter(port) {
     this.port = port;
     G.Deck.enter.call(this);
+    const columns = [340, 500, 180, 660, 90];
+    const shops = G.DATA.portById[port].shops.map((shop, i) => ({
+      x: columns[i % columns.length], y: i < columns.length ? 305 : 167,
+      height: 56, building: true, label: shop.icon + ' ' + shop.name,
+      action: 'market-shop', arg: shop.id,
+    }));
+    this.stations = this.services.concat(shops);
+    this.camera = { p: this.cameraPoint(), cam: null };
   },
 
-  step: G.Deck.step,
-  near: G.Deck.near,
+  cameraPoint() {
+    const { x, y } = this.player;
+    return { x: x + y * .28, y: y * .8 };
+  },
+
+  step(dt) {
+    G.Deck.step.call(this, dt);
+    this.camera.p = this.cameraPoint();
+    G.Render.followCam(this.camera, dt, { lead: 0, deadX: 17, deadY: 12, ease: 7 });
+  },
+
+  blocks(x, y) {
+    return (y > 646 && Math.abs(x - 420) > 31) || this.stations.some(station =>
+      station.building && Math.abs(x - station.x) < 35 && y < station.y && y > station.y - 29);
+  },
+
+  near(station) {
+    if (!station || !this.layout) return false;
+    const dx = this.player.x - station.x, dy = this.player.y - station.y;
+    return Math.hypot(dx + dy * .28, dy * .8) <= 29 && (!station.building || dy >= -4);
+  },
   tap: G.Deck.tap,
   open: G.Deck.open,
   character: G.Deck.character,
@@ -56,8 +84,13 @@ G.Town = {
     if (w <= 0 || h <= 0) return;
     const port = G.DATA.portById[this.port];
     const [roof, flag, eave, rise, depth] = this.palettes[port.nation] || this.palettes.malay;
-    const scale = Math.min(w / 350, Math.max(1, h - 118) / 200);
-    const ox = (w - 337 * scale) / 2, oy = (h - 142 * scale) / 2;
+    const scale = Math.min(1.7, Math.max(w / 510, h / 540, .8));
+    const sw = w / scale, sh = h / scale;
+    const cam = this.camera.cam || this.camera.p;
+    const fit = (position, span, min, max) => span >= max - min ? (min + max) / 2
+      : Math.max(min + span / 2, Math.min(max - span / 2, position));
+    const ox = (sw / 2 - fit(cam.x, sw, 20, 1030)) * scale;
+    const oy = (sh / 2 - fit(cam.y, sh, 0, 640)) * scale;
     const project = (x, y, z = 0) => [ox + (x + y * .28) * scale, oy + (y * .8 - z) * scale];
     const unproject = (x, y) => {
       const v = (y - oy) / (.8 * scale);
@@ -90,47 +123,63 @@ G.Town = {
       c.moveTo(x, y); c.quadraticCurveTo(x + 8, y - 3, x + 19, y);
     }
     c.stroke();
-    polygon('#544b48', [[0, 120], [288, 120], [288, 120, -8], [0, 120, -8]]);
-    ground('#ad9479', 0, 16, 288, 120);
-    for (let y = 56; y < 120; y += 8) {
-      for (let x = 0; x < 288; x += 16) {
-        ground((x / 16 + y / 8) % 3 === 0 ? '#bfa88b' : '#b49b81', x, y, x + 16, y + 8, '#9f8871');
+    polygon('#544b48', [[15, 646], [825, 646], [825, 646, -9], [15, 646, -9]]);
+    ground('#748367', 15, 54, 825, 646, '#4c5c48');
+    ground('#bda485', 370, 93, 470, 646);
+    ground('#a9947e', 237, 408, 605, 516, '#776858');
+    for (const y of [130, 237, 268, 380]) ground('#bda485', 48, y, 785, y + 48);
+    for (let y = 412; y < 516; y += 12) {
+      for (let x = 239; x < 599; x += 20) {
+        ground((x + y) % 3 ? '#bfa88b' : '#b49b81', x, y, x + 20, y + 12, '#9f8871');
       }
     }
-    for (let y = 120; y < 164; y += 6) ground('#ae7950', 2, y, 285, y + 6, '#77543e');
+    for (let y = 646; y < 714; y += 7) ground('#ae7950', 384, y, 456, y + 7, '#77543e');
+    for (const [x, y, label] of [[420, 365, '상점 거리 ↑'], [420, 528, '광장 ↑'], [420, 641, port.name + ' 부두']]) {
+      sign(label, x, y, 0);
+    }
+    for (let y = 90; y <= 620; y += 42) {
+      for (const x of [42, 797]) {
+        const [sx, sy] = project(x, y);
+        c.fillStyle = '#566f50'; c.beginPath();
+        c.ellipse(sx, sy - 8 * scale, 12 * scale, 9 * scale, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#8a9b6c'; c.beginPath();
+        c.ellipse(sx - 3 * scale, sy - 12 * scale, 8 * scale, 5 * scale, 0, 0, Math.PI * 2); c.fill();
+      }
+    }
 
-    for (const station of this.stations.slice(0, 4)) {
-      const { x, y } = station, a = x - 24, b = x + 24, back = y - depth, wall = 25;
+    const items = this.stations.filter(station => station.building).map(station => ({ y: station.y, paint: () => {
+      const { x, y } = station, a = x - 32, b = x + 32, back = y - depth, wall = 30;
       const ridge = (back + y) / 2;
       polygon('#a88a69', [[b, back], [b, y], [b, y, wall], [b, back, wall]], '#6e503c');
       polygon('#e1c5a0', [[a, y], [b, y], [b, y, wall], [a, y, wall]], '#6e503c');
       polygon('#684836', [[x - 6, y], [x + 6, y], [x + 6, y, 15], [x - 6, y, 15]]);
       polygon(roof, [[a, back, wall], [b, back, wall], [b + eave / 2, ridge, wall + rise], [a - eave / 2, ridge, wall + rise]], '#48352f');
       polygon(roof, [[a - eave, y + 2, wall], [b + eave, y + 2, wall], [b + eave / 2, ridge, wall + rise], [a - eave / 2, ridge, wall + rise]], '#48352f');
-      sign(station.label.slice(station.label.indexOf(' ') + 1), x, y, wall - 1);
+      sign(station.label, x, y, wall - 1);
+    } }));
+    for (const x of [360, 480]) {
+      polygon('#614334', [[x, 627], [x + 2, 627], [x + 2, 627, 54], [x, 627, 54]]);
+      polygon(flag, [[x + 2, 627, 54], [x + 25, 627, 53 + Math.sin(t * 2)], [x + 20, 627, 44], [x + 2, 627, 43]]);
     }
-    polygon('#614334', [[11, 55], [13, 55], [13, 55, 61], [11, 55, 61]]);
-    polygon(flag, [[13, 55, 61], [34, 55, 60 + Math.sin(t * 2)], [30, 55, 51], [13, 55, 50]]);
-    sign(port.name, 145, 15, 28);
 
     // 계류선의 선체, 갑판, 돛과 부두로 이어지는 발판
-    const hull = [[85, 177], [96, 166], [182, 166], [202, 177], [188, 188], [95, 188]];
+    const hull = [[363, 734], [374, 720], [460, 720], [480, 734], [466, 749], [373, 749]];
     polygon('#503328', hull.map(([x, y]) => [x, y + 5]), '#3a2925');
     polygon('#c28b52', hull, '#55392b');
-    ground('#d4a26b', 130, 158, 153, 175, '#734e37');
-    polygon('#704c33', [[162, 182], [164, 182], [164, 182, 43], [162, 182, 43]]);
-    polygon('#efe0b7', [[164, 182, 42], [185, 182, 14], [164, 182, 14]], '#9e835d');
+    ground('#d4a26b', 406, 711, 432, 729, '#734e37');
+    polygon('#704c33', [[438, 736], [440, 736], [440, 736, 43], [438, 736, 43]]);
+    polygon('#efe0b7', [[440, 736, 42], [461, 736, 14], [440, 736, 14]], '#9e835d');
 
-    const board = this.stations[4];
-    const items = [{ y: board.y, paint: () => {
+    const board = this.services[4];
+    items.push({ y: board.y, paint: () => {
       for (const x of [board.x - 16, board.x + 14]) {
         polygon('#674837', [[x, board.y], [x + 2, board.y], [x + 2, board.y, 23], [x, board.y, 23]]);
       }
       sign('게시판', board.x, board.y, 16);
-    } }];
+    } });
     this.residents.forEach((resident, i) => {
       const phase = t * .42 + i * 2;
-      const x = 56 + i * 75 + Math.sin(phase) * 22, y = 84 + Math.cos(phase) * 9;
+      const x = 315 + i * 112 + Math.sin(phase) * 22, y = 469 + Math.cos(phase) * 9;
       const dx = Math.cos(phase) * 22 - Math.sin(phase) * 9 * .28, dy = -Math.sin(phase) * 9 * .8;
       const yaw = Math.atan2(dx + dy, dy - dx);
       items.push({ y, paint: () => this.character(c, resident, x, y, yaw, true, Math.floor(t * 4), '#b2d0c1') });

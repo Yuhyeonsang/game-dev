@@ -75,8 +75,8 @@ G.Render = {
     const cx = sw >= X.W ? X.W / 2 : Math.max(sw / 2, Math.min(X.W - sw / 2, C.x)), cy = sh >= X.H ? X.H / 2 : Math.max(sh / 2, Math.min(X.H - sh / 2, C.y));
     return { sc, ox: this.w / 2 - cx * sc, oy: this.h / 2 - cy * sc, sw, sh, cx, cy };
   },
-  followCam(X, dt) {
-    const K = G.BAL.exp.cam, P = X.p;
+  followCam(X, dt, K = G.BAL.exp.cam) {
+    const P = X.p;
     if (!X.cam) X.cam = { x: P.x, y: P.y, tx: P.x, ty: P.y };
     const lx = P.x + (P.vx || 0) * K.lead, ly = P.y + (P.vy || 0) * K.lead; // 진행 방향 앞쪽을 조금 더 보여 줌
     const C = X.cam;

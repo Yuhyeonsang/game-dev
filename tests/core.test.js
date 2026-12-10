@@ -1006,16 +1006,22 @@ marketTest('위임 오프라인: 시각순 처리, 8시간 상한과 저장 후 
 marketTest('품목 확대: 신규 기준가·무게, 공급 유형, 희귀 지정 구매처 데이터', ({ M, create }) => {
   const s = create();
   const goods = G.DATA.goods.filter(g => g.expansion);
-  assert(goods.length === 18 && new Set(G.DATA.goods.map(g => g.id)).size === 32);
+  assert(G.DATA.goods.length >= 60 && G.DATA.goods.length <= 80);
+  assert(new Set(G.DATA.goods.map(g => g.id)).size === G.DATA.goods.length);
   const prices = { tea: 10, silk_robe: 30, lacquer: 26, kosode: 30, katana: 35, ramie: 12,
     ginseng: 42, sulfur: 10, ryukyu_lacquer: 28, sappanwood: 12, embroidered_cover: 29, beeswax: 10,
     deerskin: 18, camphor: 36, painted_cotton: 20, nutmeg: 38, benzoin: 22, sapphire: 68 };
+  for (const [id, price] of Object.entries(prices)) {
+    const g = G.DATA.goodById[id];
+    assert(g.expansion && g.base === price && g.w === (['sappanwood', 'deerskin'].includes(id) ? 2 : 1));
+  }
   for (const g of goods) {
-    assert(g.base === prices[g.id] && g.w === (['sappanwood', 'deerskin'].includes(g.id) ? 2 : 1));
     assert(g.name && !g.name.includes('?') && G.DATA.ports.some(p => M.supply(p.id, g.id)));
   }
   for (const p of G.DATA.ports) {
-    for (const [good, type] of Object.entries(p.supply)) assert(G.DATA.goodById[good] && ['origin', 'relay'].includes(type));
+    for (const [good, type] of Object.entries(p.supply)) {
+      assert(p.shops.some(shop => shop.id === G.DATA.goodById[good].shop) && ['origin', 'relay'].includes(type));
+    }
     for (const good of Object.keys(p.rareBuyers)) {
       assert(G.DATA.goodById[good].grade === 'rare' && !M.supply(p.id, good) && M.isRare(p.id, good));
       assert(M.quote(s, p.id, good, 'buy', 1).stock === 0);
@@ -1024,6 +1030,72 @@ marketTest('품목 확대: 신규 기준가·무게, 공급 유형, 희귀 지�
   assert(M.supply('malacca', 'pepper') === 'relay' && M.supply('manila', 'silver') === 'relay');
   assert(M.isRare('macau', 'ginseng') && !M.isRare('busan', 'ginseng') && !M.isRare('nagasaki', 'ginseng'));
   assert(G.DATA.goodById.dye.base === 14 && G.DATA.goodById.silver.base === 50);
+});
+
+marketTest('전문점: 취급 품목, 가격 우대와 중계상 공유 재고', ({ M, create }) => {
+  const s = create(), port = 'ningbo';
+  s.ship.hold = 3;
+  assert(!M.merchant(s, port, 'metal') && M.merchant(s, port, 'cloth').person);
+  assert(!M.buy(s, port, 'silk', 1, 0, 'metal').ok);
+  assert(!M.buy(s, port, 'silk', 1, 0, 'craft').ok);
+  assert(!M.buy(s, 'quanzhou', 'silk', 1, 0, 'cloth').ok);
+  const regular = M.quote(s, port, 'silk', 'buy', 10);
+  const special = M.quote(s, port, 'silk', 'buy', 10, 'cloth');
+  assert(special.total === regular.total - Math.floor(regular.total * .03));
+  assert(M.buy(s, port, 'silk', 10, 0, 'cloth').total === special.total);
+  assert(M.quote(s, port, 'silk', 'buy', 1).stock === regular.stock - 10);
+});
+
+marketTest('전문점 흥정: 성격별 조건, 결정적 제안, 저장 및 상점 일치', ({ M, create }) => {
+  const s = create(), port = 'ningbo';
+  s.ship.hold = 5;
+  s.gold = 5000;
+  s.hold.brocade = { qty: 4, cost: 100 };
+  const bulk = M.quote(s, port, 'brocade', 'sell', 4, 'cloth');
+  assert(bulk.total >= 60 && bulk.maxQty >= 4 && !M.canHaggle(s, bulk));
+  assert(M.haggle(s, port, 'brocade', 'sell', 4, 4, 'cloth').reason === 'ineligible');
+  delete s.hold.brocade;
+  const replay = G.State.deserialize(G.State.serialize(s));
+  const ask = state => M.haggle(state, port, 'silk_robe', 'buy', 10, 4, 'clothes');
+  const result = ask(s);
+  assert(result.result === 'counter' && result.pct === 0);
+  assert(JSON.stringify(result) === JSON.stringify(ask(replay)));
+  const loaded = G.State.deserialize(G.State.serialize(s));
+  assert(!M.buy(s, port, 'silk_robe', 10, result.quote, 'cloth').ok);
+  assert(!M.buy(s, port, 'silk_robe', 10, result.quote).ok);
+  assert(M.buy(s, port, 'silk_robe', 10, result.quote, 'clothes').ok);
+  assert(M.buy(loaded, port, 'silk_robe', 10, result.quote, 'clothes').ok);
+  assert(!M.buy(loaded, port, 'silk_robe', 10, result.quote, 'clothes').ok);
+  const spice = create();
+  spice.voyage.port = 'malacca';
+  spice.hold.clove = { qty: 4, cost: 80 };
+  const refused = M.haggle(spice, 'malacca', 'clove', 'sell', 4, 8, 'spice');
+  assert(refused.reason === 'over-limit' && spice.rep.malacca === 45);
+});
+
+marketTest('전문점 단골: 수입 화물, 구간 제한, 할인 단계와 저장 검증', ({ M, create, advance }) => {
+  const s = create(), port = 'ningbo', shop = 'cloth';
+  const load = source => { s.hold.silk = { qty: 10, cost: 100 }; s.cargoSources.silk = source; };
+  const sell = () => M.sell(s, port, 'silk', 5, 0, shop);
+  load(port);
+  assert(!sell().entry.shopTrust);
+  for (let i = 1; i <= 4; i++) {
+    load('quanzhou');
+    assert(sell().entry.shopTrust === i);
+    assert(!sell().entry.shopTrust);
+    assert(M.merchant(s, port, shop).discount === [3, 5, 5, 7][i - 1]);
+    if (i < 4) advance(1800);
+  }
+  assert(M.merchant(s, port, shop).discount === 7 && M.merchant(s, 'quanzhou', shop).discount === 3);
+  const loaded = G.State.deserialize(G.State.serialize(s));
+  assert(M.merchant(loaded, port, shop).visits === 4);
+  const raw = JSON.parse(G.State.serialize(s));
+  raw.shopTrust['ningbo.metal'] = { slot: 100, visits: 4 };
+  raw.shopTrust['ningbo.cloth'].visits = 90;
+  raw.shopTrust['ningbo.craft'] = { slot: 10000, visits: 2 };
+  assert(Object.keys(G.State.deserialize(JSON.stringify(raw)).shopTrust).length === 0);
+  delete raw.shopTrust;
+  assert(M.merchant(G.State.deserialize(JSON.stringify(raw)), port, shop).discount === 3);
 });
 
 marketTest('금제: 1.8배 견적, 입항 단속 재현·금제 화물만 몰수, 위임 제외', ({ M, create, advance }) => {

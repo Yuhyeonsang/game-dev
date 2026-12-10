@@ -270,7 +270,7 @@ G.Hud = {
       case 'port':
       case 'info':
         return columns(buttons(
-          ...(s.settings.manual && V.docked ? [tile('교역소', '', 'market-open'), tile('내 화물', 'hold', 'market-open')] : []),
+          ...(s.settings.manual && V.docked ? [tile('중계상', '', 'market-open'), tile('내 화물', 'hold', 'market-open')] : []),
           tile('지도', 'map', 'scene'),
           tile('계약', 'contracts'), tile('소문', 'news'), tile('목표', 'goal'), tile('항해 알림', 'alerts'),
           ...(V.pirate && !V.pirate.fighting ? [tile('☠ 해적 대기', 'pirate')] : []),
@@ -438,7 +438,7 @@ G.Hud = {
     const M = G.Market, dock = G.Sim.dockPort(s);
     if (dock === n.port) {
       const held = s.hold[n.good], q = M.quote(s, dock, n.good, 'sell', held.qty);
-      return q.total == null ? '실제 매도 견적은 교역소에서 확인하세요.' : `매도 예상 손익 ${G.MarketUI.signed(G.Trade.netProfit(s, q.total, held.cost))}`;
+      return q.total == null ? '실제 매도 견적은 중계상에서 확인하세요.' : `매도 예상 손익 ${G.MarketUI.signed(G.Trade.netProfit(s, q.total, held.cost))}`;
     }
     const trip = M.estimateTrip(s, n.port);
     return trip.sec == null ? '현재 출항할 수 없어요.' : `화물 예상 손익 ${G.MarketUI.signed(trip.profit)} · 관측가 기준`;

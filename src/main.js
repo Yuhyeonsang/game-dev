@@ -125,7 +125,11 @@ G.App = {
   },
   resume(sec) {
     if (sec >= G.BAL.offline.minSec) this.grantOffline(sec);
-    else if (sec > 0) G.Sim.tick(this.s, sec, true);
+    else if (sec > 0) {
+      for (const e of G.Sim.tick(this.s, sec, true, 'offline')) {
+        if (e.type === 'pirate' && e.fee !== undefined) this.pirateNotice(e);
+      }
+    }
     if (sec > 0) this.retired(G.Officer.tick(this.s, Math.min(sec, G.BAL.offline.maxHours * 3600))); // 간부도 일한 만큼 성장
     this.last = performance.now();
   },
@@ -149,7 +153,8 @@ G.App = {
         if (e.entry.contract) { const K = e.entry.contract; view.fx.push({ x: p.x, y: p.y, dy: 48, text: `📜 계약 완료! +${G.Hud.num(K.gold)}💰 +${K.supplies}📦 명성+${K.fame}`, color: '#ffe08a', t: -0.5, life: 3.2 }); G.Sfx.play('up'); G.Hud.toast(`📜 ${G.DATA.portById[K.port].name} 계약 완료! 금화 ${G.Hud.num(K.gold)} · 물자 ${K.supplies} · 상회 명성 +${K.fame}`); this.save(); }
         if (e.entry.supplies) view.fx.push({ x: p.x, y: p.y, dy: 16, text: `+${e.entry.supplies}📦`, color: '#bfe6ff', t: -0.35, life: 1.8 }); // 금화 뒤에 살짝 늦게
       } else if (e.type === 'pirate') {
-        view.fx.push({ x: e.pos.x, y: e.pos.y, text: `해적 격퇴 +${e.gold}`, color: '#8fe0a0', t: 0, life: 1.8 });
+        if (e.fee !== undefined) { this.pirateNotice(e); this.save(); }
+        else view.fx.push({ x: e.pos.x, y: e.pos.y, text: `해적 격퇴 +${e.gold}`, color: '#8fe0a0', t: 0, life: 1.8 });
       } else if (e.type === 'news') {
         news = e.news;
       }
@@ -254,8 +259,20 @@ G.App = {
     if (hit.kind === 'zone') { v.tab = 'voyage'; v.sheetOpen = true; }
   },
 
+  pirateNotice(event) {
+    G.Hud.toast(G.Hud.pirateText(event));
+  },
+
   endExpedition(how) {
-    const r = G.Exp.finish(this.s, how, G.State.dayKey());
+    const s = this.s, p = s.voyage.pirate;
+    const r = G.Exp.finish(s, how, G.State.dayKey());
+    if (p && p.fighting) {
+      if (r.result === 'clear') {
+        s.clear[p.lane] = G.BAL.pirate.clearDepartures;
+        s.voyage.pirate = null;
+        G.Hud.toast(`☠ 해적 소탕 — 다음 ${G.BAL.pirate.clearDepartures}회 출항 위협도 감소`);
+      } else this.pirateNotice(G.Sim.passPirate(s));
+    }
     this.view.hurt = null;
     this.view.joy = G.Input.joy = null;
     G.Sfx.play(r.result === 'clear' ? 'win' : r.result === 'fail' ? 'lose' : 'tap');
@@ -306,6 +323,7 @@ G.App = {
       case 'contract-route': { const R = G.Trade.contractRoute(s); if (R) { v.edit = R; v.tab = 'voyage'; v.sheetOpen = true; } break; }
       case 'contract-drop': G.Trade.contractDrop(s); H.toast('계약을 포기했어요'); this.save(); break;
       case 'route-save':
+        if (s.voyage.pirate || s.voyage.pirateDelay > 0) { H.toast('해적 조우 처리가 끝난 뒤 항로를 바꿀 수 있어요'); break; }
         if (G.Sim.setRoute(s, v.edit)) { v.edit = null; H.toast('새 항로로 출항합니다'); this.save(); }
         else H.toast('항구를 2곳 이상, 같은 항구가 연달아 오지 않게');
         break;
@@ -314,8 +332,28 @@ G.App = {
         v.expLv[z] = Math.max(1, Math.min(max, (v.expLv[z] || max) + Number(dl)));
         break;
       }
+      case 'pirate-pass':
+        if (s.voyage.pirate && !s.voyage.pirate.fighting) {
+          this.pirateNotice(G.Sim.passPirate(s));
+          this.save();
+        }
+        break;
+      case 'pirate-fight': {
+        const p = s.voyage.pirate;
+        if (!p || p.fighting || s.exp) break;
+        const zone = 'pirate_sea', lv = Math.max(1, G.Exp.maxLv(s, zone) - 2 + p.threat);
+        this.act('exp-start', `${zone}:${lv}`);
+        if (s.exp) { p.fighting = true; this.save(); }
+        break;
+      }
+      case 'pirate-mode':
+        s.settings.pirateMode = s.settings.pirateMode === 'auto' ? 'alert' : 'auto';
+        if (s.settings.pirateMode === 'auto' && s.voyage.pirate && !s.voyage.pirate.fighting) this.pirateNotice(G.Sim.passPirate(s));
+        this.save();
+        break;
       case 'exp-again': H.closeModal(); v.paused = false; this.act('exp-start', arg); return;
       case 'exp-start': {
+        if (s.exp) break;
         const [z, lv] = arg.split(':');
         v.edit = null; v.selected = null; G.Input.joy = null;
         const firstTime = !s.stats.expeditions;

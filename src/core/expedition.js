@@ -116,8 +116,8 @@ G.Exp = {
   edgeSpawn(X, u, out) {
     const E = G.BAL.exp, vw = E.viewW || X.W, vh = E.viewH || X.H, P = X.p;
     const x = Math.max(40, Math.min(X.W - 40, P.x - vw / 2 + 40 + u * (vw - 80)));
-    const up = P.y - vh * 0.62;
-    return [x, up >= -out ? up : Math.min(X.H + out, P.y + vh * 0.62)];
+    const cy = Math.max(vh / 2, Math.min(X.H - vh / 2, X.cam ? X.cam.y : P.y)), top = cy - vh / 2, bottom = cy + vh / 2; // 카메라가 전장 끝에 붙어 있어도 실제 화면 밖
+    return [x, top > 0 || bottom >= X.H ? top - out : bottom + out];
   },
 
   spawn(s, kind, x, y) {

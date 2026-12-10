@@ -17,7 +17,8 @@ G.State = {
       voyage: null,
       log: [],           // 정산 내역 (최신이 앞)
       firstClear: {},
-      settings: { autoSail: false, vibrate: true, sound: true }, // 돛 자동 전환 (기본 수동, 비교 시험용)
+      settings: { autoSail: false, vibrate: true, sound: true, pirateMode: 'alert' }, // 돛 자동 전환 (기본 수동, 비교 시험용)
+      clear: {},
       quest: 0,          // 첫 세션 안내 목표 진행 (G.Quest)
       docks: 0, clockDebt: 0, // 시계를 뒤로 돌린 만큼의 초 (Sim.elapsed)
       friend: {},        // 항구 id → 그 항구에 판 누적 수량 (우호도)
@@ -139,6 +140,8 @@ G.State = {
   // ── 저장 ──
   serialize(s) {
     const copy = Object.assign({}, s, { exp: null });
+    const p = s.voyage && s.voyage.pirate;
+    if (p && p.fighting) copy.voyage = { ...s.voyage, pirate: { ...p, fighting: false, left: 0 } };
     return JSON.stringify(copy);
   },
   deserialize(str) {
@@ -159,12 +162,29 @@ G.State = {
       const openPort = id => G.DATA.ports.some(p => p.id === id && (p.area || 1) <= area);
       const validNews = n => n && openPort(n.port) && G.DATA.goods.some(g => g.id === n.good);
       if (validNews(s.news) && num(s.news.mul, 0) > 0 && num(s.news.left, 0) > 0) {
-        s.news.cap = Math.floor(num(s.news.cap, 0));
+        s.news.cap = Math.floor(Object.prototype.hasOwnProperty.call(s.news, 'cap') ? num(s.news.cap, 0) : this.derived(s).capacity * G.BAL.news.capMul); // 옛 저장(cap 없음)은 처음 한도로
       } else s.news = null;
       s.newsNext = validNews(o.newsNext) ? { port: o.newsNext.port, good: o.newsNext.good } : null;
       const V = s.voyage;
       V.detour = openPort(V.detour) ? V.detour : null;
       V.detourAt = V.detour !== null && V.detourAt === true;
+      const P = G.BAL.pirate;
+      s.clear = {};
+      for (const lane of G.DATA.lanes) {
+        const key = G.Routes.laneKey(lane), count = o.clear && o.clear[key];
+        if (Number.isInteger(count) && count > 0 && count <= P.clearDepartures) s.clear[key] = count;
+      }
+      V.pirateDelay = V.sailing === true ? Math.min(P.delaySec, num(V.pirateDelay, 0)) : 0;
+      const p = V.pirate, nodes = V.path && V.path.nodes;
+      const validLane = p && Array.isArray(nodes) && nodes.slice(1).some((b, i) => {
+        const a = nodes[i];
+        return G.Routes.lane(a, b) && G.Routes.laneKey(a, b) === p.lane;
+      });
+      V.pirate = V.sailing === true && validLane && p.port === nodes[0] && openPort(p.port)
+        && num(p.fee, -1) >= 0 && p.delay === P.delaySec && Number.isInteger(p.threat) && p.threat >= 0 && p.threat <= 3
+        && num(p.left, -1) >= 0 && p.left <= P.alertSec
+        ? { lane: p.lane, port: p.port, fee: p.fee, delay: p.delay, threat: p.threat, left: p.fighting === true ? 0 : p.left, fighting: false }
+        : null;
       const okC = c => c && G.DATA.portById[c.port] && G.DATA.portById[c.from] && G.DATA.goodById[c.good] && num(c.need, 0) > 0 && num(c.gold, -1) >= 0 && num(c.left, 0) > 0;
       s.contracts = Array.isArray(o.contracts) ? o.contracts.filter(okC).slice(0, G.BAL.contract.offers) : [];
       s.contract = okC(o.contract) ? Object.assign({ got: 0 }, o.contract) : null; if (s.contract) s.contract.got = num(s.contract.got, 0);
@@ -184,6 +204,7 @@ G.State = {
       for (const k in s.ship) s.ship[k] = Math.floor(num(s.ship[k], 0));
       s.stats = Object.assign(def.stats, o.stats); // 새로 생긴 통계 항목은 0으로
       s.settings = Object.assign(def.settings, o.settings);
+      s.settings.pirateMode = s.settings.pirateMode === 'auto' ? 'auto' : 'alert';
       s.legacyNote = this.legacy(s); // 옛 동료 → 선원 (한 번만, 바꾼 뒤엔 s.crew가 빔)
       s.party = (o.party || []).filter(id => s.crew[id] && G.DATA.crewById[id]);
       s.office = (o.office || []).filter(id => s.crew[id] && G.DATA.crewById[id] && !s.party.includes(id));

@@ -6,9 +6,10 @@ G.Sim = {
   // (MVP 단순화: 항해 중에 항로를 바꾸면 첫 기항지로 바로 옮겨짐. 실은 화물은 유지)
   setRoute(s, route) {
     if (!G.Routes.validRoute(route)) return false;
+    if (s.voyage && s.voyage.pirate) this.passPirate(s); // 해적 결정 대기 중에 항로를 바꾸면 자동 통과로 정산하고 진행 (항로 변경이 막히지 않게)
     const cargo = s.voyage ? s.voyage.cargo : null;
     if (s.voyage && s.stats) s.stats.routeEdits = (s.stats.routeEdits || 0) + 1; // 처음 항로 지정(새 게임)은 세지 않음
-    s.voyage = { route: route.slice(), leg: 0, sailing: false, path: null, prog: 0, dock: G.BAL.voyage.dockSec, cargo, enc: null, detour: null, detourAt: false };
+    s.voyage = { route: route.slice(), leg: 0, sailing: false, path: null, prog: 0, dock: G.BAL.voyage.dockSec, cargo, enc: null, detour: null, detourAt: false, pirate: null, pirateDelay: 0 };
     G.Trade.settle(s, route[0], route[1]);
     return true;
   },
@@ -36,16 +37,44 @@ G.Sim = {
     return true;
   },
 
-  depart(s) {
-    const V = s.voyage, B = G.BAL.voyage;
+  depart(s, mode = 'live') {
+    const V = s.voyage, B = G.BAL.voyage, P = G.BAL.pirate;
     const from = this.dockPort(s), to = this.nextStop(s);
     V.path = G.Routes.path(from, to);
     V.prog = 0; V.sailing = true; V.wind = G.Trade.windMul(from, to); // 계절풍
     V.enc = G.State.rand(s) < B.encounterChance ? 0.3 + 0.4 * G.State.rand(s) : null; // 조우 지점(항로 비율)
+    if (mode === 'estimate') return null;
+    let threat = 0, lane = null;
+    const used = new Set();
+    for (const l of G.Routes.pathLanes(V.path)) {
+      const key = G.Routes.laneKey(l), t = G.Routes.threat(l, s);
+      if (lane === null || t > threat) { threat = t; lane = key; }
+      used.add(key);
+    }
+    for (const key of used) {
+      if (s.clear && s.clear[key] > 0 && --s.clear[key] === 0) delete s.clear[key];
+    }
+    if (!P.chance[threat] || G.State.rand(s) >= P.chance[threat]) return null;
+    const fee = Math.max(0, G.Trade.estimate(s).goldPerSec * P.feeSec);
+    V.pirate = { lane, fee, delay: P.delaySec, port: from, threat, left: P.alertSec, fighting: false };
+    return mode === 'offline' || s.exp || (s.settings && s.settings.pirateMode === 'auto') ? this.passPirate(s) : null;
+  },
+
+  passPirate(s) {
+    const V = s.voyage, p = V.pirate;
+    if (!p) return null;
+    const fee = Math.min(s.gold, p.fee);
+    s.gold -= fee;
+    V.pirateDelay = (V.pirateDelay || 0) + p.delay;
+    V.pirate = null;
+    const event = { type: 'pirate', port: p.port, fee, delay: p.delay };
+    s.log.unshift(event);
+    if (s.log.length > 12) s.log.length = 12;
+    return event;
   },
 
   // dt초 진행. 화면 연출용 이벤트 목록을 돌려준다.
-  tick(s, dt, withNews = false) {
+  tick(s, dt, withNews = false, mode = 'live') {
     G.Routes.sync(s); // 열린 구역 맞춤 (해적 해역 제압 단계)
     const ev = [], V = s.voyage, B = G.BAL.voyage;
     const advanceNews = sec => {
@@ -53,29 +82,49 @@ G.Sim = {
       const news = G.Trade.newsTick(s, sec);
       if (news) ev.push({ type: 'news', news });
     };
+    const advance = sec => { dt -= sec; G.Trade.recover(s, sec); advanceNews(sec); };
+    if (mode === 'offline' && V.pirate) ev.push(this.passPirate(s));
     if (dt > 0) advanceNews(0);
     let guard = 0;
-    while (dt > 1e-9 && guard++ < 200) {
+    while (dt > 1e-9 && (mode === 'offline' || guard++ < 200)) {
+      if (V.pirateDelay > 0) {
+        const use = Math.min(dt, V.pirateDelay);
+        V.pirateDelay -= use; advance(use);
+        if (V.pirateDelay > 0 || !V.sailing || V.prog < V.path.days - 1e-9) continue;
+      }
       if (!V.sailing) {
         const use = Math.min(dt, V.dock);
-        V.dock -= use; dt -= use; G.Trade.recover(s, use); advanceNews(use);
-        if (V.dock <= 1e-9) this.depart(s);
+        V.dock -= use; advance(use);
+        if (V.dock <= 1e-9) {
+          const encounter = this.depart(s, mode);
+          if (encounter) ev.push(encounter);
+        }
         continue;
       }
       const dps = G.State.derived(s).daysPerSec * (V.wind || 1);
-      const use = Math.min(dt, (V.path.days - V.prog) / dps);
-      V.prog += use * dps; dt -= use; G.Trade.recover(s, use); advanceNews(use);
+      const travel = Math.max(0, (V.path.days - V.prog) / dps);
+      if (!Number.isFinite(travel) || !(dps > 0)) break;
+      const p = V.pirate;
+      const decision = p && !p.fighting ? p.left : Infinity;
+      const untilEnc = V.enc == null ? Infinity : Math.max(0, (V.enc * V.path.days - V.prog) / dps); // 해적 격퇴 지점에서 멈춰 처리 (한 번에 긴 시간을 넘겨도 순서 유지)
+      const use = Math.min(dt, travel > 0 || !p ? travel : Infinity, decision, untilEnc);
+      V.prog = Math.min(V.path.days, V.prog + use * dps);
+      advance(use);
+      if (p && !p.fighting) {
+        p.left = Math.max(0, p.left - use);
+        if (p.left <= 1e-9) { ev.push(this.passPirate(s)); continue; }
+      }
       if (V.enc != null && V.prog >= V.enc * V.path.days) {
         const bounty = B.bountyBase + B.bountyPerFire * G.State.derived(s).fire;
         s.gold += bounty; s.stats.bounty += bounty;
         ev.push({ type: 'pirate', gold: bounty, pos: this.shipPos(s) });
         V.enc = null;
       }
-      if (V.prog >= V.path.days - 1e-9) {
+      if (!V.pirate && V.prog >= V.path.days - 1e-9) {
         const port = this.nextStop(s);
         if (port === this.routeNext(s)) {
           V.leg = (V.leg + 1) % V.route.length;
-          if (V.detourAt || V.detour === port || V.detour === this.routeNext(s)) V.detour = null;
+          if (V.detourAt || V.detour === port) V.detour = null;
           V.detourAt = false;
         } else {
           V.detour = port;
@@ -121,28 +170,43 @@ G.Sim = {
     return sec - pay;
   },
 
-  // 오프라인에는 예약된 우회부터 실제로 진행하고 남은 시간은 항로 평균 수익으로 정산한다.
   applyOffline(s, sec, withNews = false) {
     const O = G.BAL.offline;
     if (!(sec >= O.minSec)) return null;
     const capped = Math.min(sec, O.maxHours * 3600);
     const V = s.voyage, goldBefore = s.gold, suppliesBefore = s.supplies;
-    let remaining = capped;
-    while (V.detour && remaining > 1e-9) {
-      const untilStop = V.sailing
-        ? (V.path.days - V.prog) / (G.State.derived(s).daysPerSec * (V.wind || 1))
-        : V.dock;
-      const use = Math.min(remaining, Math.max(1e-8, untilStop));
-      this.tick(s, use, withNews);
-      remaining -= use;
-    }
+    G.Routes.sync(s);
     const r = G.Trade.estimate(s);
-    s.gold += Math.floor(r.goldPerSec * remaining * O.efficiency);
-    s.supplies += Math.floor(r.suppliesPerSec * remaining * O.suppliesEff);
-    if (withNews) {
-      G.Routes.sync(s);
-      G.Trade.newsTick(s, remaining + sec - capped);
+    const lanes = V.route.flatMap((a, i) => G.Routes.pathLanes(G.Routes.path(a, V.route[(i + 1) % V.route.length])));
+    const pirate = V.pirate || V.pirateDelay > 0 || lanes.some(l =>
+      G.BAL.pirate.chance[G.Routes.threat(l)] || (s.clear && s.clear[G.Routes.laneKey(l)] > 0));
+    let remaining = capped, loops = 0;
+    if (pirate) {
+      const events = this.tick(s, capped, withNews, 'offline');
+      let earnings = 0, docks = 0;
+      for (const e of events) {
+        if (e.type === 'trade') { earnings += e.entry.gain; docks++; }
+        else if (e.type === 'pirate' && e.gold !== undefined) earnings += e.gold;
+      }
+      s.gold = Math.max(0, s.gold - Math.max(0, earnings) * (1 - O.efficiency));
+      s.supplies = suppliesBefore + Math.floor((s.supplies - suppliesBefore) * O.suppliesEff);
+      loops = Math.floor(docks / V.route.length);
+      remaining = 0;
+    } else {
+      while ((V.detour || V.pirateDelay > 0) && remaining > 1e-9) {
+        const untilStop = V.sailing
+          ? (V.path.days - V.prog) / (G.State.derived(s).daysPerSec * (V.wind || 1))
+          : V.dock;
+        const use = Math.min(remaining, Math.max(1e-8, untilStop + (V.pirateDelay || 0)));
+        this.tick(s, use, withNews, 'offline');
+        remaining -= use;
+      }
+      const rate = G.Trade.estimate(s);
+      s.gold += Math.floor(rate.goldPerSec * remaining * O.efficiency);
+      s.supplies += Math.floor(rate.suppliesPerSec * remaining * O.suppliesEff);
+      loops = Math.floor(remaining / rate.loopSec);
     }
-    return { sec, capped: capped < sec, gold: s.gold - goldBefore, supplies: s.supplies - suppliesBefore, loops: Math.floor(remaining / r.loopSec), route: V.route.slice() };
+    if (withNews) G.Trade.newsTick(s, remaining + sec - capped);
+    return { sec, capped: capped < sec, gold: s.gold - goldBefore, supplies: s.supplies - suppliesBefore, loops, route: V.route.slice() };
   },
 };

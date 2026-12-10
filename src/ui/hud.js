@@ -17,6 +17,12 @@ G.Hud = {
     press('b-dash', () => { G.Input.once.dash = true; });
     press('b-sail', () => { G.Input.once.sail = true; });
     press('b-retreat', () => app.act('pause')); // 바로 귀환하지 않고 멈춤 창 (엄지 오조작 방지)
+    const card = this.pirateCard = document.createElement('section');
+    card.className = 'card';
+    card.style.cssText = 'position:absolute;z-index:5;top:15%;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:10px;background:#17344d;color:#fff;border:1px solid #ff9a4d;border-radius:8px';
+    card.innerHTML = '<h3>☠ 해적 출현!</h3><div class="btns"><button class="btn red" data-act="pirate-fight">직접 교전</button><button class="btn gold" data-act="pirate-pass">자동 통과</button></div>';
+    card.hidden = true;
+    this.$('app').appendChild(card);
   },
 
   fmtTime(sec) {
@@ -33,6 +39,7 @@ G.Hud = {
   },
   good(id) { const g = G.DATA.goodById[id]; return `${g.icon}${g.name}`; },
   port(id) { return G.DATA.portById[id].name; },
+  pirateText(e) { return `☠ 해적 조우 — 호위비 ${e.fee.toLocaleString(undefined, { maximumFractionDigits: 2 })}, ${e.delay}초 지연`; },
 
   // 매 프레임 호출해도 가벼운 부분
   frame(s, view) {
@@ -40,6 +47,8 @@ G.Hud = {
     $('t-gold').textContent = '💰 ' + this.num(s.gold);
     $('t-sup').textContent = '📦 ' + s.supplies;
     $('app').classList.toggle('exp', !!s.exp);
+    const p = s.voyage.pirate;
+    this.pirateCard.hidden = !p || p.fighting || !!s.exp;
     if (s.exp) {
       const P = s.exp.p, E = G.BAL.exp;
       $('b-dash').querySelector('.cd').style.setProperty('--cd', P.dashCd / E.dash.cd);
@@ -181,7 +190,7 @@ G.Hud = {
           h += `<div class="muted">${this.port(V.detour)} 들르는 중</div>`;
         } else if (n) {
           const e = G.Trade.detourEstimate(s);
-          if (e) h += `<div class="row"><div class="grow muted">들르면 예상 +${this.num(e.gold)}💰 (원래 항로 대비, 지연 ${e.days.toFixed(1)}일)</div><button class="btn gold" data-act="route-news">한 번 들르기</button></div>`;
+          if (e) h += `<div class="row"><div class="grow muted">들르면 최대 +${this.num(e.gold)}💰 (소문 우대분, 추가 항해 ${e.days.toFixed(1)}일)</div><button class="btn gold" data-act="route-news">한 번 들르기</button></div>`;
         }
         if (preview) h += `<div class="muted">곧 소문: ${this.port(preview.port)} 항구 ${this.good(preview.good)}</div>`;
         h += '</div>';
@@ -254,6 +263,7 @@ G.Hud = {
     }
     h += `</table></div><div class="muted" style="margin-top:6px">같은 항구에 같은 품목을 팔수록 수요가 줄어 판매가가 떨어지고(최저 ${Math.round(G.BAL.market.floor * 100)}%), 시간이 지나면 회복됩니다. 🤝 우호도: 한 항구에 많이 팔수록 그 항구 판매가가 ★마다 +${Math.round(G.BAL.friend.per * 100)}% (영구).</div></div><div class="card log"><h3>정산 내역</h3>`;
     h += s.log.slice(0, 8).map(e => {
+      if (e.type === 'pirate') return `<div><b>${this.port(e.port)}</b> ${this.pirateText(e)}</div>`;
       const sold = e.sold ? `${this.good(e.sold.good)} ${e.sold.qty}개 판매 <span class="${e.sold.profit >= 0 ? 'pos' : 'neg'}">${e.sold.profit >= 0 ? '+' : ''}${e.sold.profit}</span>` : '';
       const bought = e.bought ? `${this.good(e.bought.good)} ${e.bought.qty}개 매입(@${e.bought.price})` : '';
       return `<div><b>${this.port(e.port)}</b> ${[sold, bought].filter(Boolean).join(' · ') || '거래 없음'}</div>`;
@@ -276,8 +286,10 @@ G.Hud = {
     h += `<div class="card"><h3>☁ 계정·클라우드 저장</h3><div class="muted">${CL ? CL.label() : '사용 안 함'}</div>
       <div class="muted">1분마다, 앱을 닫을 때 클라우드에 저장돼요. ${anon ? '구글 계정을 연결하면 폰을 바꿔도 이어서 할 수 있어요.' : ''}</div>
       <div class="btns">${anon ? '<button class="btn gold" data-act="cloud-google">구글 계정 연결</button>' : ''}<button class="btn gray" data-act="cloud-push" ${CL && CL.ok() ? '' : 'disabled'}>지금 저장</button></div></div>`;
+    const autoPirate = s.settings && s.settings.pirateMode === 'auto';
     h += `<div class="card"><h3>⚙ 설정</h3>
       <div class="row"><div class="grow muted">🔊 효과음</div><button class="btn ${snd ? 'gold' : 'gray'}" data-act="sound">${snd ? '켬' : '끔'}</button></div>
+      <div class="row" style="margin-top:6px"><div class="grow muted">☠ 해적 조우</div><button class="btn ${autoPirate ? 'gray' : 'gold'}" data-act="pirate-mode">${autoPirate ? '자동 통과' : '알림'}</button></div>
       <div class="row" style="margin-top:6px"><div class="grow muted">📳 원정 피격 진동</div><button class="btn ${vib ? 'gold' : 'gray'}" data-act="vibrate">${vib ? '켬' : '끔'}</button></div>
       <div class="row" style="margin-top:6px"><div class="grow muted">🤫 조용히: 떠다니는 화물·소문 말풍선 끄기 (방치 위주)</div><button class="btn ${s.settings && s.settings.quiet ? 'gold' : 'gray'}" data-act="quiet">${s.settings && s.settings.quiet ? '켬' : '끔'}</button></div>
       <div class="row" style="margin-top:6px"><div class="grow muted">테스트용: 저장을 지우고 처음부터 (되돌릴 수 없음)</div><button class="btn gray" data-act="reset">처음부터</button></div></div>`;

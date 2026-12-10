@@ -217,9 +217,9 @@ G.Trade = {
       try {
         c.friend = {}; for (const p of G.DATA.ports) { const lv = this.friendLv(s, p.id); c.friend[p.id] = lv ? G.BAL.friend.at[lv - 1] : 0; } // 지금 단계로 고정해서 잼 (friendFixed: 사본 안에서는 안 오름)
         G.Sim.setRoute(c, route);
-        G.Sim.tick(c, loop * 3);
+        G.Sim.tick(c, loop * 3, false, 'estimate');
         const p0 = c.stats.tradeProfit;
-        G.Sim.tick(c, loop * 4);
+        G.Sim.tick(c, loop * 4, false, 'estimate');
         tradePerSec = (c.stats.tradeProfit - p0) / (loop * 4);
       } finally { V.encounterChance = saveChance; }
       this._est[key] = tradePerSec;
@@ -243,7 +243,7 @@ G.Trade = {
     const o = (pool.length ? pool : opts)[Math.floor(rand() * (pool.length || opts.length))];
     const lv = G.DATA.bestLv(s), mul = k * (risky ? 1 + lv * C.risky.mulPerLv : 1);
     const gold = Math.max(C.minGold, Math.round(this.estimate(s).goldPerSec * C.goldSec * mul / 10) * 10);
-    return { port: o[0], good: o[1], from: o[2], need: Math.max(1, Math.floor(d.capacity * k / (G.DATA.goodById[o[1]].w || 1))), k, risky: !!risky, gold,
+    return { port: o[0], good: o[1], from: o[2], need: Math.max(1, Math.floor(d.capacity / (G.DATA.goodById[o[1]].w || 1)) * k), k, risky: !!risky, gold,
       supplies: C.supplies * k + (risky ? C.risky.supplies : 0), fame: k * (risky ? 2 : 1), left: C.secPerLoad * k * (risky ? 1.3 : 1) };
   },
   // dt초(켜 둔 시간) 진행: 게시판 채우기·새로 고침, 받은 계약 기한. 기한이 지나면 {failed} 돌려줌

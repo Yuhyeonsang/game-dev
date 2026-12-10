@@ -8,6 +8,32 @@ G.Routes = {
   sync(s) { this.maxArea = this.areaOf(s); },
   isOpen(id) { const p = G.DATA.portById[id]; return !!p && (p.area || 1) <= this.maxArea; },
   openPorts() { return G.DATA.ports.filter(p => (p.area || 1) <= this.maxArea); },
+  laneKey(laneOrA, b) {
+    return (typeof laneOrA === 'string' ? [laneOrA, b] : [laneOrA.a, laneOrA.b]).sort().join('|');
+  },
+  lane(a, b) {
+    return G.DATA.lanes.find(l => (l.a === a && l.b === b) || (l.a === b && l.b === a));
+  },
+  threat(laneOrA, b, s) {
+    const paired = typeof laneOrA === 'string';
+    const lane = paired ? this.lane(laneOrA, b) : laneOrA;
+    const state = paired ? s : b;
+    if (!lane) return 0;
+    const ports = G.DATA.portById, zone = G.DATA.zones[0];
+    const base = Math.max(ports[lane.a].area || 1, ports[lane.b].area || 1) - 1;
+    const near = lane.pts.slice(1).some((end, i) => {
+      const start = lane.pts[i], dx = end.x - start.x, dy = end.y - start.y;
+      const x = zone.x - start.x, y = zone.y - start.y;
+      const span = dx * dx + dy * dy;
+      const u = span ? Math.max(0, Math.min(1, (x * dx + y * dy) / span)) : 0;
+      return Math.hypot(x - u * dx, y - u * dy) <= G.BAL.pirate.zoneRadius;
+    });
+    const cleared = state && state.clear && state.clear[this.laneKey(lane)] > 0;
+    return Math.max(0, Math.min(3, base + Number(near)) - Number(!!cleared));
+  },
+  pathLanes(path) {
+    return path.nodes.slice(1).map((b, i) => this.lane(path.nodes[i], b));
+  },
   // 두 항구 사이 꺾은선 (a → b 방향, 0~1 좌표)
   lanePts(a, b) {
     for (const l of G.DATA.lanes) { if (l.a === a && l.b === b) return l.pts; if (l.a === b && l.b === a) return l.pts.slice().reverse(); }

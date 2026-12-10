@@ -679,5 +679,56 @@ test('소문 우회: 항해 중 예약해 한 번 들른 뒤 원래 항로로 �
   assert(s.voyage.detour === null && G.Sim.nextStop(s) === route[0]);
 });
 
+test('항로 위협도는 항구 구역과 해적 해역을 반영하고 소탕 중에는 1 감소한다', () => {
+  const R = G.Routes, z = G.DATA.zones[0];
+  const lane = G.DATA.lanes.find(l => Math.max(G.DATA.portById[l.a].area || 1, G.DATA.portById[l.b].area || 1) > 1);
+  const area = Math.max(G.DATA.portById[lane.a].area || 1, G.DATA.portById[lane.b].area || 1);
+  const far = { ...lane, pts: [{ x: z.x + 0.5, y: z.y }, { x: z.x + 0.6, y: z.y }] };
+  const near = { ...lane, pts: [{ x: z.x - 0.3, y: z.y }, { x: z.x + 0.3, y: z.y }] };
+  const s = { clear: { [R.laneKey(lane)]: 3 } };
+  assert(R.threat(far) === area - 1);
+  assert(R.threat(near) === Math.min(3, area));
+  assert(R.threat(near, s) === R.threat(near) - 1);
+  assert(R.threat(lane.a, lane.b, s) === R.threat(lane, s) && R.threat(lane, s) === R.threat(lane) - 1);
+});
+
+test('자동 통과는 호위비를 내고 잠깐 지연되며 화물을 보존한다', () => {
+  const P = G.BAL.pirate, chance = P.chance, oldArea = G.Routes.maxArea;
+  try {
+    G.Routes.maxArea = 1;
+    const s = G.State.create(0), V = s.voyage;
+    s.settings.pirateMode = 'auto';
+    s.gold = 100000;
+    const cargo = V.cargo, gold = s.gold;
+    const fee = Math.max(0, G.Trade.estimate(s).goldPerSec * P.feeSec);
+    P.chance = [1, 1, 1, 1];
+    const events = G.Sim.tick(s, V.dock);
+    assert(fee > 0 && Math.abs(s.gold - (gold - fee)) < 1e-8);
+    assert(events.filter(e => e.type === 'pirate' && e.port === V.route[0] && e.fee === fee).length === 1);
+    assert(V.pirate === null && V.pirateDelay === P.delaySec && V.cargo === cargo);
+    G.Sim.tick(s, P.delaySec - 1);
+    assert(V.prog === 0 && V.pirateDelay === 1 && V.cargo === cargo);
+  } finally { P.chance = chance; G.Routes.maxArea = oldArea; }
+});
+
+test('오프라인 일괄 진행은 알림 설정에서도 같은 비용과 지연을 적용한다', () => {
+  const P = G.BAL.pirate, chance = P.chance, oldArea = G.Routes.maxArea;
+  try {
+    G.Routes.maxArea = 1;
+    const s = G.State.create(0), V = s.voyage;
+    const sec = G.BAL.offline.minSec;
+    V.dock = sec;
+    s.gold = 100000;
+    const gold = s.gold, cargo = V.cargo;
+    const fee = Math.max(0, G.Trade.estimate(s).goldPerSec * P.feeSec);
+    P.chance = [1, 1, 1, 1];
+    const result = G.Sim.applyOffline(s, sec);
+    assert(s.settings.pirateMode === 'alert' && result && fee > 0);
+    assert(Math.abs(result.gold + fee) < 1e-8);
+    assert(V.sailing && V.pirate === null && V.pirateDelay === P.delaySec && V.cargo === cargo);
+    assert(s.log[0].type === 'pirate' && s.log[0].fee === fee);
+  } finally { P.chance = chance; G.Routes.maxArea = oldArea; }
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

@@ -169,16 +169,17 @@ G.BAL = {
   start: { gold: 150, supplies: 6, seed: 20261206, route: ['ningbo', 'nagasaki'] },
 
   voyage: {
-    daysPerSec: 0.4,        // 기본 항해 속도: 항해일 4일 = 10초
+    daysPerSec: 0.15,       // 기본 항해 속도: 항해일 4일 ≈ 26.7초
     sailSpeedPerLv: 0.10,   // 돛 강화 1단계당 +10%
-    dockSec: 1.5,           // 항구 정박(매매) 시간
-    suppliesEvery: 4,       // 입항 4번마다 물자 +1 (확률 아님, 확정 주기). 물자는 원정이 주 공급원 (2026-12-08 밸런스)
+    dockSec: 2.5,           // 항구 정박(매매) 시간
+    profitMul: 3.0,         // 2026-12-10 (8/3에 수요 회복 둔화분 보정) 항해를 느리게(×8/3) 한 만큼 항차 차익을 키워 분당 수익 유지 (사용자: 배가 너무 빠름)
+    suppliesEvery: 2,       // 입항 4번마다 물자 +1 (확률 아님, 확정 주기). 물자는 원정이 주 공급원 (2026-12-08 밸런스)
     encounterChance: 0.25,  // 근해 해적 조우 확률(항해 1회당) → 자동 전투로 격퇴
     bountyBase: 10, bountyPerFire: 2, // 격퇴 현상금 = base + 화력 × perFire
   },
 
   // 수요 포화 (2026-12-08): 한 항구에 판 단위마다 그 품목 판매가 배율 −drop (최소 floor), 초당 남은 부족분의 recover 비율씩 회복
-  market: { drop: 0.015, floor: 0.4, recover: 0.025 },
+  market: { drop: 0.015, floor: 0.4, recover: 0.0094 }, // recover: 2026-12-10 항해가 8/3배 느려져 회복도 같은 비율로 (0.025 → 0.0094)
 
   pirate: { chance: [0, 0.10, 0.20, 0.30], delaySec: 6, feeSec: 5, alertSec: 15, clearDepartures: 3, zoneRadius: 0.06 },
   offline: { maxHours: 8, efficiency: 0.5, suppliesEff: 0.3, minSec: 60 }, // 오프라인 보상: 최대 8시간, 금화 50% · 물자 30%
@@ -235,6 +236,7 @@ G.BAL = {
   exp: {
     focus: { dmgMul: 1.5, reloadMul: 1.5, window: 0.3 },
     repairDelay: 2, scars: 12, // 수리공: 맞은 뒤 repairDelay초 뒤부터 수리. 배에 남는 파손 자국 최대 개수 (체력 비율만큼)
+    playerSpeedMul: 0.75, // 2026-12-10 사용자: 전투에서 배가 너무 빠름 → 내 배 추진 ×0.75 (적도 데이터에서 ×0.75)
     arenaW: 720, arenaH: 1040, viewW: 360, viewH: 520, // 2026-12-10 전장 2배(화면 4장), 화면(view)은 그대로 한 화면 → 카메라가 내 배를 따라감. 구역 지형(360×520 기준)을 2×2로 이어 깔고 칸마다 좌우를 뒤집어 반복감을 줄임
     cam: { deadX: 48, deadY: 60, ease: 6, lead: 0.5 }, // 카메라: 가운데 데드존(반폭), 따라가는 빠르기, 진행 방향으로 앞을 보여 주는 정도(속도×초)
     duration: 100,           // 최대 원정 시간(초). 기함 격침 시 조기 완료 → 실제 1~1.5분
@@ -252,18 +254,18 @@ G.BAL = {
     accel: 1.1, decel: 0.6,  // 가속·감속 반응(초당). 작을수록 묵직
     dash: { cd: 4, time: 0.5, speedMult: 2.2 },            // 회피(전속 기동): 짧은 무적 + 가속
     // 돛/노 (SPEC 3.4): 돛 속도 배율 = curve(진행 방향과 '바람이 불어 가는 방향' 사이 각도°). 0° = 바람을 등짐
-    // 2026-12-09 사용자 제안: 바람 부는 쪽으로 돛을 펴면 빨라짐(순풍 ×1.4), 맞바람엔 거의 못 감. 노는 어느 방향이든 ×0.6 + 선회 1.5배·바람에 안 밀림
-    sail: { oar: 0.6, oarTurn: 1.5, furlTime: 0.6, curve: [[0, 1.4], [40, 1.3], [80, 1.0], [110, 0.7], [140, 0.35], [180, 0.2]] },
+    // 돛은 순풍 ×1.4, 맞바람 ×0.2. 노는 어느 방향이든 ×0.75 + 선회 1.6배·바람에 안 밀림
+    sail: { oar: 0.75, oarTurn: 1.6, furlTime: 0.6, curve: [[0, 1.4], [40, 1.3], [80, 1.0], [110, 0.7], [140, 0.35], [180, 0.2]] },
     wind: { every: [16, 24], turnDeg: [50, 150], blend: 3, drift: 6 }, // 풍향 변화 주기(초)·회전 폭·전환 시간, 돛 편 배가 바람에 밀리는 속도
     swell: { push: 22, aimSpread: 2.2 },                   // 너울: 미는 힘, 안에서 쏘면 탄착 흩어짐 배율
     cannon: { seqGap: 0.11, halfArcDeg: 40, range: 210, ballSpeed: 240, spread: 9, splash: 14, flagPriority: 80 }, // flagPriority: 기함은 이만큼 더 가까운 것으로 쳐서 우선 조준 // 내 현측 포: 측면 조준각 ±40°, 사거리
     reefDmg: 6, bounce: 0.4,                               // 암초·연안 충돌: 피해, 튕김 후 남는 속도 비율
     waveEvery: 7, waveGrowSec: 30, maxAlive: 5,
     // 적: 측면을 내 쪽으로 돌려 현측 포격. 포탄은 쏘는 순간 내 위치로 날아가 떨어짐 (flight초 동안 낙하 원 예고)
-    sloop:    { hp: 30,  r: 12, speed: 40, turn: 1.4, keepX: 120, keepY: 70,  shotEvery: 3.4, flight: 1.4, lead: 0.6, dmg: 12, blast: 18, range: 300, halfArcDeg: 55, balls: 1, gold: 20, supplies: 2 },
+    sloop:    { hp: 30,  r: 12, speed: 30, turn: 1.4, keepX: 120, keepY: 70,  shotEvery: 3.4, flight: 1.4, lead: 0.6, dmg: 12, blast: 18, range: 300, halfArcDeg: 55, balls: 1, gold: 20, supplies: 2 },
     // 돌격선(2026-12-09): 노 젓는 작은 갤리. 다가와 잠깐 멈칫(예고) 뒤 일직선으로 들이받음. 맞히면 자기도 부서짐(노획 없음). 위험도 minLv부터, 증원 중 chance 비율
-    raider:   { hp: 16,  r: 10, speed: 62, turn: 2.0, ram: true, minLv: 3, chance: 0.3, chargeDist: 230, windup: 1.4, ramSpeed: 125, ramTime: 1.7, rest: 2.2, dmg: 22, gold: 15, supplies: 1 },
-    flagship: { hp: 260, r: 20, speed: 28, turn: 0.9, keepX: 150, keepY: 110, shotEvery: 3.8, flight: 1.5, lead: 0.85, dmg: 16, blast: 20, range: 340, halfArcDeg: 60, balls: 3, spreadPx: 36, gold: 150, supplies: 10 },
+    raider:   { hp: 16,  r: 10, speed: 46.5, turn: 2.0, ram: true, minLv: 3, chance: 0.3, chargeDist: 172.5, windup: 1.4, ramSpeed: 93.75, ramTime: 1.7, rest: 2.2, dmg: 22, gold: 15, supplies: 1 },
+    flagship: { hp: 260, r: 20, speed: 21, turn: 0.9, keepX: 150, keepY: 110, shotEvery: 3.8, flight: 1.5, lead: 0.85, dmg: 16, blast: 20, range: 340, halfArcDeg: 60, balls: 3, spreadPx: 36, gold: 150, supplies: 10 },
     clear: { gold: 300, perIdleMin: 2, supplies: 10, firstMul: 2 }, // 기함 격침 완료 보너스(× 위험도 보상 배율): 금화 = 300 + 근해 분당 수익 × 3, 물자 10. 그 위험도 첫 제압이면 ×firstMul. 기함 없이 시간만 버티면 '탈출' = 노획물만
     daily: { goldMul: 1, supplies: 5 },     // 하루 첫 기함 격침: 보상 금화 +100%·물자 +5 (기기 날짜 기준). 2026-12-09 라운드 44
     barrel: { every: [12, 20], life: 18, max: 2, r: 9, gold: 8, supplies: 1 }, // 떠다니는 보급 통: 배로 지나가면 줍기 (격침 1척보다 조금 적게)

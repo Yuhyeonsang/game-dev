@@ -77,7 +77,7 @@ test('자동 항해: 닝보 ⇄ 나가사키를 돌며 차익으로 금화가 �
   assert(s.voyage.cargo && s.voyage.cargo.good === 'silk', '출발 항구에서 비단 매입');
   const g0 = s.gold + s.voyage.cargo.cost;
   let trades = 0;
-  for (let i = 0; i < 600; i++) for (const e of G.Sim.tick(s, 0.1)) if (e.type === 'trade') trades++;
+  for (let i = 0; i < 1600; i++) for (const e of G.Sim.tick(s, 0.1)) if (e.type === 'trade') trades++;
   assert(trades >= 4, 'trades=' + trades);
   assert(s.gold > g0, `gold ${s.gold} > ${g0}`);
   assert(s.supplies > 0 && s.log.length > 0);
@@ -131,7 +131,7 @@ test('옛 동료 → 같은 이름 선원 (승급 단계만큼 능력치), 상�
 test('밸런스(2026-12-08): 물자는 입항 4번마다 확정 +1, 오프라인 물자는 30%', () => {
   const s = G.State.create(0), sup0 = s.supplies, d0 = s.docks;
   let n = 0; while (s.docks - d0 < 8 && n++ < 10000) G.Sim.tick(s, 0.5);
-  assert(s.supplies - sup0 === Math.floor(s.docks / 4) - Math.floor(d0 / 4), `sup ${s.supplies - sup0}, docks ${s.docks}`);
+  assert(s.supplies - sup0 === Math.floor(s.docks / G.BAL.voyage.suppliesEvery) - Math.floor(d0 / G.BAL.voyage.suppliesEvery), `sup ${s.supplies - sup0}, docks ${s.docks}`);
   const r = G.Sim.applyOffline(G.State.create(0), 3600), est = G.Trade.estimate(G.State.create(0));
   assert(r.supplies === Math.floor(est.suppliesPerSec * 3600 * G.BAL.offline.suppliesEff), 'offline supplies');
   assert(r.gold === Math.floor(est.goldPerSec * 3600 * G.BAL.offline.efficiency), 'offline gold');

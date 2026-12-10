@@ -39,7 +39,7 @@ G.Exp = {
       zone: zoneId, lv, mul: this.lvMul(lv), autoSail: !!(s.settings && s.settings.autoSail), t: 0, W: E.arenaW, H: E.arenaH,
       p: {
         x: E.arenaW / 2, y: E.arenaH - 50, vx: 0, vy: 0, ang: -Math.PI / 2,
-        hp: d.maxHp, maxHp: d.maxHp, fire: d.fire, speed: d.speed, guns: d.guns, reload: d.reload,
+        hp: d.maxHp, maxHp: d.maxHp, fire: d.fire, speed: d.speed * (E.playerSpeedMul || 1), guns: d.guns, reload: d.reload,
         cdL: 1, cdR: 1,                 // 좌현·우현 재장전 남은 시간
         aimL: null, aimR: null,         // 좌현·우현 자동 발사 시각 (원정 시간 기준)
         sails: true, sailK: 1,          // 돛 펴기(목표) / 실제 펼친 정도 0~1 (전환에 furlTime초)

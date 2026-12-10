@@ -142,7 +142,7 @@ G.Trade = {
       if (this.friendLv(s, portId) > fl0) entry.friendUp = this.friendLv(s, portId);
       s.demand[key] = Math.max(M.floor, this.demand(s, portId, c.good) - c.qty * M.drop); // 판 만큼 수요 감소
       let profit = revenue - c.cost;
-      if (profit > 0) profit = Math.round(profit * (1 + d.tradeBonus)); // 상인 동료 보너스
+      if (profit > 0) profit = Math.round(profit * (1 + d.tradeBonus) * (G.BAL.voyage.profitMul || 1)); // 상인 동료 보너스 × 느린 항해 보정
       const wage = G.Officer ? G.Officer.wage(s, profit) : 0; // 간부 급여: 차익에서 뗌
       if (wage) { profit -= wage; s.stats.wages = (s.stats.wages || 0) + wage; entry.wage = wage; }
       const got = c.cost + profit;

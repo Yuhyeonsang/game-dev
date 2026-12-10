@@ -1,5 +1,5 @@
 // Run with node tools/check-shops.js.
-for (const file of ['data/sea', 'core/routes', 'core/trade', 'core/market', 'core/fleet',
+for (const file of ['data/sea', 'core/routes', 'core/trade', 'core/market', 'core/craft', 'core/fleet',
   'core/state', 'core/officer', 'core/rank', 'core/sim', 'core/expedition', 'core/quest']) {
   require('../src/' + file);
 }

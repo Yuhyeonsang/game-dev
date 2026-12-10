@@ -52,7 +52,15 @@ G.MarketUI = {
       return;
     }
     if (action === 'market-close' || action === 'market-map') {
-      if (action === 'market-map') app.act('scene', 'map');
+      if (action === 'market-map') {
+        const ui = view.market;
+        if (ui?.good && ui.side === 'buy') {
+          view.saleComparison = { port: ui.port, good: ui.good, qty: ui.qty, shop: ui.shop };
+          const [first] = M.saleDestinations(s, ui.good, ui.qty, ui.shop);
+          if (first) view.selected = first.port;
+        }
+        app.act('scene', 'map');
+      }
       else app.closeLayer();
       return;
     }
@@ -157,6 +165,7 @@ G.MarketUI = {
       if (result.ok) {
         ui.message = side === 'buy' ? `매입 완료 · ${this.gold(result.total)}`
           : `매도 완료 · 거래 손익 ${this.signed(result.profit)}`;
+        if (result.entry.voyageFame) ui.message += ` · 상인 명성 +${result.entry.voyageFame}`;
         if (result.entry.shopTrust) ui.message += ` · 단골 거래 ${result.entry.shopTrust}/4회`;
         if (result.entry?.contract) {
           const K = result.entry.contract;
@@ -207,6 +216,19 @@ G.MarketUI = {
     return `관측 ${t} · ${info.stale ? '오래됨 · ' : ''}${G.Hud.fmtTime(info.ageSec)} 전`;
   },
 
+  saleComparison(good, rows) {
+    if (!rows.length) return '';
+    const signedRate = n => new Intl.NumberFormat('ko-KR', {
+      maximumFractionDigits: 1, signDisplay: 'exceptZero',
+    }).format(n);
+    return `<section class="trade-comparison">
+      <b>판매처 비교 · ${G.Hud.good(good)} ${rows[0].qty}개</b>
+      ${rows.map(({ port, sec, profit, perMinute, info }) => `<div>${G.Hud.port(port)} · ${G.Hud.fmtTime(Math.ceil(sec))}
+        ${profit == null ? '' : ` · 예상 순익 ${this.signed(profit)} · ${signedRate(perMinute)}G/분
+          <small>${this.observed(info)}</small>`}</div>`).join('')}
+    </section>`;
+  },
+
   order(s, ui) {
     const M = G.Market, id = ui.good;
     const buy = M.quote(s, ui.port, id, 'buy', ui.qty, ui.shop), sell = M.quote(s, ui.port, id, 'sell', ui.qty, ui.shop);
@@ -238,9 +260,10 @@ G.MarketUI = {
     H.$('trade-order').hidden = !ui.good;
     for (const id of ['trade-list', 'trade-tabs', 'trade-inspection']) H.$(id).hidden = !!ui.good;
     const merchant = M.merchant(s, ui.port, ui.shop);
-    const byline = merchant ? `${merchant.person} · ${merchant.style} · 매입 ${merchant.discount}% 할인`
+    const discount = G.Fame.tier(s.fame).discount;
+    const byline = merchant ? `${merchant.person} · ${merchant.style} · 매입 ${merchant.discount + discount}% 할인`
       : `${H.port(ui.port)} · 평판 ${s.rep[ui.port]}/100`;
-    this.write('trade-header', `<div><h2 id="trade-title">${merchant ? merchant.icon + ' ' + merchant.name : '📦 중계상'}</h2><span>${byline} · ${this.gold(s.gold)}</span></div>`
+    this.write('trade-header', `<div><h2 id="trade-title">${merchant ? merchant.icon + ' ' + merchant.name : '📦 중계상'}</h2><span>${byline}${discount ? ` · 명성 할인 ${discount}%` : ''} · ${this.gold(s.gold)}</span></div>`
       + (merchant ? '' : B('market-guide', '거래 안내', { cls: 'gray' }))
       + B('market-map', '지도') + B('market-close', '닫기', { cls: 'gray trade-close' }));
     const inspection = s.voyage.inspection;
@@ -286,7 +309,7 @@ G.MarketUI = {
     const trip = s.voyage.lastTrip;
     const terms = M.haggleTerms(s, ui.port, ui.shop);
     const perks = merchant ? `<div>흥정 ${terms.min}개·${terms.total}G부터 · 수락 상한 ${terms.cap}%${terms.noCounter ? ' · 초과 제안 거절' : ''}</div>
-      <div>단골 ${merchant.visits}/4회 · 다른 항구에서 사 온 화물 5개 이상 매도 시 시장 구간당 1회</div>` : '';
+      <div>단골 ${merchant.visits}/4회 · 현지 산지·중계품을 제외한 타항 매입분 5개·기본 매도액 30G 이상을 한 번에 매도 시 30분 구간당 1회</div>` : '';
     const status = `<div class="trade-message" role="status">${ui.message || ''}${perks}${trip ? `<div>이번 항차 실현 손익 ${this.signed(trip.profit)} · 항해비 ${this.gold(trip.cost)}</div>` : ''}</div>`;
     if (!ui.good) {
       H.text('order-title', '주문 상세');
@@ -312,25 +335,21 @@ G.MarketUI = {
       const change = direction < 0 ? -quote.total : Math.round(held.cost * quote.qty / held.qty + profit);
       return `<div>${title} ${this.gold(quote.total)} · 단가 ${this.gold(quote.unit ?? quote.total / quote.qty)} · 남는 금화 ${this.gold(s.gold + change)} · 적재 ${used + direction * -ui.qty * mass}/${cap}</div>`;
     };
-    const compare = Object.keys(s.ledger).filter(id => id !== ui.port && M.seenInfo(s, id).prices?.[ui.good])
-      .map(id => ({ id, sec: M.estimateTrip(s, id).sec })).filter(p => p.sec != null)
-      .sort((a, b) => a.sec - b.sec).slice(0, 2).map(({ id, sec }) => {
-        const info = M.seenInfo(s, id);
-        return `<div>${H.port(id)} · ${H.fmtTime(Math.ceil(sec))} · 관측 판매가 ${this.gold(info.prices[ui.good].sell)}${info.stale ? ' · 오래됨' : ''}</div>`;
-      }).join('');
+    const compare = ui.side === 'buy' && allowed(buy) ? this.saleComparison(ui.good,
+      M.saleDestinations(s, ui.good, ui.qty, ui.shop, offer?.side === 'buy' ? offer.total : buy.total)) : '';
     const limit = terms.cap;
     const offers = ui.ask && M.canHaggle(s, q)
       ? `<div>상인이 수락하는 범위 ${limit}%까지</div><div class="trade-controls">${[2, 4, 6, 8].map(pct => B('market-offer', pct + '%', { arg: pct })).join('')}</div>`
       : '';
     this.write('trade-order-detail', `<div class="trade-detail"><b>${H.good(ui.good)}</b> · 적재 ${used}/${cap}
-      ${held ? ` · 평균 원가 ${this.gold(held.cost / held.qty)}` : ''}${compare}</div>
+      ${held ? ` · 평균 원가 ${this.gold(held.cost / held.qty)}` : ''}</div>
       ${buy.maxQty && sell.maxQty ? `<div class="trade-controls">${B('market-side', '매입 수량', { arg: 'buy', pressed: ui.side === 'buy' })}${B('market-side', '매도 수량', { arg: 'sell', pressed: ui.side === 'sell' })}</div>` : ''}
       <div class="trade-controls trade-qty">${B('market-qty', '−', { arg: 'minus', disabled: ui.qty <= 1 })}
       <output aria-label="거래 수량">${ui.qty}</output>${B('market-qty', '+', { arg: 'plus', disabled: ui.qty >= q.maxQty })}
       ${B('market-qty', '절반', { arg: 'half', disabled: !q.maxQty })}${B('market-qty', '최대', { arg: 'max', disabled: !q.maxQty })}</div>
       <div class="trade-totals">${summary(buy, '매입 합계', -1)}${summary(sell, '매도 합계', 1)}
       ${profit == null ? '' : `<div>매도 예상 손익 ${this.signed(profit)}</div>`}</div>
-      ${status}${offers}`);
+      ${compare}${status}${offers}`);
     this.write('trade-order-actions', `${B('market-trade', '매입', { arg: 'buy', cls: 'gold', disabled: !allowed(buy) })}
       ${B('market-trade', '매도', { arg: 'sell', disabled: !allowed(sell) })}
       ${offer ? B('market-confirm', `흥정 체결 · ${this.gold(offer.total)}`, { cls: 'gold' })
@@ -362,11 +381,19 @@ G.MarketUI = {
         travel = `항해 ${H.fmtTime(Math.ceil(trip.sec))} · 물자 ${trip.supplies} · 해적 조우 ${Math.round(trip.risk * 100)}%
           ${s.voyage.manualVia ? ` · ${H.port(V.manualVia)} 경유` : ''}`;
       } else if (port.id !== G.Sim.dockPort(s)) travel = '연결된 항로가 없어요';
+      const from = G.Sim.dockPort(s);
+      const selected = view.saleComparison?.port === from ? view.saleComparison : null;
+      const fallback = G.DATA.goods.find(g => ['origin', 'relay'].includes(M.supply(from, g.id))
+        && M.quote(s, from, g.id, 'buy', 1).maxQty);
+      const choice = selected || (fallback && { good: fallback.id, shop: null,
+        qty: Math.min(5, M.quote(s, from, fallback.id, 'buy', 1).maxQty) });
+      const rows = choice ? M.saleDestinations(s, choice.good, choice.qty, choice.shop) : [];
+      const comparison = this.saleComparison(choice?.good, rows);
       const news = trip.rareNews;
       details = `<b>${port.name}</b> · ${travel}
         ${trip.inspection ? `<div><b>금제 단속 ${Math.round(trip.inspection.probability * 100)}%</b> ·
           ${trip.inspection.goods.map(id => H.good(id)).join(' · ')} · 원가 ${this.gold(trip.inspection.cost)} · 적발 시 전량 몰수</div>` : ''}
-        <div>${this.observed(info)}</div>
+        ${comparison}<div>${this.observed(info)}</div>
         ${news ? `<div>소문 · ${H.good(news.good)} 현재 판매 ${this.gold(news.unit)} ·
           ${new Date(news.expiresAt).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit', second: '2-digit' })} 만료</div>` : ''}
         ${ready && goods.length ? `<div>보유 화물 예상 손익 ${this.signed(trip.profit)} · 관측가 기준</div>` : ''}

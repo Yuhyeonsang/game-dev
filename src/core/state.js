@@ -31,8 +31,11 @@ G.State = {
       savedAt: nowMs || 0,
       exp: null,
     };
-    G.Market.init(s);
-    G.Sim.setRoute(s, B.route);
+    G.Market.init(s);
+    s.craft = G.Craft.empty();
+
+    G.Sim.setRoute(s, B.route);
+
     if (s.settings.manual) G.Market.observeStart(s, nowMs > 0 ? nowMs : undefined);
     return s;
   },
@@ -142,7 +145,8 @@ G.State = {
   // ── 저장 ──
   serialize(s) {
     const settings = {
-      ...s.settings,
+      ...s.settings,
+
       manual: s.settings?.manual !== false,
       scene: s.settings && s.settings.scene === 'map' ? 'map' : 'sail',
       sheetOpen: s.settings?.sheetOpen !== false,
@@ -193,10 +197,19 @@ G.State = {
         && num(p.left, -1) >= 0 && p.left <= P.alertSec
         ? { lane: p.lane, port: p.port, fee: p.fee, delay: p.delay, threat: p.threat, left: p.fighting === true ? 0 : p.left, fighting: false }
         : null;
-      const okC = c => c && G.DATA.portById[c.port] && G.DATA.portById[c.from] && G.DATA.goodById[c.good] && num(c.need, 0) > 0 && num(c.gold, -1) >= 0 && num(c.left, 0) > 0;
-      s.contracts = Array.isArray(o.contracts) ? o.contracts.filter(okC).slice(0, G.BAL.contract.offers) : [];
-      s.contract = okC(o.contract) ? Object.assign({ got: 0 }, o.contract) : null; if (s.contract) s.contract.got = num(s.contract.got, 0);
-      s.contractIn = o.contractIn == null ? null : num(o.contractIn, null); s.fame = Math.floor(num(o.fame, 0));
+      const okC = c => c && openPort(c.port) && openPort(c.from) && c.port !== c.from
+        && G.DATA.goods.some(g => g.id === c.good) && Number.isSafeInteger(c.need) && c.need > 0
+        && num(c.gold, -1) >= 0 && num(c.left, 0) > 0 && num(c.supplies, -1) >= 0 && num(c.fame, -1) >= 0
+        && (c.tier == null || G.Trade.deliveryTiers.some(t => t.fame === c.tier && t.need === c.need));
+      const cleanContract = c => ({ ...c, fame: Math.min(3, Math.floor(c.fame)) });
+      const offers = Array.isArray(o.contracts) ? o.contracts.filter(okC).map(cleanContract) : [];
+      s.contracts = offers.filter(c => c.tier == null).slice(0, G.BAL.contract.offers);
+      for (const { fame } of G.Trade.deliveryTiers) {
+        const offer = offers.find(c => c.tier === fame);
+        if (offer) s.contracts.push(offer);
+      }
+      s.contract = okC(o.contract) ? { ...cleanContract(o.contract), got: Math.min(o.contract.need, Math.floor(num(o.contract.got, 0))) } : null;
+      s.contractIn = o.contractIn == null ? null : num(o.contractIn, null); s.fame = G.Fame.clean(o.fame);
       const w = o.week; s.week = w && typeof w === 'object' ? { k: Math.floor(num(w.k, 0)), trade: Math.max(0, Math.floor(num(w.trade, 0))), best: Math.max(0, Math.floor(num(w.best, 0))), clears: Math.max(0, Math.floor(num(w.clears, 0))) } : null;
       s.nick = typeof o.nick === 'string' ? o.nick.slice(0, 12) : '';
       s.officers = {};
@@ -211,18 +224,21 @@ G.State = {
       s.ship = Object.assign({ hull: 0, cannon: 0, sail: 0, hold: 0 }, o.ship);
       for (const k in s.ship) s.ship[k] = Math.floor(num(s.ship[k], 0));
       s.stats = Object.assign(def.stats, o.stats); // 새로 생긴 통계 항목은 0으로
-      s.settings = Object.assign(def.settings, o.settings);
+      s.settings = Object.assign(def.settings, o.settings);
+
       s.settings.manual = o.settings?.manual !== false;
       s.settings.pirateMode = s.settings.pirateMode === 'auto' ? 'auto' : 'alert';
       s.settings.scene = s.settings.scene === 'map' ? 'map' : 'sail';
       s.settings.sheetOpen = s.settings.sheetOpen !== false;
-      s.legacyNote = this.legacy(s); // 옛 동료 → 선원 (한 번만, 바꾼 뒤엔 s.crew가 빔)
+      s.legacyNote = this.legacy(s); // 옛 동료 → 선원 (한 번만, 바꾼 뒤엔 s.crew가 빔)
+
       // Earlier builds stored port observations alongside pirate discoveries.
       s.ledger = o.ledger ?? Object.fromEntries(G.DATA.ports
         .filter(p => o.seen?.[p.id]?.prices).map(p => [p.id, o.seen[p.id]]));
       s.seen = Object.fromEntries(Object.keys(G.DATA.foes)
         .filter(id => o.seen?.[id] === true).map(id => [id, true]));
       G.Market.clean(s);
+      s.craft = G.Craft.clean(o.craft, area, s.savedAt);
       s.party = (o.party || []).filter(id => s.crew[id] && G.DATA.crewById[id]);
       s.office = (o.office || []).filter(id => s.crew[id] && G.DATA.crewById[id] && !s.party.includes(id));
       if (!o.office) { // 2026-12-08 이전 저장: 한 편성에 있던 상인은 상관으로 옮김
@@ -230,6 +246,7 @@ G.State = {
           s.party.splice(s.party.indexOf(id), 1); s.office.push(id);
         }
       }
+      s.contracts = s.contracts.filter(c => G.Trade.deliveryEligible(s, c));
       return s;
     } catch (e) { return null; }
   },

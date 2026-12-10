@@ -58,6 +58,7 @@ G.Hud = {
   pirateText(e) { return `☠ 해적 조우 — 호위비 ${e.fee.toLocaleString(undefined, { maximumFractionDigits: 2 })}, ${e.delay}초 지연`; },
 
   panelTitles: {
+    craft: '공방',
     port: '항구', info: '항해 정보', more: '더보기', goal: '목표', alerts: '항해 알림',
     news: '소문', bulletin: '광장 게시판', pirate: '해적 대기', resources: '자원', captain: '선장 정보', contracts: '계약',
     crew: '함대', ship: '조선소', settings: '설정', storage: '저장/계정', expedition: '원정', trade: '교역 통계',
@@ -138,7 +139,7 @@ G.Hud = {
     const $ = this.$, v = this.app.view;
     const modal = $('modal').classList.contains('on');
     const covered = modal || !!this.activeLayer();
-    for (const id of ['topbar', 'hud-menu', 'stage', 'tabs', 'battle-slots', 'trade-map', 'actions', 'port-actions']) {
+    for (const id of ['topbar', 'hud-menu', 'stage', 'tabs', 'battle-slots', 'trade-map', 'actions', 'port-actions', 'workshop-action']) {
       $(id).inert = covered;
     }
     $('sheet').inert = modal;
@@ -200,6 +201,13 @@ G.Hud = {
   slow(s, view) {
     const $ = this.$, V = s.voyage, leg = view.leg = G.Render.voyageLeg(s);
     const port = G.Town.canEnter(s);
+    const station = view.scene === 'town' && G.Town.stations?.find(p => p.action === 'craft-open' && G.Town.near(p));
+    const workshop = $('workshop-action');
+    workshop.hidden = !station || this.app.inputBlocked();
+    if (station) {
+      workshop.dataset.arg = station.arg;
+      workshop.setAttribute('aria-label', station.label + ' 열기');
+    }
     $('menu-market').disabled = s.settings.manual && !V.docked;
     $('menu-market').dataset.act = s.settings.manual ? 'market-open' : 'panel';
     $('menu-market').dataset.arg = s.settings.manual ? '' : 'trade';
@@ -266,7 +274,7 @@ G.Hud = {
     switch (view.panel) {
       case 'resources':
         return `<div class="card">금화 ${s.gold.toLocaleString('ko-KR', { maximumFractionDigits: 8 })}G<br>물자 ${s.supplies.toLocaleString()}<br>${s.settings.manual
-          ? `명성 ${s.fame || 0}` : `예상 분당 수익 ${Math.round(G.Trade.estimate(s).goldPerSec * 60).toLocaleString()}G`}</div>`;
+          ? `${G.Fame.tier(s.fame).title} · 명성 ${s.fame || 0}` : `예상 분당 수익 ${Math.round(G.Trade.estimate(s).goldPerSec * 60).toLocaleString()}G`}</div>`;
       case 'port':
       case 'info':
         return columns(buttons(
@@ -281,12 +289,13 @@ G.Hud = {
           tile(dots.ship ? '함선 강화 · 가능' : '함선 강화', 'ship'),
           tile(dots.crew ? '주점 · 고용 가능' : '주점', '', 'tavern', !hired),
           tile(goal?.ready ? '목표 · 수령 가능' : '목표', 'goal'), tile('항해 알림', 'alerts'),
-          tile('선장 정보', 'captain'), tile('설정', 'settings'))
+          tile('🏆 명성 랭킹', '', 'fame-rank'), tile('선장 정보', 'captain'), tile('설정', 'settings'))
           + (hired ? '' : '<p class="muted">첫 목표를 마치면 주점이 열려요.</p>');
       case 'goal':
         return goal ? `<div class="card"><h3>${goal.text}</h3>
           ${goal.reward ? `<p>보상 ${goal.reward.gold}G · 물자 ${goal.reward.supplies}</p>` : ''}
           ${buttons(goal.ready ? tile('보상 수령', '', 'goal-claim') : tile('이동', '', 'goal-go'))}</div>` : '<p>모든 목표를 완료했어요.</p>';
+      case 'craft': return this.workshop(s, view.craft);
       case 'alerts':
         return this.pirateCard(s) + (s.news || V.manualVia || V.detour ? buttons(tile(s.news && view.newsRead !== s.news ? '소문 상세 · 새 소식' : '소문 상세', 'news')) : '')
           + this.reports(view) + (view.events || []).slice().reverse().map(message => `<p class="card">${this.esc(message)}</p>`).join('')
@@ -381,13 +390,42 @@ G.Hud = {
   },
 
   // 계약 게시판 카드 (SPEC 2.5)
-  contractKey(c) { return [c.from, c.port, c.good, c.need, c.gold, c.supplies, c.fame].join('-'); },
+  contractKey(c) { return [c.from, c.port, c.good, c.need, c.gold, c.supplies, c.fame, c.tier].join('-'); },
+
+  workshop(s, selection) {
+    const { port, type } = selection;
+    const info = G.Craft.stations(port).find(([id]) => id === type)[1];
+    const { grade, xp, slots, jobs } = G.Craft.workshop(s, port, type);
+    const now = G.Market.now(), free = G.Market.holdFree(s);
+    const list = G.Craft.recipes.filter(r => r.type === type).map(r => {
+      const { quality, missing, margin, uplift } = G.Craft.preview(s, port, r, now);
+      const inputs = r.inputs.map(g => `${this.good(g)} ${s.hold[g]?.qty || 0}/1`).join(' · ');
+      const locked = grade < r.level;
+      const disabled = locked || missing || s.supplies < r.supplies || jobs.length >= slots;
+      return `<div class="card" id="recipe-${r.good}"><b>${this.good(r.good)} ×${r.qty}</b>
+        ${quality ? '<span class="tag"> 고급</span>' : ''}<div>${inputs}</div>
+        <div class="muted">${Math.ceil(r.sec * (1 - (grade - 1) * .15))}초 · 물자 ${r.supplies} · ${missing ? '재료 부족' : `예상 마진 ${margin >= 0 ? '+' : ''}${Math.round(margin)}G · 재료 판매 대비 ${uplift >= 0 ? '+' : ''}${Math.round(uplift * 100)}%`}</div>
+        <div class="btns"><button class="btn gold" data-act="craft-start" data-arg="${r.good}" ${disabled ? 'disabled' : ''}>${locked ? `공방 ${r.level}등급 필요` : '제작 맡기기'}</button></div></div>`;
+    }).join('');
+    const queue = jobs.map(j => {
+      const { qty } = G.Craft.recipes.find(r => r.good === j.good);
+      const full = free < qty * G.DATA.goodById[j.good].w;
+      return `<div class="card" id="job-${j.finish}"><b>${this.good(j.good)} ×${qty}${j.quality ? ' · 고급' : ''}</b>
+        <div class="muted">${now >= j.finish ? '제작 완료' : `${now < j.start ? '대기 중' : '제작 중'} · ${Math.ceil((j.finish - now) / 1000)}초 후 완료`}</div>
+        <button class="btn gold" data-act="craft-collect" data-arg="${j.finish}" ${now < j.finish || full ? 'disabled' : ''}>${full ? '화물칸 부족' : '화물칸으로 수령'}</button></div>`;
+    }).join('');
+    return `<div class="panel-column"><h3>${info.icon} ${info.name}</h3>
+      <p class="muted">${this.port(port)} · ${grade}등급 · 숙련 ${xp}/${grade === 1 ? 3 : 10} · 빈 화물칸 ${free}</p>
+      <h3>제작 대기열 ${jobs.length}/${slots}</h3>${queue || '<p class="muted">맡긴 제작이 없어요.</p>'}</div>
+      <div class="panel-column"><h3>레시피</h3>${list}</div>`;
+  },
 
   contracts(s) {
     const K = s.contract, mins = x => Math.max(1, Math.ceil(x / 60));
     const line = c => `${this.good(c.good)} ${c.need}개 → ${this.port(c.port)} <span class="muted">(산지 ${this.port(c.from)})</span>`;
     const pay = c => `💰${this.num(c.gold)} · 📦${c.supplies} · 명성 +${c.fame}`;
-    let h = `<div class="card"><div class="row"><h3 class="grow">📜 계약 게시판</h3><span class="muted">상회 명성 ${s.fame || 0}</span></div>`;
+    let h = `<div class="card"><div class="row"><h3 class="grow">📜 계약 게시판</h3><span class="muted">${G.Fame.tier(s.fame).title} · 명성 ${s.fame || 0}</span></div>
+      <div class="muted">${G.Trade.deliveryTiers.map(t => `명성 ${t.fame} · ${t.need}개 납품 ${s.fame < t.fame ? '🔒' : G.State.derived(s).capacity < t.need ? '적재량 부족' : '개방'}`).join(' / ')}</div>`;
     if (K) {
       const R = s.voyage.route, ok = G.Trade.contractRoute(s), on = ok && ok.join() === R.join();
       h += `<div><b>진행 중:</b> ${line(K)}</div><div class="bar"><i style="width:${Math.round(K.got / K.need * 100)}%"></i></div>
@@ -396,7 +434,7 @@ G.Hud = {
     } else if (!(s.contracts || []).length) {
       h += `<div class="muted">곧 의뢰가 붙어요</div>`;
     } else {
-      h += (s.contracts).map((c, i) => `<div class="row"><div class="grow">${c.risky ? '⚔️ <b>위험 항로</b> ' : ''}${line(c)}<div class="muted">기한 약 ${mins(c.left)}분 · ${pay(c)}</div></div><button class="btn ${c.risky ? 'gold' : ''}" data-act="contract-take" data-arg="${i}" data-offer="${this.contractKey(c)}">받기</button></div>`).join('');
+      h += (s.contracts).map((c, i) => `<div class="row"><div class="grow">${c.risky ? '⚔️ <b>위험 항로</b> ' : c.tier ? '<b>단계 납품</b> ' : ''}${line(c)}<div class="muted">기한 약 ${mins(c.left)}분 · ${pay(c)}</div></div><button class="btn ${c.risky ? 'gold' : ''}" data-act="contract-take" data-arg="${i}" data-offer="${this.contractKey(c)}">받기</button></div>`).join('');
       h += `<div class="muted">한 번에 하나만 받을 수 있어요. 기한은 앱을 켜 둔 동안만 흘러요. ${G.DATA.bestLv(s) >= G.BAL.contract.risky.minLv ? '' : `위험도 ${G.BAL.contract.risky.minLv}을 제압하면 보상이 큰 ⚔️ 위험 항로 계약이 열려요.`}</div>`;
     }
     return h + '</div>';
@@ -586,7 +624,34 @@ G.Hud = {
     }).join('') || '<div class="muted">아직 없음</div>';
   },
 
-  // 랭킹 창: type = trade | battle
+  async fameModal(s) {
+    const cloud = G.Cloud, loggedIn = cloud.fameOnline();
+    const title = '<h2>🏆 명성 랭킹</h2>';
+    const tier = G.Fame.tier(s.fame);
+    const summary = `<p><b>${tier.title}</b> · 명성 ${this.num(s.fame)} · 매입 할인 ${tier.discount}% · 위임선 ${tier.slots}척</p>`;
+    const stages = `<details><summary>명성 단계 보너스</summary><table><thead><tr><th>명성 · 칭호</th><th>할인</th><th>납품</th><th>위임선</th></tr></thead>
+      <tbody>${G.Fame.tiers.map(t => `<tr><td>${t.min} · ${t.title}</td><td>${t.discount}%</td><td>${G.Trade.deliveryTiers.find(c => c.fame === t.min)?.need ?? '기본'}${t.min ? '개' : ''}</td><td>${t.slots}척</td></tr>`).join('')}</tbody></table></details>`;
+    const login = '<p>로그인하면 랭킹에 올라가요</p>';
+    const body = title + summary + stages;
+    if (!this.modal(body + (loggedIn ? '<p>불러오는 중…</p>' : login), '닫기') || !loggedIn) return;
+    const ticket = this.modalRevision;
+    const board = await cloud.fameBoard();
+    if (ticket !== this.modalRevision) return;
+    if (!board) {
+      this.setModal(body + (cloud.fameOnline() ? '<p>랭킹을 불러오지 못했어요</p>' : login), '닫기');
+      return;
+    }
+    let rank = 0, last = null;
+    const rows = board.rows.map((row, i) => {
+      if (last !== row.fame) rank = i + 1;
+      last = row.fame;
+      return `<tr${row.uid === board.uid ? ' class="pos"' : ''}><td>${rank}</td><td>${this.esc(row.name)}</td><td>${G.Fame.tier(row.fame).title}</td><td>${this.num(row.fame)}</td></tr>`;
+    }).join('');
+    this.setModal(body + `<p>내 순위 · ${board.mine ? `${board.mine}위` : '등록 대기 중'}</p>
+      <table aria-label="명성 상위 50명"><thead><tr><th>순위</th><th>선장</th><th>칭호</th><th>명성</th></tr></thead><tbody>${rows}</tbody></table>`, '닫기');
+  },
+
+  // 주간 랭킹 창: type = trade | battle
   async rankModal(s, type) {
     const k = G.Rank.weekKey(Date.now()), me = G.Cloud.user && G.Cloud.user.uid;
     const tabs = `<div class="btns" style="justify-content:center"><button class="btn ${type === 'trade' ? 'gold' : 'gray'}" data-act="rank-open" data-arg="trade">📜 무역</button><button class="btn ${type === 'battle' ? 'gold' : 'gray'}" data-act="rank-open" data-arg="battle">⚔ 전투</button></div>`;
@@ -634,5 +699,24 @@ G.Hud = {
     const t = this.$('toast');
     t.textContent = msg; t.classList.add('on');
     clearTimeout(this._tt); this._tt = setTimeout(() => t.classList.remove('on'), 2500);
+  },
+  fameNotice(events) {
+    if (!events.length) return;
+    const t = this.$('fame-toast');
+    const recent = t.classList.contains('on') ? [...t.children].slice(-2) : [];
+    t.replaceChildren(...recent);
+    for (const { delta, why, promoted } of events.slice(-4)) {
+      const line = document.createElement('div');
+      line.textContent = `${delta > 0 ? '+' : ''}${delta} 명성 · ${why}`;
+      if (promoted) {
+        line.className = 'promotion';
+        line.append(` · 🎉 ${promoted.title} 승급!`);
+        G.Sfx.play('up');
+      }
+      t.append(line);
+    }
+    t.classList.add('on');
+    clearTimeout(this.fameTimer);
+    this.fameTimer = setTimeout(() => t.classList.remove('on'), 3200);
   },
 };

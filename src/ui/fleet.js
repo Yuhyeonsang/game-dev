@@ -34,9 +34,9 @@ G.FleetUI = {
     const button = G.MarketUI.button;
     const count = s.fleet.length;
     return `<section class="card fleet-card"><h3>조선소</h3>
-      <div>기함 포함 ${count + 1}척 · 위임선 적재 ${G.BAL.ship.baseCapacity}칸</div>
+      <div>위임선 ${count}/${G.Fleet.slots(s)}척 · 척당 적재 ${G.BAL.ship.baseCapacity}칸</div>
       <div class="btns">${button('fleet-buy', `위임선 구매 · ${this.gold(G.Fleet.price)}`, {
-        cls: 'gold', disabled: !s.voyage.docked || s.gold < G.Fleet.price,
+        cls: 'gold', disabled: !s.voyage.docked || s.gold < G.Fleet.price || count >= G.Fleet.slots(s),
       })}${button('fleet-tab', '루트 관리')}</div></section>`;
   },
 

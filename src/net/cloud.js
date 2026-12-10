@@ -25,7 +25,7 @@ G.Cloud = {
       this.app = firebase.initializeApp(this.cfg);
       this.auth = firebase.auth(); this.db = firebase.firestore();
       this.auth.onAuthStateChanged(u => {
-        if (!u) { this.auth.signInAnonymously().catch(e => { this.err = e.code || String(e); }); return; }
+        if (!u) { this.user = null; this.auth.signInAnonymously().catch(e => { this.err = e.code || String(e); }); return; }
         this.user = u; this.err = null;
         if (onUser) onUser(u);
       });
@@ -70,6 +70,90 @@ G.Cloud = {
       const q = await this.db.collection('weeks').doc(String(k)).collection(type).orderBy('score', 'desc').limit(n || 50).get();
       return q.docs.map(d => Object.assign({ uid: d.id }, d.data()));
     } catch (e) { this.err = e.code || String(e); return null; }
+  },
+
+  fameOnline() {
+    return this.ok() && !this.user.isAnonymous && globalThis.navigator?.onLine !== false;
+  },
+
+  fameSync: new Map(),
+  async postFame(s, now = Date.now()) {
+    if (!this.fameOnline()) return false;
+    const user = this.user, uid = user.uid;
+    const fame = G.Fame.clean(s.fame), tier = G.Fame.tier(fame).min;
+    const name = this.nick(s).slice(0, 12);
+    const signature = JSON.stringify([name, fame, tier]);
+    let sync = this.fameSync.get(uid);
+    if (!sync) {
+      sync = { attempted: -Infinity, posted: null, busy: false };
+      this.fameSync.set(uid, sync);
+    }
+    if (sync.posted === signature || sync.busy || now - sync.attempted < this.PUSH_EVERY) return false;
+    sync.busy = true;
+    sync.attempted = now;
+    try {
+      const ref = this.db.collection('rankings').doc(uid);
+      if (sync.posted === null) {
+        const old = (await ref.get({ source: 'server' })).data();
+        if (old) {
+          sync.posted = JSON.stringify([old.name, old.fame, old.tier]);
+          const updatedAt = old.updatedAt?.toMillis?.();
+          if (sync.posted === signature || (Number.isFinite(updatedAt) && now - updatedAt < this.PUSH_EVERY)) return false;
+        }
+      }
+      if (this.user !== user || !this.fameOnline()) return false;
+      await ref.set({ name, fame, tier, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+      sync.posted = signature;
+      return true;
+    } catch {
+      return false;
+    } finally {
+      sync.busy = false;
+    }
+  },
+
+  async fameBoard() {
+    if (!this.fameOnline()) return null;
+    const user = this.user, ref = this.db.collection('rankings');
+    try {
+      const [top, own] = await Promise.all([
+        ref.orderBy('fame', 'desc').limit(50).get({ source: 'server' }),
+        ref.doc(user.uid).get({ source: 'server' }),
+      ]);
+      const rows = top.docs.map(d => ({ ...d.data(), uid: d.id }));
+      const score = own.data()?.fame;
+      let mine = null;
+      if (Number.isInteger(score)) {
+        mine = rows.length < 50 || score >= rows.at(-1).fame
+          ? rows.filter(row => row.fame > score).length + 1
+          : await this.fameRankBelowTop(user, score);
+      }
+      return this.user === user && this.fameOnline() ? { rows, uid: user.uid, mine } : null;
+    } catch {
+      return null;
+    }
+  },
+
+  // The compat Query API has no aggregate count. Count only documents ahead of this score.
+  async fameRankBelowTop(user, score) {
+    const token = await user.getIdToken();
+    const endpoint = `https://firestore.googleapis.com/v1/projects/${this.cfg.projectId}/databases/(default)/documents:runAggregationQuery`;
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ structuredAggregationQuery: {
+        structuredQuery: {
+          from: [{ collectionId: 'rankings' }],
+          where: { fieldFilter: { field: { fieldPath: 'fame' }, op: 'GREATER_THAN', value: { integerValue: String(score) } } },
+        },
+        aggregations: [{ count: {}, alias: 'ahead' }],
+      } }),
+    });
+    if (!response.ok) throw new Error('Could not count fame ranks');
+    const rows = await response.json();
+    const ahead = Number(rows.find(r => r.result)?.result.aggregateFields.ahead.integerValue);
+    if (!Number.isSafeInteger(ahead) || ahead < 0) throw new Error('Invalid fame rank');
+    return ahead + 1;
   },
 
   async pull() {

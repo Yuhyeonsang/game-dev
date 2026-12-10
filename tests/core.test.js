@@ -1,7 +1,7 @@
 // core 로직 헤드리스 테스트 (DOM 없이 Node로 실행): node tests/core.test.js
 // 2026-12-06 노드 맵 MVP: 항로·교역 정산·방치/오프라인·강화·동료·원정·현측 포격·비유도 포탄·바람/돛/노·저장 검사
 const path = require('path');
-for (const f of ['data/sea', 'core/routes', 'core/trade', 'core/market', 'core/fleet', 'core/state', 'core/officer', 'core/rank', 'core/sim', 'core/expedition', 'core/quest']) {
+for (const f of ['data/sea', 'core/routes', 'core/trade', 'core/market', 'core/craft', 'core/fleet', 'core/state', 'core/officer', 'core/rank', 'core/sim', 'core/expedition', 'core/quest']) {
   require(path.join(__dirname, '..', 'src', f + '.js'));
 }
 const G = globalThis.G;
@@ -558,7 +558,7 @@ test("계약 기한이 지나면 사라지고 벌금 없음, 위험 항로 계�
   assert(ev && ev.failed && !s.contract && s.gold === g0);
   s.zoneLv = { pirate_sea: G.BAL.contract.risky.minLv };
   G.Trade.contractTick(s, G.BAL.contract.refresh + 1);
-  const r = s.contracts.find(c => c.risky); assert(r && r.fame === r.k * 2);
+  const r = s.contracts.find(c => c.risky); assert(r && r.fame === Math.min(3, r.k * 2));
 });
 
 test("계절: 여름엔 북쪽 구간이 빠르고 겨울엔 남쪽, 수확철 산지 값이 쌈", () => {
@@ -982,7 +982,9 @@ marketTest('위임 대기: 매입 및 매도 조건과 10분 재확인, 저장 �
 });
 
 marketTest('위임 오프라인: 시각순 처리, 8시간 상한과 저장 후 중복 방지', ({ M, create, advance }) => {
-  const s = create(), ship = fleetFixture(s, {}, 2);
+  const s = create();
+  s.fame = 12;
+  const ship = fleetFixture(s, {}, 2);
   const key = 'ningbo.nagasaki.silk';
   assert(G.Fleet.register(s, 3, { key, qty: 5, maxBuy: 100, minSell: 1 }, null, 150));
   // 출항 시각이 같으면 2번선이 닝보의 마지막 1개를 선적한다.
@@ -1073,29 +1075,126 @@ marketTest('전문점 흥정: 성격별 조건, 결정적 제안, 저장 및 상
   assert(refused.reason === 'over-limit' && spice.rep.malacca === 45);
 });
 
-marketTest('전문점 단골: 수입 화물, 구간 제한, 할인 단계와 저장 검증', ({ M, create, advance }) => {
-  const s = create(), port = 'ningbo', shop = 'cloth';
-  const load = source => { s.hold.silk = { qty: 10, cost: 100 }; s.cargoSources.silk = source; };
-  const sell = () => M.sell(s, port, 'silk', 5, 0, shop);
-  load(port);
-  assert(!sell().entry.shopTrust);
-  for (let i = 1; i <= 4; i++) {
-    load('quanzhou');
-    assert(sell().entry.shopTrust === i);
-    assert(!sell().entry.shopTrust);
+marketTest('전문점 단골: 혼합 화물, 구간 제한, 할인과 저장', ({ M, create, advance }) => {
+  let s = create();
+  const port = 'colombo', shop = 'cloth';
+  s.zoneLv.pirate_sea = G.BAL.areas.find(a => a.id === 4).need;
+  s.ship.hold = 15;
+  s.voyage.port = 'calicut';
+  assert(M.buy(s, 'calicut', 'cotton', 9).ok);
+  assert(M.sail(s, port).ok);
+  G.Sim.tick(s, 200);
+  assert(M.buy(s, port, 'cotton', 6, 0, shop).ok);
+  s = G.State.deserialize(G.State.serialize(s));
+  const sell = qty => M.sell(s, port, 'cotton', qty, 0, shop);
+  assert(!sell(4).entry.shopTrust);
+  assert(sell(6).entry.shopTrust === 1);
+  assert(!sell(5).entry.shopTrust);
+  for (let i = 2; i <= 4; i++) {
+    s.hold.cotton = { qty: 10, cost: 40 };
+    s.cargoSources.cotton = 'calicut';
+    advance(1800);
+    s = G.State.deserialize(G.State.serialize(s));
+    assert(s.cargoSources.cotton[0].qty === 10);
+    assert(sell(5).entry.shopTrust === i);
+    assert(!sell(5).entry.shopTrust);
     assert(M.merchant(s, port, shop).discount === [3, 5, 5, 7][i - 1]);
-    if (i < 4) advance(1800);
   }
-  assert(M.merchant(s, port, shop).discount === 7 && M.merchant(s, 'quanzhou', shop).discount === 3);
-  const loaded = G.State.deserialize(G.State.serialize(s));
-  assert(M.merchant(loaded, port, shop).visits === 4);
   const raw = JSON.parse(G.State.serialize(s));
-  raw.shopTrust['ningbo.metal'] = { slot: 100, visits: 4 };
-  raw.shopTrust['ningbo.cloth'].visits = 90;
-  raw.shopTrust['ningbo.craft'] = { slot: 10000, visits: 2 };
+  raw.shopTrust['colombo.cloth'].visits = 90;
+  raw.shopTrust['colombo.spice'] = { slot: 10000, visits: 2 };
   assert(Object.keys(G.State.deserialize(JSON.stringify(raw)).shopTrust).length === 0);
   delete raw.shopTrust;
   assert(M.merchant(G.State.deserialize(JSON.stringify(raw)), port, shop).discount === 3);
+
+  s.voyage.port = 'ningbo';
+  s.hold.silk = { qty: 5, cost: 50 };
+  s.cargoSources.silk = 'quanzhou';
+  assert(!M.sell(s, 'ningbo', 'silk', 5, 0, shop).entry.shopTrust, 'local origin');
+  s.voyage.port = 'malacca';
+  s.hold.cotton = { qty: 5, cost: 20 };
+  s.cargoSources.cotton = 'calicut';
+  assert(!M.sell(s, 'malacca', 'cotton', 5, 0, shop).entry.shopTrust, 'local relay');
+  s.voyage.port = 'nagasaki';
+  s.hold.rice = { qty: 5, cost: 20 };
+  s.cargoSources.rice = 'ningbo';
+  assert(G.Trade.price('nagasaki', 'rice', M.now()) * 5 < 30);
+  assert(!M.sell(s, 'nagasaki', 'rice', 5, 0, 'food').entry.shopTrust, 'base sale below 30G');
+});
+
+marketTest('판매처 비교: 관측 수량별 매도액과 오래된 시세, 미관측 항구', ({ M, create, advance }) => {
+  const s = create();
+  const rows = M.saleDestinations(s, 'silk', 5);
+  assert(rows.length === 2 && rows.every(r => G.Routes.lane('ningbo', r.port)));
+  assert(rows[0].sec < rows[1].sec && rows[0].profit < rows[1].profit);
+  const dest = rows[1].port;
+  const trip = M.estimateTrip(s, dest);
+  const buy = M.buy(s, 'ningbo', 'silk', 5);
+  assert(buy.ok && M.sail(s, dest).ok);
+  G.Sim.tick(s, 200);
+  assert(rows[1].profit === M.sell(s, dest, 'silk', 5).total - buy.total - trip.fees);
+  assert(rows[1].perMinute === rows[1].profit * 60 / rows[1].sec);
+  const fresh = create();
+  delete fresh.ledger.nagasaki;
+  advance(1800);
+  const [seen, unknown] = M.saleDestinations(fresh, 'silk', 5);
+  assert(seen.info.stale && seen.info.ageSec === 1800);
+  assert(unknown.port === 'nagasaki' && unknown.sec > 0 && unknown.profit === null && unknown.perMinute === null);
+});
+
+marketTest('항차 명성: 저장 후 중복 방지, 첫 보상과 24시간 반복 상한', ({ M, create, advance }) => {
+  let s = create();
+  s.ship.hold = 5;
+  const run = (dest = 'nagasaki') => {
+    s.voyage.port = 'ningbo';
+    s.gold += 500;
+    assert(M.buy(s, 'ningbo', 'silk', 5).ok && M.sail(s, dest).ok);
+    G.Sim.tick(s, 200);
+    s = G.State.deserialize(G.State.serialize(s));
+    const first = M.sell(s, dest, 'silk', 2);
+    s = G.State.deserialize(G.State.serialize(s));
+    const second = M.sell(s, dest, 'silk', 3);
+    assert(first.ok && second.ok && !(first.entry.voyageFame && second.entry.voyageFame));
+    return first.entry.voyageFame || second.entry.voyageFame || 0;
+  };
+  assert(run() === 2);
+  for (let i = 0; i < 3; i++) { advance(1800); assert(run() === 1); }
+  advance(1800);
+  assert(run() === 0 && run('quanzhou') === 2 && s.fame === 7);
+  assert(M.buy(s, 'quanzhou', 'porcelain', 3).ok);
+  assert(!M.sell(s, 'quanzhou', 'porcelain', 3).entry.voyageFame);
+  advance(86400);
+  assert(run() === 1 && s.fame === 8);
+  const raw = JSON.parse(G.State.serialize(s));
+  raw.voyageFame.routes['ningbo>invalid'] = true;
+  raw.voyageFame.repeats.push(M.now() + 1, -1);
+  const loaded = G.State.deserialize(JSON.stringify(raw));
+  assert(!loaded.voyageFame.routes['ningbo>invalid'] && loaded.voyageFame.repeats.length === 1);
+});
+
+marketTest('단계 납품: 명성, 적재량, 보상 및 기존 계약과 저장', ({ M, create }) => {
+  const s = create();
+  G.Trade.contractTick(s, 0);
+  assert(!s.contracts.length);
+  s.fame = 5;
+  G.Trade.contractTick(s, 0);
+  assert(s.contracts.length === 1 && s.contracts[0].need === 5);
+  s.fame = 12;
+  G.Trade.contractTick(s, 0);
+  assert(s.contracts.length === 1, 'cannot load ten yet');
+  s.ship.hold = 4;
+  s.quest = G.BAL.contract.afterQuest;
+  G.Trade.contractTick(s, G.BAL.contract.first);
+  assert(s.contracts.length === G.BAL.contract.offers + 2);
+  const loaded = G.State.deserialize(G.State.serialize(s));
+  assert(loaded.contracts.length === s.contracts.length);
+  for (const { fame, need, rate } of G.Trade.deliveryTiers.filter(t => t.fame <= loaded.fame)) {
+    const c = loaded.contracts.find(c => c.tier === fame);
+    assert(c.need === need && c.gold === Math.ceil(G.Trade.price(c.port, c.good, M.now()) * need * rate - 1e-9));
+  }
+  const index = loaded.contracts.findIndex(c => c.tier === 12);
+  assert(G.Trade.contractTake(loaded, index).ok);
+  assert(G.Trade.contractDeliver(loaded, loaded.contract.port, loaded.contract.good, 10));
 });
 
 marketTest('금제: 1.8배 견적, 입항 단속 재현·금제 화물만 몰수, 위임 제외', ({ M, create, advance }) => {
@@ -1150,5 +1249,164 @@ marketTest('첫 항차: 닝보 비단 5개로 모든 계절에 두 후보 모두
   } finally { G.Trade._season = season; }
 });
 
-console.log(`\n${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+marketTest('제조 대기열: 실재고 소비, 순차 제작, 항해·저장 후 완료품 수령', ({ M, create, advance }) => {
+  const s = create(), C = G.Craft, port = 'ningbo', type = 'textile', good = 'silk_robe';
+  assert(C.recipes.length === 24 && new Set(C.recipes.map(r => r.good)).size === 24);
+  assert(G.DATA.ports.every(p => C.stations(p.id).length > 0));
+  for (const r of C.recipes) {
+    assert(G.DATA.goodById[r.good] && r.inputs.every(g => G.DATA.goodById[g]));
+    assert(G.DATA.ports.some(p => {
+      if (!C.stations(p.id).some(([id]) => id === r.type)) return false;
+      const { uplift } = C.preview(s, p.id, r, M.now());
+      return uplift >= .15 && uplift <= .35;
+    }), r.good + '의 기준 마진 범위');
+  }
+  assert(M.buy(s, port, 'silk', 2).ok && M.buy(s, port, 'paper', 2).ok);
+  assert(!C.start(s, 'nagasaki', type, good, M.now()).ok);
+  assert(!C.start(s, port, type, 'chintz_shawl', M.now()).ok);
+  const { uplift, margin } = C.preview(s, port, C.recipes.find(r => r.good === good), M.now());
+  assert(uplift >= .15 && uplift <= .35 && margin > 0);
+  const { job: first } = C.start(s, port, type, good, M.now());
+  const { job: second } = C.start(s, port, type, good, M.now());
+  assert(first.finish === M.now() + 25000 && second.start === first.finish);
+  assert(!s.hold.silk && !s.hold.paper && s.supplies === G.BAL.start.supplies - 2);
+  assert(!C.start(s, port, type, good, M.now()).ok && !C.collect(s, port, type, first.finish, M.now()).ok);
+  assert(M.sail(s, 'nagasaki').ok);
+  const saved = G.State.deserialize(G.State.serialize(s));
+  assert(saved && saved.craft.jobs.length === 2);
+  advance(120);
+  G.Sim.applyOffline(saved, 120);
+  assert(!C.collect(saved, port, type, first.finish, M.now()).ok && !saved.hold[good]);
+  assert(M.sail(saved, port).ok);
+  G.Sim.tick(saved, 200);
+  assert(C.collect(saved, port, type, first.finish, M.now()).ok && saved.hold[good].qty === 1);
+  assert(!C.collect(saved, port, type, first.finish, M.now()).ok && saved.craft.jobs.length === 1);
+  assert(C.workshop(saved, port, type).xp === 1 && saved.hold[good].cost === first.cost);
+});
+
+marketTest('제조 저장 검증과 숙련도: 오래된 저장, 손상 작업, 수령 실패, 산지와 고급품 매도', ({ M, create, advance }) => {
+  let s = create();
+  const C = G.Craft, port = 'nagasaki', type = 'forge', good = 'bronze_mirror';
+  const legacy = JSON.parse(G.State.serialize(s)); delete legacy.craft;
+  assert(G.State.deserialize(JSON.stringify(legacy)).craft.jobs.length === 0);
+  s.voyage.port = 'malacca';
+  assert(M.buy(s, 'malacca', 'tin', 1).ok);
+  s.voyage.port = port;
+  assert(M.buy(s, port, 'copper', 1).ok);
+  s.craft.skill[port + '.' + type] = 2;
+  const { job } = C.start(s, port, type, good, M.now());
+  assert(job.quality);
+  const raw = JSON.parse(G.State.serialize(s));
+  raw.craft.jobs.push(job, { ...job, finish: job.finish + 12345 }, { ...job, port: 'sakai' }, { ...job, cost: -2 });
+  raw.craft.skill.invalid = 99;
+  s = G.State.deserialize(JSON.stringify(raw));
+  assert(s.craft.jobs.length === 1 && s.craft.skill.invalid === undefined);
+  advance(40);
+  assert(M.buy(s, port, 'paper', 2).ok);
+  assert(!C.collect(s, port, type, job.finish, M.now()).ok && s.craft.jobs.length === 1);
+  assert(M.sell(s, port, 'paper', 2).ok);
+  assert(C.collect(s, port, type, job.finish, M.now()).ok && C.workshop(s, port, type).grade === 2);
+  s.savedAt = M.now();
+  s = G.State.deserialize(G.State.serialize(s));
+  const recorded = M.cargoLots(s, good, 2);
+  assert(recorded[0].crafted && recorded[0].quality);
+  const normal = M.craftSale(s, port, good, 2, [{ qty: 2, crafted: true }], M.now());
+  const quote = M.quote(s, port, good, 'sell', 2);
+  assert(quote.total > normal && M.sell(s, port, good, 2).total === quote.total && s.fame === 1);
+  assert(G.Fame.drain(s)[0].why === '고급 제조품 판매');
+});
+
+marketTest('명성 등락: 할인·승급·위임선·손절·흥정 거절·덤핑·계약·밀수 단속', ({ M, create }) => {
+  const s = create(), port = 'ningbo';
+  s.gold = 5000;
+  s.ship.hold = 20;
+  s.fame = 4;
+  const base = M.quote(s, port, 'silver', 'buy', 10).total;
+  s.hold.silk = { qty: 5, cost: 0 };
+  assert(M.sell(s, port, 'silk', 5).ok && s.fame === 5);
+  assert(G.Fame.drain(s)[0].promoted.min === 5 && M.quote(s, port, 'silver', 'buy', 10).total < base);
+  assert(G.Fleet.purchase(s) && !G.Fleet.purchase(s));
+  s.fame = 12;
+  assert(G.Fleet.purchase(s));
+  s.hold.silk = { qty: 1, cost: 30 };
+  assert(M.sell(s, port, 'silk', 1).ok && s.fame === 11);
+  assert(!G.Fleet.purchase(s) && s.fleet.length === 2);
+  assert(M.haggle(s, port, 'silver', 'buy', 10, 8).reason === 'over-limit' && s.fame === 10);
+  assert(M.haggle(s, port, 'silver', 'buy', 10, 8).reason === 'cooldown' && s.fame === 10);
+  s.market[port + '.silk'].sold = 26;
+  s.hold.silk = { qty: 7, cost: 63 };
+  assert(M.sell(s, port, 'silk', 4).ok && s.fame === 8);
+  assert(M.sell(s, port, 'silk', 3).ok && s.fame === 8);
+  s.contract = { left: 1 };
+  assert(G.Trade.contractTick(s, 2).failed && s.fame === 6);
+  s.contract = { left: 5 };
+  G.Trade.contractDrop(s); G.Trade.contractDrop(s);
+  assert(s.fame === 5);
+  // Inspection is deterministic for a voyage ID. Find an ID that triggers it.
+  s.hold.katana = { qty: 1, cost: 40 };
+  for (let i = 1; i <= 100 && s.hold.katana; i++) {
+    s.voyage.tripId = i;
+    M.inspect(s, 'busan');
+  }
+  assert(!s.hold.katana && s.fame === 0);
+  assert(G.Fame.change(s, -5, '하한') === 0 && G.Fame.drain(s).some(e => e.delta === -5));
+  assert(G.Fame.tier(70).slots === 4 && G.Fame.tier(70).discount === 5);
+  s.fame = 70;
+  G.Trade.contractTick(s, 0);
+  assert(s.contracts.some(c => c.tier === 70));
+});
+
+async function checkFameCloud() {
+  require('../src/net/cloud');
+  const cloud = G.Cloud;
+  const writes = [], rows = Array.from({ length: 50 }, (_, i) => ({
+    id: 'p' + i, data: () => ({ name: '선장', fame: 100 - i, tier: 70 }),
+  }));
+  const store = {
+    doc: uid => {
+      assert(uid === 'captain');
+      return { get: async () => ({ data: () => writes.at(-1) }), set: async row => { writes.push(row); } };
+    },
+    orderBy: (field, order) => {
+      assert(field === 'fame' && order === 'desc');
+      return { limit: n => { assert(n === 50); return { get: async () => ({ docs: rows }) }; } };
+    },
+  };
+  cloud.db = { collection: id => { assert(id === 'rankings'); return store; } };
+  cloud.user = { uid: 'captain', isAnonymous: true, getIdToken: async () => 'mock-token' };
+  globalThis.firebase = { firestore: { FieldValue: { serverTimestamp: () => 'mock-timestamp' } } };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, request) => {
+    assert(url.includes('game1-f1a85') && request.headers.Authorization === 'Bearer mock-token');
+    const query = JSON.parse(request.body).structuredAggregationQuery;
+    assert(query.structuredQuery.where.fieldFilter.value.integerValue === '5');
+    assert(query.aggregations[0].alias === 'ahead');
+    return { ok: true, json: async () => [{ result: { aggregateFields: { ahead: { integerValue: '72' } } } }] };
+  };
+  try {
+    const s = { fame: 12, nick: '선장' };
+    assert(!await cloud.postFame(s, 0) && await cloud.fameBoard() === null);
+    cloud.user.isAnonymous = false;
+    assert(await cloud.postFame(s, 0) && writes[0].tier === 12);
+    s.fame = 5;
+    assert(!await cloud.postFame(s, 59999) && writes.length === 1);
+    assert(await cloud.postFame(s, 60000) && writes.length === 2);
+    assert(!await cloud.postFame(s, 120000) && writes[1].updatedAt === 'mock-timestamp');
+    const board = await cloud.fameBoard();
+    assert(board.rows.length === 50 && board.mine === 73);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete globalThis.firebase;
+  }
+}
+
+checkFameCloud().then(() => {
+  pass++;
+  console.log('  ok  명성 랭킹: 로그인·쓰기 간격·상위 50명·50위 밖 내 순위 (모의 Firebase)');
+}).catch(e => {
+  fail++;
+  console.log('  FAIL 명성 랭킹\n       ' + e.stack);
+}).finally(() => {
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exitCode = Number(fail > 0);
+});

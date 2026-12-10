@@ -1,6 +1,40 @@
 // 교역: 시세, 싼 곳/비싼 곳 표시, 입항 자동 정산, 방치 수익 추정 (DOM 없음)
 var G = globalThis.G = globalThis.G || {};
 
+G.Fame = (() => {
+  const tiers = [
+    { min: 0, title: '행상', discount: 0, slots: 1 },
+    { min: 5, title: '교역상', discount: 1, slots: 1 },
+    { min: 12, title: '항로 상인', discount: 2, slots: 2 },
+    { min: 25, title: '교역소장', discount: 3, slots: 2 },
+    { min: 45, title: '함대 상단주', discount: 4, slots: 3 },
+    { min: 70, title: '대양 무역장', discount: 5, slots: 4 },
+  ];
+  const events = new WeakMap();
+  const tier = fame => tiers.findLast(t => fame >= t.min) || tiers[0];
+  const clean = fame => Number.isFinite(fame) ? Math.min(1000000, Math.max(0, Math.floor(fame))) : 0;
+  return {
+    tiers, tier, clean,
+    change(s, amount, why) {
+      const before = clean(s.fame);
+      s.fame = clean(before + amount);
+      const delta = s.fame - before;
+      if (delta) {
+        const next = tier(s.fame);
+        const list = events.get(s) || [];
+        list.push({ delta, why, promoted: next.min > tier(before).min ? next : null });
+        events.set(s, list.slice(-12));
+      }
+      return delta;
+    },
+    drain(s) {
+      const list = events.get(s) || [];
+      events.delete(s);
+      return list;
+    },
+  };
+})();
+
 G.Trade = {
   price(portId, goodId, nowMs) {
     return Math.round(G.DATA.goodById[goodId].base * G.DATA.portById[portId].price[goodId] * this.harvestMul(portId, goodId, nowMs));
@@ -243,53 +277,106 @@ G.Trade = {
 
   // ── 계약 게시판 (2026-12-09, SPEC 2.5) ──
   // 의뢰 하나 만들기. k = 크기(1~3, 적재량 k배). risky = 위험 항로 계약 (위험 해역 제압 단계만큼 보상↑)
+  deliveryTiers: [
+    { fame: 5, need: 5, rate: 1.15 }, { fame: 12, need: 10, rate: 1.25 },
+    { fame: 25, need: 12, rate: 1.30 }, { fame: 45, need: 15, rate: 1.35 },
+    { fame: 70, need: 18, rate: 1.40 },
+  ],
+
+  contractOptions(s, need = 0) {
+    const opts = [], capacity = need ? G.State.derived(s).capacity : 0;
+    const ports = G.DATA.ports.filter(p => (p.area || 1) <= G.Routes.areaOf(s));
+    for (const p of ports) for (const g of G.DATA.goods) {
+      if (need * (g.w || 1) > capacity || (!s.settings.manual && g.expansion) || this.tag(p.id, g.id) === 'cheap') continue;
+      const src = ports.find(q => q.id !== p.id && (s.settings.manual
+        ? G.Market.supply(q.id, g.id) && !G.Market.isRestricted(q.id, g.id) && !G.Market.isRestricted(p.id, g.id)
+        : this.tag(q.id, g.id) === 'cheap') && G.Routes.path(q.id, p.id));
+      if (src) opts.push([p.id, g.id, src.id]);
+    }
+    return opts;
+  },
+
+  deliveryEligible(s, c) {
+    return !c.tier || (s.fame >= c.tier && G.State.derived(s).capacity >= c.need * (G.DATA.goodById[c.good].w || 1));
+  },
+
+  addDeliveryOffers(s) {
+    if (s.fame < this.deliveryTiers[0].fame) return;
+    const previous = G.Routes.maxArea;
+    G.Routes.sync(s);
+    try {
+      for (const { fame, need, rate } of this.deliveryTiers) {
+        if (s.fame < fame || s.contract?.tier === fame || s.contracts.some(c => c.tier === fame)
+          || G.State.derived(s).capacity < need) continue;
+        const opts = this.contractOptions(s, need).filter(([port, good]) =>
+          !s.contracts.some(c => c.port === port && c.good === good)
+          && !(s.contract?.port === port && s.contract?.good === good));
+        if (!opts.length) continue;
+        const [port, good, from] = opts[Math.floor(G.State.rand(s) * opts.length)];
+        const C = G.BAL.contract, k = need / 5;
+        s.contracts.push({ port, good, from, need, tier: fame, k, risky: false,
+          gold: Math.ceil(Math.round(G.Trade.price(port, good, G.Market.now()) * need * rate * 100) / 100),
+          supplies: Math.ceil(C.supplies * k), fame: Math.min(3, Math.ceil(k)), left: C.secPerLoad * k });
+      }
+    } finally { G.Routes.maxArea = previous; }
+  },
+
   contractMake(s, k, risky) {
     const C = G.BAL.contract, rand = () => G.State.rand(s), d = G.State.derived(s);
-    const opts = [];
-    for (const p of G.Routes.openPorts()) for (const g of G.DATA.goods) {
-      if ((!s.settings.manual && g.expansion) || this.tag(p.id, g.id) === 'cheap') continue;
-      const src = G.Routes.openPorts().find(q => q.id !== p.id && (s.settings.manual ? G.Market.supply(q.id, g.id) && !G.Market.isRestricted(p.id, g.id) : this.tag(q.id, g.id) === 'cheap'));
-      if (src && G.Routes.path(src.id, p.id)) opts.push([p.id, g.id, src.id]);
-    }
+    const opts = this.contractOptions(s);
     const taken = (s.contracts || []).map(c => c.port + c.good);
     const pool = opts.filter(o => !taken.includes(o[0] + o[1]));
     const o = (pool.length ? pool : opts)[Math.floor(rand() * (pool.length || opts.length))];
     const lv = G.DATA.bestLv(s), mul = k * (risky ? 1 + lv * C.risky.mulPerLv : 1);
     const gold = Math.max(C.minGold, Math.round(this.estimate(s).goldPerSec * C.goldSec * mul / 10) * 10);
     return { port: o[0], good: o[1], from: o[2], need: Math.max(1, Math.floor(d.capacity / (G.DATA.goodById[o[1]].w || 1)) * k), k, risky: !!risky, gold,
-      supplies: C.supplies * k + (risky ? C.risky.supplies : 0), fame: k * (risky ? 2 : 1), left: C.secPerLoad * k * (risky ? 1.3 : 1) };
+      supplies: C.supplies * k + (risky ? C.risky.supplies : 0), fame: Math.min(3, k * (risky ? 2 : 1)), left: C.secPerLoad * k * (risky ? 1.3 : 1) };
   },
   // dt초(켜 둔 시간) 진행: 게시판 채우기·새로 고침, 받은 계약 기한. 기한이 지나면 {failed} 돌려줌
   contractTick(s, dt) {
     const C = G.BAL.contract;
     if (!s.contracts) s.contracts = [];
-    if ((s.quest || 0) < C.afterQuest) return null; // 첫 안내 목표 몇 개를 마친 뒤부터 (처음엔 한 번에 너무 많지 않게)
+    const boardOpen = (s.quest || 0) >= C.afterQuest; // 첫 안내 목표 몇 개를 마친 뒤부터 (처음엔 한 번에 너무 많지 않게)
     if (s.contractIn == null) s.contractIn = C.first;
     let ev = null;
     const K = s.contract;
-    if (K && (K.left -= dt) <= 0) { s.contract = null; ev = { failed: K }; }
-    if ((s.contractIn -= dt) <= 0) {
+    if (K && (K.left -= dt) <= 0) {
+      s.contract = null;
+      G.Fame.change(s, -2, '계약 기한 초과');
+      ev = { failed: K };
+    }
+    if (boardOpen && (s.contractIn -= dt) <= 0) {
       s.contractIn = C.refresh; s.contracts = [];
       const risky = G.DATA.bestLv(s) >= C.risky.minLv;
       for (let i = 0; i < C.offers; i++) s.contracts.push(this.contractMake(s, risky && i === C.offers - 1 ? 2 : i + 1, risky && i === C.offers - 1));
       if (!ev) ev = { fresh: true };
     }
+    for (let i = s.contracts.length - 1; i >= 0; i--) {
+      if (!this.deliveryEligible(s, s.contracts[i])) s.contracts.splice(i, 1);
+    }
+    this.addDeliveryOffers(s);
     return ev;
   },
   contractTake(s, i) {
     const c = s.contracts && s.contracts[i];
     if (!c) return { ok: false, reason: '없는 계약' };
     if (s.contract) return { ok: false, reason: '이미 받은 계약이 있어요' };
+    if (!this.deliveryEligible(s, c)) return { ok: false, reason: '이 계약에 필요한 명성 또는 적재량이 부족해요' };
     s.contracts.splice(i, 1); s.contract = Object.assign({ got: 0 }, c);
     return { ok: true };
   },
-  contractDrop(s) { s.contract = null; },
+  contractDrop(s) {
+    if (!s.contract) return;
+    s.contract = null;
+    G.Fame.change(s, -1, '계약 포기');
+  },
   contractDone(s) {
     const K = s.contract; s.contract = null;
-    s.gold += K.gold; s.supplies += K.supplies; s.fame = (s.fame || 0) + K.fame;
+    s.gold += K.gold; s.supplies += K.supplies;
+    const fame = G.Fame.change(s, Math.min(3, Math.floor(K.fame)), '계약 완수');
     s.stats.contracts = (s.stats.contracts || 0) + 1;
     if (G.Rank) G.Rank.addTrade(s, K.gold);
-    return { port: K.port, good: K.good, gold: K.gold, supplies: K.supplies, fame: K.fame };
+    return { port: K.port, good: K.good, gold: K.gold, supplies: K.supplies, fame };
   },
   // 계약을 이루는 항로 안 (지금 항로에 산지 → 계약 항구를 연달아 끼움)
   contractRoute(s) { const K = s.contract; return K ? G.Routes.insertBest(s.voyage.route, [K.from, K.port]) : null; },

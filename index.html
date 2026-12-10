@@ -46,6 +46,7 @@
     <button class="hud-icon" id="map-action" data-act="scene" data-arg="map"><i id="map-action-icon" aria-hidden="true">🧭</i><span id="map-action-label">항로</span></button>
     <button class="hud-icon" data-act="panel" data-arg="more"><i aria-hidden="true">▦</i>더보기</button>
   </div>
+  <button class="hud-icon" id="workshop-action" data-act="craft-open" hidden><i aria-hidden="true">⚒</i>공방</button>
   <div id="battle-help" hidden></div><div id="battle-wind" hidden></div>
   <div id="actions" aria-label="해전 행동">
     <button class="hud-icon abtn action-primary" id="b-dash"><span class="cd"></span><i aria-hidden="true">↗</i><span id="dash-label">회피</span></button>
@@ -71,6 +72,7 @@
     <div id="sheet-body"></div>
   </section>
   <div id="toast" role="status" aria-live="polite"></div>
+  <div id="fame-toast" role="status" aria-live="polite"></div>
   <section id="trade-panel" hidden role="dialog" aria-modal="true" aria-labelledby="trade-title">
     <button type="button" id="trade-grip" aria-label="상점 높이 조절. 아래로 끌어 닫기"></button>
     <header id="trade-header"></header>
@@ -99,6 +101,7 @@
 <script src="src/core/routes.js"></script>
 <script src="src/core/trade.js"></script>
 <script src="src/core/market.js"></script>
+<script src="src/core/craft.js"></script>
 <script src="src/core/fleet.js"></script>
 <script src="src/core/state.js"></script>
 <script src="src/core/sim.js"></script>

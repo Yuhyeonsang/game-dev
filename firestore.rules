@@ -20,6 +20,25 @@ service cloud.firestore {
                    && request.resource.data.score is int
                    && request.resource.data.score >= 0 && request.resource.data.score < 1000000000;
     }
+    match /rankings/{uid} {
+      function signedIn() {
+        return request.auth != null && (request.auth.token.firebase.sign_in_provider != 'anonymous'
+          || request.auth.token.firebase.identities.keys().hasAny(['google.com']));
+      }
+      function validRank() {
+        let row = request.resource.data;
+        return signedIn() && request.auth.uid == uid
+          && row.keys().hasOnly(['name', 'fame', 'tier', 'updatedAt'])
+          && row.name is string && row.name.size() > 0 && row.name.size() <= 12
+          && row.fame is int && row.fame >= 0 && row.fame <= 1000000
+          && row.tier is int
+          && row.tier == (row.fame >= 70 ? 70 : row.fame >= 45 ? 45 : row.fame >= 25 ? 25 : row.fame >= 12 ? 12 : row.fame >= 5 ? 5 : 0)
+          && row.updatedAt == request.time;
+      }
+      allow read: if signedIn();
+      allow create: if validRank();
+      allow update: if validRank() && request.time >= resource.data.updatedAt + duration.value(60, 's');
+    }
     // 그 밖의 문서는 막음
     match /{document=**} {
       allow read, write: if false;

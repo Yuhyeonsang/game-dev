@@ -1,6 +1,6 @@
 // 밸런스 시뮬: 방치 경제 (가장 싼 항목 자동 구매, 5분마다 최적 항로). 사용: node tools/sim-econ.js [원정 간격(분), 0=없음] [시간(분)]
 const path=require('path');const root=require('path').join(__dirname,'..');const expEvery=+process.argv[2]||0;const mins=+process.argv[3]||360;
-for (const f of ['data/sea','core/routes','core/trade','core/market','core/fleet','core/state','core/officer','core/sim','core/expedition','core/quest']) require(path.join(root,'src',f+'.js'));
+for (const f of ['data/sea','core/routes','core/trade','core/market','core/craft','core/fleet','core/state','core/officer','core/sim','core/expedition','core/quest']) require(path.join(root,'src',f+'.js'));
 const G=globalThis.G;const s=G.State.create(0, { manual: false });let t=0;const log=[];const mark={};
 function tryBuy(){const opts=[];for(const k of ['hold','sail','hull','cannon'])if(s.ship[k]<10)opts.push(['up',k,G.State.upgradeCost(s.ship[k]).gold]);
  

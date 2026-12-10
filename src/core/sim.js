@@ -185,9 +185,8 @@ G.Sim = {
           const cost = V.tripCost || 0;
           const inspection = G.Market.inspect(s, port);
           const loss = inspection?.cost || 0;
-          const carried = Object.fromEntries(Object.keys(s.hold)
-            .filter(good => s.cargoSources[good] === from).map(good => [good, { profit: 0 }]));
-          V.lastTrip = { port, from, cost, profit: -(cost + loss), carried };
+          V.lastTrip = { port, from, cost, profit: -(cost + loss), realized: -(cost + loss),
+            fameSettled: false, ...G.Market.arrivalCargo(s, from) };
           if (inspection?.caught) {
             s.stats.tradeProfit -= loss;
             ev.push({ type: 'inspection', ...inspection });

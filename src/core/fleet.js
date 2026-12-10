@@ -80,6 +80,7 @@ G.Fleet = (() => {
   return {
     price: 300,
     retryMs: RETRY,
+    slots(s) { return G.Fame.tier(s.fame).slots; },
 
     init(s) { s.fleet = []; s.routeCandidates = {}; s.offlineThrough = null; },
     snapshot(s) {
@@ -91,7 +92,7 @@ G.Fleet = (() => {
     },
 
     purchase(s) {
-      if (!s.settings.manual || !s.voyage.docked || s.exp || s.gold < this.price) return false;
+      if (!s.settings.manual || !s.voyage.docked || s.exp || s.gold < this.price || s.fleet.length >= this.slots(s)) return false;
       s.gold -= this.price;
       s.fleet.push({
         id: s.fleet.length + 2, port: G.Sim.dockPort(s), phase: 'idle', next: null, orders: null,

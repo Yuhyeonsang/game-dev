@@ -217,6 +217,33 @@ td, th { padding: 5px; text-align: center; border-bottom: 1px solid var(--line);
   -webkit-line-clamp: 2;
 }
 #toast.on { display: -webkit-box; }
+#workshop-action {
+  position: absolute;
+  z-index: 1;
+  left: var(--left);
+  bottom: calc(var(--hud-bottom) + 74px);
+  width: 48px;
+}
+#fame-toast {
+  position: absolute;
+  z-index: 12;
+  top: calc(var(--hud-top) + 96px);
+  right: var(--right);
+  max-width: min(260px, 75vw);
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--status);
+  color: #ffe09b;
+  font-size: 13px;
+  pointer-events: none;
+  display: none;
+}
+#fame-toast.on { display: grid; gap: 2px; }
+#fame-toast .promotion { color: var(--accent); animation: fame-promotion .5s ease-out; }
+@keyframes fame-promotion {
+  from { opacity: .4; transform: scale(.92); }
+  to { opacity: 1; transform: scale(1); }
+}
 #app.exp #toast { bottom: calc(var(--bottom) + 120px); }
 #modal {
   position: absolute;
@@ -281,15 +308,24 @@ td, th { padding: 5px; text-align: center; border-bottom: 1px solid var(--line);
   z-index: 2;
   bottom: calc(var(--hud-bottom) + 150px);
   inset-inline: var(--left) var(--right);
-  max-height: calc((100dvh - var(--top) - var(--bottom)) * .35);
+  --map-card-height: calc(35dvh - var(--top) - var(--bottom));
+  max-height: var(--map-card-height);
   overflow: hidden;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, auto) auto;
   padding: 8px 12px;
   background: var(--panel);
   border: 1px solid var(--hud-edge);
   border-radius: 8px;
 }
-#trade-map-detail { max-height: none; }
+#trade-map-detail {
+  max-height: calc(var(--map-card-height) - 74px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#trade-map:has(#trade-map-actions:empty) #trade-map-detail {
+  max-height: calc(var(--map-card-height) - 20px);
+}
 #trade-map-actions:empty { display: none; }
 #trade-map-actions button { min-height: 48px; }
 #trade-header { padding-block: 4px; flex-wrap: wrap; }
@@ -362,7 +398,11 @@ td, th { padding: 5px; text-align: center; border-bottom: 1px solid var(--line);
   #topbar { width: 110px; }
   #port-actions, #actions { bottom: var(--hud-bottom); }
   #battle-wind { max-width: none; }
-  #trade-map { bottom: calc(var(--hud-bottom) + 52px); inset-inline: max(var(--left), 20%) max(var(--right), 20%); }
+  #trade-map {
+    --map-card-height: calc(48dvh - var(--top) - var(--bottom));
+    bottom: calc(var(--hud-bottom) + 52px);
+    inset-inline: max(var(--left), 20%) max(var(--right), 20%);
+  }
   #tavern.on {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);

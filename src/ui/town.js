@@ -50,7 +50,11 @@ G.Town = {
       height: 56, building: true, label: shop.icon + ' ' + shop.name,
       action: 'market-shop', arg: shop.id,
     }));
-    this.stations = this.services.concat(shops);
+    const workshops = G.App.s.settings.manual ? G.Craft.stations(port).map(([type, info], i) => ({
+      x: i ? 650 : 193, y: 563, height: 56, building: true,
+      label: info.icon + ' ' + info.name, action: 'craft-open', arg: type,
+    })) : [];
+    this.stations = this.services.concat(shops, workshops);
     this.camera = { p: this.cameraPoint(), cam: null };
   },
 

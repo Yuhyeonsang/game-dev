@@ -181,13 +181,17 @@ G.App = {
   save(force) {
     this.s.savedAt = this.hiddenAt ?? Date.now();
     G.Storage.save(G.State.serialize(this.s));
-    if (G.Cloud && !this.view.cloudCandidate) G.Cloud.push(this.s, force);
+    if (G.Cloud && !this.view.cloudCandidate) {
+      G.Cloud.push(this.s, force);
+      if (this.view.cloudReadyUid === G.Cloud.user?.uid) G.Cloud.postFame(this.s);
+    }
   },
 
   async onCloudUser(review = false) {
     const user = G.Cloud.user;
     const c = await G.Cloud.pull();
     if (user !== G.Cloud.user) return;
+    this.view.cloudReadyUid = user?.uid;
     if (c?.save && (review || (c.savedAt || 0) > (this.s.savedAt || 0) + 60e3)) {
       const state = G.State.deserialize(c.save);
       if (state) {
@@ -272,6 +276,7 @@ G.App = {
     this.retired(G.Officer.tick(s, dt));
     const ce = G.Trade.contractTick(s, dt);
     if (ce && ce.failed) G.Hud.toast(`📜 ${G.DATA.portById[ce.failed.port].name} 계약 기한이 지났어요 (벌금은 없어요)`);
+    G.Hud.fameNotice(G.Fame.drain(s));
     if (news && news === s.news && !s.exp && !(s.settings && s.settings.quiet)) {
       view.say = { name: "📜 소문", text: `${G.DATA.portById[news.port].name}에서 ${G.DATA.goodById[news.good].icon}${G.DATA.goodById[news.good].name} 값이 ×${news.mul}로 뛰었대요!`, t: 0 };
       G.Sfx.play("up"); view.mapTalkAt = Math.max(view.mapTalkAt || 0, performance.now() + 8000);
@@ -512,6 +517,30 @@ G.App = {
       }
       case 'fire': res(G.Officer.unassign(s, arg)); break;
       case 'rank-open': H.rankModal(s, arg === 'battle' ? 'battle' : 'trade'); break;
+      case 'fame-rank': H.fameModal(s); break;
+      case 'craft-open': {
+        if (v.scene !== 'town' || this.inputBlocked() || !G.Town.canEnter(s) || G.Sim.dockPort(s) !== G.Town.port) return;
+        const station = G.Town.stations.find(p => p.action === 'craft-open' && p.arg === arg);
+        if (!G.Town.near(station)) return;
+        v.craft = { port: G.Town.port, type: arg };
+        this.showPanel('craft');
+        return;
+      }
+      case 'craft-start':
+      case 'craft-collect': {
+        if (v.panel !== 'craft') return;
+        const { port, type } = v.craft, now = G.Market.now();
+        const r = a === 'craft-start' ? G.Craft.start(s, port, type, arg, now) : G.Craft.collect(s, port, type, Number(arg), now);
+        res(r);
+        if (r.ok) {
+          if (a === 'craft-start') H.toast('제작을 맡겼어요');
+          else {
+            G.Sfx.play('coin');
+            H.toast(`${r.quality ? '고급 ' : ''}${G.DATA.goodById[r.good].name} ${r.qty}개를 화물칸에 실었어요`);
+          }
+        }
+        break;
+      }
       case 'nick': { const v = window.prompt('랭킹에 보일 이름 (1~12자)', s.nick || G.Cloud.nick(s)); if (v != null) { const n = v.replace(/\s+/g, ' ').trim().slice(0, 12); s.nick = n; this.save(true); H.toast(n ? `이름을 "${n}"(으)로 바꿨어요` : '기본 이름으로 돌렸어요'); } break; }
       case 'town-tavern':
         if (s.quest < G.BAL.officer.afterQuest) { H.toast('첫 목표를 마치면 주점이 열려요.'); return; }

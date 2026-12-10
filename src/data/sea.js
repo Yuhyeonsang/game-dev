@@ -185,7 +185,7 @@ G.DATA = {
     banten: { origin: 'pepper coconut_sugar kris palm_vinegar', relay: 'painted_cotton' },
     ternate: { origin: 'clove mace tortoiseshell', relay: 'nutmeg' },
     aceh: { origin: 'pepper long_pepper rattan songket_cloth', relay: 'benzoin' },
-    colombo: { origin: 'cinnamon sapphire aloe garnet rock_crystal coir_brush ebony' },
+    colombo: { origin: 'cinnamon sapphire aloe garnet rock_crystal coir_brush ebony', imports: 'cotton' },
     calicut: { origin: 'cotton pepper painted_cotton chintz cardamom turmeric tamarind myrobalan steel_ingot', relay: 'cumin' },
   },
 
@@ -491,9 +491,9 @@ for (const [shop, ids] of Object.entries(originalShopGoods)) {
   for (const id of ids.split(' ')) G.DATA.goodById[id].shop = shop;
 }
 for (const port of G.DATA.ports) {
-  const { origin, relay, rare, restricted } = G.DATA.commerce[port.id];
+  const { origin, relay, imports, rare, restricted } = G.DATA.commerce[port.id];
   port.supply = {};
-  for (const [kind, goods] of [['origin', origin], ['relay', relay]]) {
+  for (const [kind, goods] of [['origin', origin], ['relay', relay], ['import', imports]]) {
     for (const id of (goods || '').split(' ').filter(Boolean)) port.supply[id] = kind;
   }
   const clothes = nationalClothes[port.nation];

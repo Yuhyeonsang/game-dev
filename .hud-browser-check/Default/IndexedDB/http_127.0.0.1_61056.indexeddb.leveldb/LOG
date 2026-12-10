@@ -1,6 +1,0 @@
-2026/12/10-23:43:47.134 550c Creating DB C:\Users\dbgus\Desktop\game-dev\.hud-browser-check\Default\IndexedDB\http_127.0.0.1_61056.indexeddb.leveldb since it was missing.
-2026/12/10-23:43:47.144 550c Reusing MANIFEST C:\Users\dbgus\Desktop\game-dev\.hud-browser-check\Default\IndexedDB\http_127.0.0.1_61056.indexeddb.leveldb/MANIFEST-000001
-2026/12/10-23:43:47.318 6d84 Level-0 table #5: started
-2026/12/10-23:43:47.320 6d84 Level-0 table #5: 1448 bytes OK
-2026/12/10-23:43:47.322 6d84 Delete type=0 #3
-2026/12/10-23:43:47.323 6d84 Manual compaction at level-0 from '\x00\x02\x00\x00\x00' @ 72057594037927935 : 1 .. '\x00\x03\x00\x00\x00' @ 0 : 0; will stop at (end)

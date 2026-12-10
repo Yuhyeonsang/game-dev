@@ -88,7 +88,8 @@ G.App = {
 
     this.last = performance.now();
     this.slowT = 0;
-    requestAnimationFrame(t => this.loop(t));
+    this.nextFrame = t => this.loop(t);
+    requestAnimationFrame(this.nextFrame);
   },
 
   back() {
@@ -246,7 +247,7 @@ G.App = {
   loop(t) {
     let dt = (t - this.last) / 1000;
     this.last = t;
-    if (document.hidden) { requestAnimationFrame(tt => this.loop(tt)); return; }
+    if (document.hidden) { requestAnimationFrame(this.nextFrame); return; }
     if (dt > 3) { this.resume(dt); dt = 0; } // 탭 비활성 등으로 프레임이 크게 밀린 경우
     dt = Math.min(dt, 0.1);
     const s = this.s, view = this.view;
@@ -283,7 +284,7 @@ G.App = {
     }
     for (const f of view.fx) f.t += dt;
     if (!s.exp && view.say && (view.say.t += dt) > 3.2) view.say = null;
-    view.fx = view.fx.filter(f => f.t < f.life);
+    for (let i = view.fx.length - 1; i >= 0; i--) if (view.fx[i].t >= view.fx[i].life) view.fx.splice(i, 1);
     if (view.fx.length > 12) view.fx.splice(0, view.fx.length - 12); // 화면 혼잡 방지: 떠오르는 글자는 최근 12개만 (예: 오프라인 복귀 직후)
 
     if (s.exp && !this.inputBlocked()) {
@@ -302,11 +303,11 @@ G.App = {
     G.Sfx.amb(dt, !!s.exp);
     if (view.scene === 'town' && !s.exp && (!G.Town.canEnter(s) || G.Town.port !== G.Sim.dockPort(s))) this.act('scene', 'sail');
     this.walkScene()?.step(dt);
-    G.Render.draw(s, view, t / 1000);
-    G.Hud.frame(s, view);
+    if (!G.Tavern.on) G.Render.draw(s, view, t / 1000);
     this.slowT -= dt;
     if (this.slowT <= 0) { this.slowT = 0.25; G.Hud.slow(s, view); }
-    requestAnimationFrame(tt => this.loop(tt));
+    else G.Hud.frame(s, view);
+    requestAnimationFrame(this.nextFrame);
   },
 
   // 근해 지도 상관 동료 한마디 (G.DATA.mapLines): 정산 때 40~70초에 한 번
@@ -425,6 +426,8 @@ G.App = {
       return;
     }
     switch (a) {
+      case 'guide-next': G.Guide.next(this); return;
+      case 'guide-tip-close': G.Guide.tip = null; break;
       case 'map-zoom':
         G.Render.zoomAt(G.Render.w / 2, G.Render.h / 2, arg === 'in' ? 1.25 : 1 / 1.25);
         break;
@@ -475,7 +478,6 @@ G.App = {
         }
         v.scene = arg;
         if (arg === 'town' || arg === 'deck') H.$('cv').focus({ preventScroll: true });
-        if (arg === 'map') { H.slow(s, v); G.MarketUI.revealPort(v); }
         break;
       case 'voyage-card': this.showPanel(arg); return;
       case 'route-edit':
@@ -518,10 +520,13 @@ G.App = {
       case 'fire': res(G.Officer.unassign(s, arg)); break;
       case 'rank-open': H.rankModal(s, arg === 'battle' ? 'battle' : 'trade'); break;
       case 'fame-rank': H.fameModal(s); break;
+      case 'guide-craft':
+        if (v.scene !== 'town' || this.inputBlocked()) this.act('scene', 'town');
+        // 지금 할 일에서 같은 항구 공방으로 바로 이동한다.
       case 'craft-open': {
         if (v.scene !== 'town' || this.inputBlocked() || !G.Town.canEnter(s) || G.Sim.dockPort(s) !== G.Town.port) return;
         const station = G.Town.stations.find(p => p.action === 'craft-open' && p.arg === arg);
-        if (!G.Town.near(station)) return;
+        if (!station || (a === 'craft-open' && !G.Town.near(station))) return;
         v.craft = { port: G.Town.port, type: arg };
         this.showPanel('craft');
         return;
@@ -619,18 +624,8 @@ G.App = {
         if (s.exp) break;
         const [z, lv] = arg.split(':');
         v.edit = null; G.Input.reset();
-        const firstTime = !s.stats.expeditions;
         G.Exp.start(s, z, Number(lv));
         if (s.exp) { this.clearLayers(); G.Input.reset(); this.save(); }
-        if (firstTime && s.exp) {
-          v.paused = true;
-          H.modal(`<h2>☠ 첫 원정 안내</h2>
-            <p style="text-align:left">① <b>왼쪽 아래 스틱</b>을 끌어 조타하세요. 배는 뱃머리 쪽으로 나아가요.</p>
-            <p style="text-align:left">② 적을 옆에 두면 자동 발사해요. 아래 <b>좌현포·우현포</b>로 장전된 쪽을 집중 포격할 수 있어요.</p>
-            <p style="text-align:left">③ 붉은 원 = 적 포탄이 떨어질 곳. 그 자리를 벗어나거나 💨회피, 암초 뒤에 숨기</p>
-            <p style="text-align:left">④ <b>바람을 등지고 돛을 펴면 ×1.4</b>로 빨라요. 맞바람이면 ⛵ 버튼으로 노 젓기 (느리지만 방향을 빨리 틀어요)</p>
-            <p class="muted">떠다니는 통은 배로 지나가면 주워요. 해적 기함을 격침하면 완료!</p>`, '⚓ 출항!');
-        }
         break;
       }
       case 'pause': // 원정 멈춤 창: 계속 / 귀환

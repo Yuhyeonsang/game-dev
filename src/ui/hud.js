@@ -8,6 +8,7 @@ G.Hud = {
     this.$('app').addEventListener('click', e => {
       const b = e.target.closest('[data-act]');
       if (!b || b.disabled || (this.$('modal').classList.contains('on') && !b.closest('#modal'))) return;
+      if (e.pointerType === 'touch' && app.s.settings.vibrate !== false) navigator.vibrate?.(10);
       G.Sfx.play('tap');
       this.trigger = b;
       try { app.act(b.dataset.act, b.dataset.arg); }
@@ -136,32 +137,39 @@ G.Hud = {
   },
 
   syncLayers() {
-    const $ = this.$, v = this.app.view;
-    const modal = $('modal').classList.contains('on');
-    const covered = modal || !!this.activeLayer();
+    const $ = this.$, layer = this.activeLayer();
+    const covered = !!layer;
     for (const id of ['topbar', 'hud-menu', 'stage', 'tabs', 'battle-slots', 'trade-map', 'actions', 'port-actions', 'workshop-action']) {
-      $(id).inert = covered;
+      if ($(id).inert !== covered) $(id).inert = covered;
     }
-    $('sheet').inert = modal;
-    $('trade-panel').inert = modal;
-    if ($('tavern')) $('tavern').inert = modal;
+    for (const id of ['sheet', 'trade-panel', 'tavern', 'modal']) {
+      const el = $(id);
+      if (el && el.inert !== (el !== layer)) el.inert = el !== layer;
+    }
   },
 
   frame(s, view) {
     const $ = this.$, X = s.exp;
-    this.text('t-gold', '💰 ' + this.num(s.gold));
-    this.text('t-sup', '📦 ' + this.num(s.supplies));
-    $('resources').setAttribute('aria-label', `금화 ${this.num(s.gold)}, 물자 ${this.num(s.supplies)}`);
-    $('app').classList.toggle('exp', !!X);
-    for (const id of ['battle-header', 'battle-wind', 'battle-slots']) $(id).hidden = !X;
+    const scene = X ? 'battle' : view.scene;
+    if (this.renderedScene !== scene) {
+      this.renderedScene = scene;
+      $('app').classList.toggle('exp', !!X);
+      for (const id of ['battle-header', 'battle-wind', 'battle-slots']) $(id).hidden = !X;
+      this.sceneMotion?.cancel();
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        this.sceneMotion = $('cv').animate([{ opacity: 0.42 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+      }
+    }
     const walk = this.app.walkScene();
     const stick = $('move-stick'), joy = X ? G.Input.joy : G.Input.deckJoy;
-    stick.hidden = !X && !walk;
-    if (!stick.hidden) {
+    const hidden = !X && !walk;
+    if (stick.hidden !== hidden) stick.hidden = hidden;
+    if (!hidden && (this.stickX !== (joy?.dx || 0) || this.stickY !== (joy?.dy || 0))) {
+      this.stickX = joy?.dx || 0;
+      this.stickY = joy?.dy || 0;
       stick.style.setProperty('--stick-x', `${(joy?.dx || 0) * 18}px`);
       stick.style.setProperty('--stick-y', `${(joy?.dy || 0) * 18}px`);
     }
-    $('battle-help').hidden = !X || X.t >= 6;
     if (!X) {
       const action = $('scene-action'), map = view.scene === 'map';
       const sail = map && view.mapSail;
@@ -189,17 +197,22 @@ G.Hud = {
       : flag ? `해적 기함 내구도 ${Math.ceil(flag.hp)}/${flag.maxHp}` : '해적 기함 격침');
     this.text('battle-loot', `전리품 ${this.num(X.loot.gold)}G · 물자 ${X.loot.supplies} · 격침 ${X.kills}척`);
     this.text('battle-wind', `${G.Render.windLabel(X)} · ${want ? '돛' : '노'} 권장 · 속도 ×${P.eff.toFixed(2)}`);
-    this.text('battle-help', '스틱으로 조타 · 좌우 포격');
     $('b-dash').querySelector('.cd').style.setProperty('--cd', P.dashCd / E.dash.cd);
     this.text('dash-label', P.dashCd > 0 ? `회피 ${Math.ceil(P.dashCd)}초` : '회피');
     $('b-sail').classList.toggle('ready', want !== P.sails);
-    $('b-sail').setAttribute('aria-label', `현재 ${P.sails ? '돛' : '노'}, 전환하기 · 자동 ${s.settings.autoSail ? '켬' : '끔'}`);
+    const sailLabel = `현재 ${P.sails ? '돛' : '노'}, 전환하기 · 자동 ${s.settings.autoSail ? '켬' : '끔'}`;
+    if ($('b-sail').getAttribute('aria-label') !== sailLabel) $('b-sail').setAttribute('aria-label', sailLabel);
     this.text('sail-icon', P.sails ? '⛵' : '🚣');
     this.text('sail-label', P.sails ? '돛' : '노');
   },
 
   slow(s, view) {
     const $ = this.$, V = s.voyage, leg = view.leg = G.Render.voyageLeg(s);
+    const gold = this.num(s.gold), supplies = this.num(s.supplies);
+    this.text('t-gold', '💰 ' + gold);
+    this.text('t-sup', '📦 ' + supplies);
+    const resources = `금화 ${gold}, 물자 ${supplies}`;
+    if ($('resources').getAttribute('aria-label') !== resources) $('resources').setAttribute('aria-label', resources);
     const port = G.Town.canEnter(s);
     const station = view.scene === 'town' && G.Town.stations?.find(p => p.action === 'craft-open' && G.Town.near(p));
     const workshop = $('workshop-action');
@@ -256,6 +269,7 @@ G.Hud = {
     this.frame(s, view);
     if (G.Tavern.on) G.Tavern.cards();
     this.syncLayers();
+    G.Guide.refresh(s, view);
   },
 
   badge(button, count, label) {
@@ -323,7 +337,7 @@ G.Hud = {
       case 'ship': return columns(G.FleetUI.shipyard(s), this.ship(s));
       case 'trade': return this.routeStats(s) + this.tradeStats(s);
       case 'captain': return `<p class="muted">${this.esc(CL.label())}</p>` + this.captain(s);
-      case 'settings': return columns(this.settings(s), buttons(tile('저장/계정', 'storage'), tile('첫 거래 안내 다시 보기', '', 'market-guide', !s.settings.manual)));
+      case 'settings': return columns(this.settings(s), buttons(tile('저장/계정', 'storage'), tile('첫 항차 안내 다시 보기', '', 'market-guide', !s.settings.manual)));
       case 'storage': return buttons(tile('지금 저장', '', 'save-now'), tile('클라우드 저장', '', 'cloud-push', !CL.ok()),
         tile('클라우드 불러오기', '', 'cloud-review', !CL.ok())) + this.storage(s);
     }
@@ -602,7 +616,7 @@ G.Hud = {
       <div class="row"><div class="grow muted">돛/노 자동 전환</div><button class="btn" data-act="auto-sail">${s.settings.autoSail ? '켬' : '끔'}</button></div>
       <div class="row"><div class="grow muted">🔊 효과음</div><button class="btn ${snd ? 'gold' : 'gray'}" data-act="sound">${snd ? '켬' : '끔'}</button></div>
       <div class="row" style="margin-top:6px"><div class="grow muted">☠ 해적 조우</div><button class="btn ${autoPirate ? 'gray' : 'gold'}" data-act="pirate-mode">${autoPirate ? '자동 통과' : '알림'}</button></div>
-      <div class="row" style="margin-top:6px"><div class="grow muted">📳 원정 피격 진동</div><button class="btn ${vib ? 'gold' : 'gray'}" data-act="vibrate">${vib ? '켬' : '끔'}</button></div>
+      <div class="row" style="margin-top:6px"><div class="grow muted">📳 터치·피격 진동</div><button class="btn ${vib ? 'gold' : 'gray'}" data-act="vibrate">${vib ? '켬' : '끔'}</button></div>
       <div class="row" style="margin-top:6px"><div class="grow muted">🤫 조용히: 떠다니는 화물·소문 말풍선 끄기 (방치 위주)</div><button class="btn ${s.settings && s.settings.quiet ? 'gold' : 'gray'}" data-act="quiet">${s.settings && s.settings.quiet ? '켬' : '끔'}</button></div>
       <div class="row" style="margin-top:6px"><div class="grow muted">테스트용: 저장을 지우고 처음부터 (되돌릴 수 없음)</div><button class="btn gray" data-act="reset">처음부터</button></div></div>`;
     return h;

@@ -21,6 +21,7 @@
       <button class="hud-icon" id="goal" data-act="panel" data-arg="goal"><i aria-hidden="true">◆</i>목표</button>
       <button class="hud-icon" id="alerts" data-act="panel" data-arg="alerts"><i aria-hidden="true">🔔</i>알림</button>
     </div>
+    <div id="task-home"></div>
   </header>
   <nav id="hud-menu" aria-label="관리 메뉴">
     <button class="hud-icon" id="menu-market" data-act="market-open"><i aria-hidden="true">📦</i>중계상</button>
@@ -40,14 +41,15 @@
     <div id="trade-map-detail" class="trade-map-detail"></div>
     <div id="trade-map-actions" class="trade-controls trade-confirm"></div>
   </section>
-  <aside id="trade-guide" hidden></aside>
+  <aside id="trade-guide" hidden><button id="task-action" class="btn" data-act="guide-next"></button><button id="task-skip" class="btn gray" data-act="market-skip">건너뛰기</button></aside>
+  <aside id="scene-tip" hidden><span id="scene-tip-text" role="status"></span><button class="btn gray" data-act="guide-tip-close" aria-label="도움말 닫기">×</button></aside>
   <div id="port-actions" aria-label="장면 행동">
     <button class="hud-icon action-primary" id="scene-action" data-act="scene" data-arg="town"><i id="scene-action-icon" aria-hidden="true">⚓</i><span id="scene-action-label">상륙</span></button>
     <button class="hud-icon" id="map-action" data-act="scene" data-arg="map"><i id="map-action-icon" aria-hidden="true">🧭</i><span id="map-action-label">항로</span></button>
     <button class="hud-icon" data-act="panel" data-arg="more"><i aria-hidden="true">▦</i>더보기</button>
   </div>
   <button class="hud-icon" id="workshop-action" data-act="craft-open" hidden><i aria-hidden="true">⚒</i>공방</button>
-  <div id="battle-help" hidden></div><div id="battle-wind" hidden></div>
+  <div id="battle-wind" hidden></div>
   <div id="actions" aria-label="해전 행동">
     <button class="hud-icon abtn action-primary" id="b-dash"><span class="cd"></span><i aria-hidden="true">↗</i><span id="dash-label">회피</span></button>
     <button class="hud-icon abtn" id="b-sail"><i id="sail-icon" aria-hidden="true">⛵</i><span id="sail-label">돛</span></button>
@@ -121,6 +123,7 @@
 <script type="module" src="src/ui/ship3d.mjs"></script>
 <script src="src/ui/hud.js"></script>
 <script src="src/ui/market.js"></script>
+<script src="src/ui/guide.js"></script>
 <script src="src/ui/fleet.js"></script>
 <script src="src/vendor/firebase-app-compat.js"></script>
 <script src="src/vendor/firebase-auth-compat.js"></script>

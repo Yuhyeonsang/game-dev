@@ -89,12 +89,10 @@ G.Town = {
     const port = G.DATA.portById[this.port];
     const [roof, flag, eave, rise, depth] = this.palettes[port.nation] || this.palettes.malay;
     const scale = Math.min(1.7, Math.max(w / 510, h / 540, .8));
-    const panel = G.Hud.$('trade-panel');
-    const visible = panel.hidden ? null : panel.getBoundingClientRect();
-    const scene = visible && G.Render.cv.getBoundingClientRect();
-    const beside = visible && visible.left > scene.left + w / 2;
-    const sw = (beside ? visible.left - scene.left : w) / scale;
-    const sh = (visible && !beside ? visible.top - scene.top : h) / scale;
+    const visible = G.App.view.market && G.MarketUI.tradeBounds;
+    const beside = visible && visible.left > w / 2;
+    const sw = (beside ? visible.left : w) / scale;
+    const sh = (visible && !beside ? visible.top : h) / scale;
     const cam = this.camera.cam || this.camera.p;
     const fit = (position, span, min, max) => span >= max - min ? (min + max) / 2
       : Math.max(min + span / 2, Math.min(max - span / 2, position));
@@ -116,6 +114,7 @@ G.Town = {
       polygon(fill, [[x, y], [right, y], [right, bottom], [x, bottom]], stroke);
     const sign = (label, x, y, z) => {
       const [sx, sy] = project(x, y, z);
+      if (sy < -10 || sy > h + 10 || sx < -120 || sx > w + 120) return;
       c.font = '700 13px system-ui';
       const width = c.measureText(label).width + 10;
       c.fillStyle = '#342a23'; c.fillRect(sx - width / 2, sy - 9, width, 18);
@@ -137,11 +136,22 @@ G.Town = {
     ground('#bda485', 370, 93, 470, 646);
     ground('#a9947e', 237, 408, 605, 516, '#776858');
     for (const y of [130, 237, 268, 380]) ground('#bda485', 48, y, 785, y + 48);
-    for (let y = 412; y < 516; y += 12) {
-      for (let x = 239; x < 599; x += 20) {
-        ground((x + y) % 3 ? '#bfa88b' : '#b49b81', x, y, x + 20, y + 12, '#9f8871');
+    if (!this.plazaTiles) {
+      this.plazaTiles = [new Path2D(), new Path2D()];
+      for (let y = 412; y < 516; y += 12) {
+        for (let x = 239; x < 599; x += 20) this.plazaTiles[Number((x + y) % 3 === 0)].rect(x, y, 20, 12);
       }
     }
+    c.save();
+    c.transform(scale, 0, .28 * scale, .8 * scale, ox, oy);
+    c.strokeStyle = '#9f8871';
+    c.lineWidth = 1 / scale;
+    this.plazaTiles.forEach((tiles, index) => {
+      c.fillStyle = index ? '#b49b81' : '#bfa88b';
+      c.fill(tiles);
+      c.stroke(tiles);
+    });
+    c.restore();
     for (let y = 646; y < 714; y += 7) ground('#ae7950', 384, y, 456, y + 7, '#77543e');
     for (const [x, y, label] of [[420, 365, '상점 거리 ↑'], [420, 528, '광장 ↑'], [420, 641, port.name + ' 부두']]) {
       sign(label, x, y, 0);

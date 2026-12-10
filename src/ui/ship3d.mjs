@@ -80,7 +80,7 @@ const S3 = G.Ship3D = {
     const cv = document.createElement('canvas'); cv.width = cv.height = PX; cv.getContext('2d').drawImage(this.R.domElement, 0, 0);
     const o = new THREE.Vector3(0, 0, 0).project(this.cam); cv.cx = (o.x + 1) / 2; cv.cy = (1 - o.y) / 2; // 선체 중심(물 높이)의 그림 속 위치
     cv.unit = PX / 2; // 선체 길이 1 = 그림 너비의 절반
-    if (this.cache.size > 3000) this.cache.clear();
+    if (this.cache.size >= 3000) this.cache.delete(this.cache.keys().next().value);
     this.cache.set(key, cv); return cv;
   },
 };

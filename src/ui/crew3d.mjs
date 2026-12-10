@@ -183,6 +183,8 @@ const C3 = G.Crew3D = {
   sprite(o, pose, yaw, frame) {
     if (!this._init) this.init();
     if (!this.ready) return null;
+    const nf = pose === 'walk' ? 4 : 2;
+    frame %= nf;
     const d8 = ((Math.round(yaw / (Math.PI / 4)) % 8) + 8) % 8, key = [o.name, o.nation, o.age >= 38 ? Math.floor(o.age / 4) : 0, JSON.stringify(o.look), pose, d8, frame].join('|');
     const hit = this.cache.get(key); if (hit) return hit;
     const mk = (o._m3 && o._m3.k === key.split('|').slice(0, 4).join('|')) ? o._m3.m : null;
@@ -190,18 +192,21 @@ const C3 = G.Crew3D = {
     if (!m) { m = this.build(o); if (!m) return null; Object.defineProperty(o, '_m3', { value: { k: key.split('|').slice(0, 4).join('|'), m }, configurable: true, enumerable: false, writable: true }); }
     const clipName = pose === 'walk' ? 'walk' : 'idle', clip = this.clips[clipName];
     m.mixer.stopAllAction(); const ac = m.mixer.clipAction(clip); ac.reset().play();
-    const nf = pose === 'walk' ? 4 : 2; m.mixer.setTime((frame % nf) / nf * clip.duration);
+    m.mixer.setTime(frame / nf * clip.duration);
     if (m.torso && m.stoop) m.torso.rotation.x += m.stoop;
     m.root.rotation.y = d8 * Math.PI / 4;
     const face = pose === 'face', R = this.R, Wp = face ? 132 : 200, Hp = face ? 156 : 240;
-    R.setSize(Wp, Hp, false);
-    if (face) { this.cam.left = -0.3; this.cam.right = 0.3; this.cam.top = 0.42; this.cam.bottom = -0.29; }
-    else { this.cam.left = -0.55; this.cam.right = 0.55; this.cam.top = 0.7; this.cam.bottom = -0.62; }
-    this.cam.updateProjectionMatrix();
+    if (this.spriteFace !== face) {
+      this.spriteFace = face;
+      R.setSize(Wp, Hp, false);
+      if (face) { this.cam.left = -0.3; this.cam.right = 0.3; this.cam.top = 0.42; this.cam.bottom = -0.29; }
+      else { this.cam.left = -0.55; this.cam.right = 0.55; this.cam.top = 0.7; this.cam.bottom = -0.62; }
+      this.cam.updateProjectionMatrix();
+    }
     this.scene.add(m.root); R.render(this.scene, this.cam); this.scene.remove(m.root);
     const cv = document.createElement('canvas'); cv.width = Wp; cv.height = Hp; cv.getContext('2d').drawImage(R.domElement, 0, 0);
     const fp = new THREE.Vector3(0, 0, 0).project(this.cam); cv.foot = (1 - fp.y) / 2; // 발 위치(그림 높이 비율)
-    if (this.cache.size > 600) this.cache.clear();
+    if (this.cache.size >= 600) this.cache.delete(this.cache.keys().next().value);
     this.cache.set(key, cv); return cv;
   },
 };

@@ -3,7 +3,7 @@ var G = globalThis.G = globalThis.G || {};
 
 G.Render = {
   setup(canvas) {
-    this.cv = canvas; this.ctx = canvas.getContext('2d');
+    this.cv = canvas; this.ctx = canvas.getContext('2d', { alpha: false });
     this.resize();
   },
   resize() {
@@ -13,8 +13,10 @@ G.Render = {
     this.wide = r.width / r.height >= 4 / 3;
     this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     this.w = r.width; this.h = r.height;
-    this.cv.width = Math.max(1, Math.round(r.width * this.dpr));
-    this.cv.height = Math.max(1, Math.round(r.height * this.dpr));
+    const width = Math.max(1, Math.round(r.width * this.dpr));
+    const height = Math.max(1, Math.round(r.height * this.dpr));
+    if (this.cv.width !== width) this.cv.width = width;
+    if (this.cv.height !== height) this.cv.height = height;
     if (this.cam) {
       if (wasWide !== this.wide && this.cam.fit) this.cam = null;
       else this.clampCam();
@@ -510,7 +512,16 @@ G.Render = {
     if (G.Art && G.Art.ready) paths.forEach(q => { for (let i = 0; i < q.out.length; i += 5) { const k = q.out[i], j = q.out[(i + 2) % q.out.length], d = 1.4 + rnd() * 2.5, jx = (rnd() - 0.5) * 24, jy = (rnd() - 0.5) * 24, r = rnd();
         for (const sg of [1, -1]) { const ix = k.x + sg * (j.y - k.y) * d + jx, iy = k.y - sg * (j.x - k.x) * d + jy; if (ix > -20 && ix < W + 20 && iy > -20 && iy < H + 30 && c.isPointInPath(q.p, ix * dpr, iy * dpr)) { trees.push([ix, iy, r]); break; } } } });
     trees.sort((p, q) => p[1] - q[1]).forEach(([x, y, r]) => G.Art.spr(c, r < 0.55 ? 'nat169' : r < 0.8 ? 'nat167' : r < 0.9 ? 'nat065' : 'nat154', x, y, 0.2 + r * 0.08));
-    this._coast = { w: W, h: H, cv, ctx: c, paths, art: !!(G.Art && G.Art.ready) };
+    if (!this._landMask) {
+      const mask = document.createElement('canvas');
+      mask.width = Math.ceil(W / 4);
+      mask.height = Math.ceil(H / 4);
+      const land = mask.getContext('2d');
+      land.scale(0.25, 0.25);
+      paths.forEach(({ p }) => land.fill(p));
+      this._landMask = land.getImageData(0, 0, mask.width, mask.height);
+    }
+    this._coast = { w: W, h: H, cv, paths, art: !!(G.Art && G.Art.ready) };
     return this._coast;
   },
   sea(c, W, H, time) {
@@ -518,17 +529,26 @@ G.Render = {
     const cam = this.camera(), ox = W / 2 - cam.x * cam.z, oy = H / 2 - cam.y * cam.z;
     c.fillStyle = '#0d3a63'; c.fillRect(0, 0, W, H);
     c.drawImage(K.cv, ox, oy, K.w * cam.z, K.h * cam.z);
-    const onLand = (x, y) => { const wx = (x - ox) / cam.z, wy = (y - oy) / cam.z; return K.paths.some(q => K.ctx.isPointInPath(q.p, wx, wy)); };
     // 물결: 흩어진 작은 물마루가 천천히 흐르고 깜빡임
     let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const mask = this._landMask;
     c.lineCap = 'round';
+    c.lineWidth = 1.6;
+    const crests = [new Path2D(), new Path2D(), new Path2D(), new Path2D(), new Path2D()];
     for (let i = 0; i < 70; i++) {
       const x0 = rnd() * W, y0 = rnd() * H, ph = rnd() * 6, sp = 4 + rnd() * 5, a = (Math.sin(time * 0.9 + ph) + 1) / 2;
       const x = (x0 + time * sp) % (W + 40) - 20, y = y0 + Math.sin(time * 0.6 + ph) * 3;
-      if (onLand(x, y)) continue;
-      c.strokeStyle = `rgba(220,240,255,${0.08 + a * 0.22})`; c.lineWidth = 1.6;
-      c.beginPath(); c.moveTo(x - 7, y); c.quadraticCurveTo(x - 2, y - 3, x + 3, y); c.quadraticCurveTo(x + 6, y + 2, x + 9, y - 1); c.stroke();
+      const mx = Math.floor((x - ox) / (4 * cam.z)), my = Math.floor((y - oy) / (4 * cam.z));
+      if (mx >= 0 && mx < mask.width && my >= 0 && my < mask.height && mask.data[(my * mask.width + mx) * 4 + 3] > 127) continue;
+      const path = crests[Math.round(a * (crests.length - 1))];
+      path.moveTo(x - 7, y);
+      path.quadraticCurveTo(x - 2, y - 3, x + 3, y);
+      path.quadraticCurveTo(x + 6, y + 2, x + 9, y - 1);
     }
+    crests.forEach((path, index) => {
+      c.strokeStyle = `rgba(220,240,255,${0.08 + index * 0.055})`;
+      c.stroke(path);
+    });
     // 해안 거품: 점선이 해안을 따라 밀려왔다 빠짐
     const fo = (Math.sin(time * 1.3) + 1) / 2;
     c.save(); c.translate(ox, oy); c.scale(cam.z, cam.z); c.setLineDash([6 / cam.z, 9 / cam.z]); c.lineDashOffset = -time * 8 / cam.z; c.strokeStyle = `rgba(255,255,255,${0.35 + fo * 0.3})`; c.lineWidth = (2 + fo * 1.5) / cam.z;

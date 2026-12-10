@@ -3,7 +3,13 @@ var G = globalThis.G = globalThis.G || {};
 
 G.MarketUI = {
   bindSheet(app) {
+    const B = this.button;
+    this.write('trade-map-tools', B('map-zoom', '−', { arg: 'out', cls: 'hud-icon' }) + B('map-zoom', '+', { arg: 'in', cls: 'hud-icon' }));
+    new ResizeObserver(() => this.syncMapInset(app.view)).observe(G.Hud.$('trade-map'));
     const grip = G.Hud.$('trade-grip'), panel = G.Hud.$('trade-panel');
+    new ResizeObserver(() => {
+      this.tradeBounds = panel.hidden ? null : { left: panel.offsetLeft, top: panel.offsetTop };
+    }).observe(panel);
     let drag;
     const setHeight = height => panel.style.setProperty('--trade-height', height + 'px');
     grip.addEventListener('pointerdown', e => {
@@ -66,7 +72,11 @@ G.MarketUI = {
     }
     if (action === 'market-skip' || action === 'market-guide') {
       s.tutorial.skip = action === 'market-skip';
-      if (!s.tutorial.skip) s.tutorial.step = Object.keys(s.hold).length ? (V.lastTrip ? 2 : 1) : 0;
+      if (!s.tutorial.skip) {
+        const cargo = Object.keys(s.hold);
+        const arrived = V.lastTrip?.port === G.Sim.dockPort(s) && cargo.some(good => V.lastTrip.remaining?.[good] > 0);
+        s.tutorial.step = V.sailing || arrived ? 2 : cargo.length ? 1 : 0;
+      }
       app.save();
       if (action === 'market-guide' && view.panel === 'settings') app.act('scene', 'sail');
       return;
@@ -163,6 +173,7 @@ G.MarketUI = {
       const result = M[side](s, ui.port, ui.good, ui.qty, offer || 0, ui.shop);
       reset();
       if (result.ok) {
+        ui.lastTrade = side;
         ui.message = side === 'buy' ? `매입 완료 · ${this.gold(result.total)}`
           : `매도 완료 · 거래 손익 ${this.signed(result.profit)}`;
         if (result.entry.voyageFame) ui.message += ` · 상인 명성 +${result.entry.voyageFame}`;
@@ -171,7 +182,7 @@ G.MarketUI = {
           const K = result.entry.contract;
           app.report(`계약 완료 · 금화 +${K.gold} · 물자 +${K.supplies} · 명성 +${K.fame}`);
         }
-        if ((!ui.shop && side === 'buy' && !s.tutorial.skip && s.tutorial.step === 1) ||
+        if ((side === 'buy' && !s.tutorial.skip && s.tutorial.step === 1) ||
             (ui.tab === 'hold' && !s.hold[ui.good])) {
           ui.good = null;
           H.toast(ui.message);
@@ -240,19 +251,31 @@ G.MarketUI = {
     const ui = view.market, open = manual && V.docked && !!ui && G.Sim.dockPort(s) === ui.port;
     const map = !s.exp && view.scene === 'map' && !open;
     view.mapSail = null;
-    $('trade-panel').hidden = !open;
-    $('trade-map-tools').hidden = !map;
+    if ($('trade-panel').hidden === open) $('trade-panel').hidden = !open;
+    if ($('trade-map-tools').hidden === map) $('trade-map-tools').hidden = !map;
     const detail = $('trade-map');
-    detail.hidden = !map || !(view.edit || G.DATA.portById[view.selected]);
+    const hidden = !map || !(view.edit || G.DATA.portById[view.selected]);
+    if (detail.hidden !== hidden) detail.hidden = hidden;
     if (open) this.market(s, ui);
-    if (map) this.map(s, view);
+    if (map && !hidden) this.map(s, view);
+    if (!hidden && this.revealedPort !== view.selected) {
+      this.revealedPort = view.selected;
+      this.syncMapInset(view);
+      this.revealPort(view);
+    } else if (hidden) {
+      this.revealedPort = null;
+      if (G.Render.mapBottomInset) this.syncMapInset(view);
+    }
+  },
+
+  syncMapInset(view) {
+    const detail = G.Hud.$('trade-map');
     const inset = detail.hidden ? 0 : Math.max(0, G.Render.cv.getBoundingClientRect().bottom - detail.getBoundingClientRect().top);
     if (G.Render.mapBottomInset !== inset) {
       G.Render.mapBottomInset = inset;
       if (inset && view.selected) this.revealPort(view);
-      else if (map && G.Render.cam) G.Render.clampCam();
+      else if (view.scene === 'map' && G.Render.cam) G.Render.clampCam();
     }
-    this.guide(s, view, open, map);
   },
 
   market(s, ui) {
@@ -296,7 +319,8 @@ G.MarketUI = {
     for (const row of H.$('trade-goods').querySelectorAll('[data-act="market-good"]')) {
       const good = row.dataset.arg;
       const buy = M.quote(s, ui.port, good, 'buy', 1, ui.shop), sell = M.quote(s, ui.port, good, 'sell', 1, ui.shop);
-      row.setAttribute('aria-pressed', ui.good === good);
+      const pressed = String(ui.good === good);
+      if (row.getAttribute('aria-pressed') !== pressed) row.setAttribute('aria-pressed', pressed);
       const values = [buy.stock ? this.gold(buy.total ?? buy.unit) : '—', this.gold(sell.total ?? sell.unit), String(s.hold[good]?.qty || 0)];
       values.forEach((value, i) => {
         const cell = row.children[i + 1].lastElementChild;
@@ -425,7 +449,6 @@ G.MarketUI = {
         + B('route-cancel', '취소') + '</div>';
       sail = B('route-save', '항로 저장', { cls: 'gold', disabled: !ok });
     }
-    this.write('trade-map-tools', B('map-zoom', '−', { arg: 'out', cls: 'hud-icon' }) + B('map-zoom', '+', { arg: 'in', cls: 'hud-icon' }));
     this.write('trade-map-detail', details);
     this.write('trade-map-actions', sail);
   },
@@ -449,35 +472,4 @@ G.MarketUI = {
     }
   },
 
-  guide(s, view, open, map) {
-    const $ = G.Hud.$, guide = $('trade-guide'), t = s.tutorial;
-    const active = s.settings.manual && !s.exp && t && !t.skip && t.step < 3;
-    const panel = view.panel;
-    const next = $(open ? (view.market.good ? 'order-guide' : 'market-guide-slot') : 'sheet-guide');
-    if (guide.parentElement !== next) next.appendChild(guide);
-    guide.hidden = !active || (open && !!view.market.shop) || (!open && panel !== 'port' && panel !== 'info');
-    let selector = '';
-    if (active && !(open && view.market.shop)) {
-      const ui = view.market, docked = s.voyage.docked;
-      const step = docked ? t.step : Math.max(2, t.step);
-      const instructions = ['특산품의 관측가를 비교하고 매입하세요.',
-        '지도에서 목적지를 골라 출항하세요.',
-        docked ? '내 화물에서 판매가와 손익을 확인하세요.' : '입항하면 중계상에서 화물을 매도하세요.'];
-      this.write('trade-guide', `<span><b>${step + 1}/3</b> ${instructions[step]}</span>${this.button('market-skip', '건너뛰기', { cls: 'gray' })}`);
-      if (step === 1) selector = open ? '#trade-header [data-act="market-map"]' : map
-        ? '#trade-map [data-act="market-sail"]:enabled' : '#tabs [data-arg="map"]';
-      else if (docked) {
-        if (!open) selector = '#menu-market:enabled';
-        else if (step === 2 && ui.tab !== 'hold') selector = '#trade-tabs [data-arg="hold"]';
-        else if (!ui.good) selector = '#trade-list [data-act="market-good"]';
-        else selector = `#trade-order [data-arg="${step === 0 ? 'buy' : 'sell'}"][data-act="market-trade"]:enabled`;
-      }
-    }
-    if (active && (panel === 'port' || panel === 'info') && s.voyage.docked) {
-      selector = t.step === 1 ? '#sheet-body [data-act="scene"][data-arg="map"]'
-        : `#sheet-body [data-act="market-open"][data-arg="${t.step === 2 ? 'hold' : ''}"]`;
-    }
-    document.querySelectorAll('.trade-next').forEach(el => el.classList.remove('trade-next'));
-    if (selector) document.querySelectorAll(selector).forEach(el => el.classList.add('trade-next'));
-  },
 };

@@ -278,7 +278,7 @@ td, th { padding: 5px; text-align: center; border-bottom: 1px solid var(--line);
   line-height: 14px;
 }
 #battle-status { font-weight: 700; }
-#battle-help, #battle-wind {
+#battle-wind {
   position: absolute;
   z-index: 1;
   padding: 3px 6px;
@@ -288,7 +288,6 @@ td, th { padding: 5px; text-align: center; border-bottom: 1px solid var(--line);
   line-height: 14px;
   pointer-events: none;
 }
-#battle-help { left: var(--left); bottom: calc(var(--hud-bottom) + 72px); max-width: 18ch; }
 #battle-wind { right: var(--right); top: var(--hud-top); max-width: 12ch; }
 .abtn { position: relative; overflow: hidden; }
 .abtn i, .abtn span { position: relative; }
@@ -437,3 +436,86 @@ td, th { padding: 5px; text-align: center; border-bottom: 1px solid var(--line);
 #app:has(#trade-panel:not([hidden])) #toast { bottom: auto; top: var(--hud-top); }
 #app:has(#tavern.on) #toast { bottom: calc(var(--bottom) + 78px); }
 #app:has(#sheet:not(.closed)) #toast { bottom: calc(var(--bottom) + 12px); }
+
+button { touch-action: manipulation; }
+button:enabled:active {
+  scale: .95;
+  filter: brightness(1.25);
+}
+:is(#sheet, #trade-panel, #trade-order, #tavern, #modal) {
+  opacity: 1;
+  translate: 0 0;
+  transition: opacity 180ms ease, translate 180ms ease, display 180ms allow-discrete;
+}
+#sheet.closed, #app.exp #sheet, :is(#trade-panel, #trade-order)[hidden], #tavern:not(.on), #modal:not(.on) {
+  opacity: 0;
+  translate: 0 8px;
+  pointer-events: none;
+}
+@starting-style {
+  #sheet:not(.closed), :is(#trade-panel, #trade-order):not([hidden]), #tavern.on, #modal.on {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+:is(#sheet-body, #trade-list, #trade-order-detail, .trade-map-detail, .panel-column) {
+  overscroll-behavior: contain;
+}
+#trade-guide {
+  display: flex;
+  gap: 4px;
+  margin-block: 4px;
+}
+#task-home { width: max-content; max-width: min(360px, calc(100vw - 16px)); }
+#topbar { grid-template-columns: minmax(0, 1fr); }
+#task-action {
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  background: #112a40;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#task-action.trade-next { padding-right: 23px; }
+.trade-next {
+  position: relative;
+  animation: task-glow 1.35s ease-in-out infinite alternate;
+}
+.trade-next::after {
+  content: '▾';
+  position: absolute;
+  top: 1px;
+  right: 5px;
+  color: #fff3b8;
+  text-shadow: 0 1px 3px #172837;
+  pointer-events: none;
+}
+@keyframes task-glow {
+  from { box-shadow: inset 0 0 0 2px #c19a50; }
+  to { box-shadow: inset 0 0 0 2px #fff0ad, 0 0 9px #ffd27a99; }
+}
+#scene-tip {
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 12px);
+  padding: 5px 8px 5px 12px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 9px;
+  background: #112a40;
+  white-space: pre-line;
+  font-size: 13px;
+}
+#app > #scene-tip {
+  position: absolute;
+  left: var(--left);
+  bottom: calc(var(--hud-bottom) + 103px);
+}
+#app.exp > #scene-tip { bottom: calc(var(--hud-bottom) + 110px); }
+#sheet > #scene-tip { margin: 4px 6px; align-self: start; }
+@media (prefers-reduced-motion: reduce) {
+  :is(#sheet, #trade-panel, #trade-order, #tavern, #modal) { transition: none; }
+  .trade-next { animation: none; }
+}

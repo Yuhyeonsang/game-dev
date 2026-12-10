@@ -1,7 +1,7 @@
 // 플레이어 여정: 목표 순서 + 탐욕 구매 + N분마다 원정 봇. 사용: node tools/sim-journey.js [시간(분)] [원정 간격(분)]
 // 플레이어 여정: 퀘스트 순서대로 구매 우선 + 탐욕 구매, 3분마다 원정(봇), 5분마다 최적 항로
 const path=require('path');const root=require('path').join(__dirname,'..');const mins=+process.argv[2]||60;const expEvery=+process.argv[3]||3;
-for (const f of ['data/sea','core/routes','core/trade','core/market','core/state','core/officer','core/sim','core/expedition','core/quest']) require(path.join(root,'src',f+'.js'));
+for (const f of ['data/sea','core/routes','core/trade','core/market','core/fleet','core/state','core/officer','core/sim','core/expedition','core/quest']) require(path.join(root,'src',f+'.js'));
 const G=globalThis.G;eval(require('fs').readFileSync(__dirname+'/sim-botfn.js','utf8'));
 const s=G.State.create(0, { manual: false });let t=0;const log=[];const say=m=>log.push(`${(t/60).toFixed(1)}m ${m}`);
 const RT=[['ningbo','nagasaki'],['nagasaki','quanzhou','ningbo'],['nagasaki','quanzhou','malacca','ningbo']];

@@ -87,3 +87,21 @@
 #scene-tabs { gap: 8px; }
 #scene-tabs button, #voyage-status button, #sheet-handle { min-height: 44px; font-size: 13px; }
 #voyage-status, #topbar .rate, #goal .g-rew, .muted, .tag, .log div { font-size: 13px; }
+
+.fleet-card .btn, .fleet-form .btn { min-height: 44px; }
+.fleet-card .btns { gap: 8px; }
+.fleet-ship { margin-top: 8px; padding-top: 8px; border-top: 1px solid #52718a; }
+.fleet-form, .fleet-limits { display: grid; gap: 8px; }
+.fleet-limits { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fleet-form label { display: grid; gap: 4px; }
+.fleet-form input, .fleet-form select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 8px;
+  color: inherit;
+  background: #10283e;
+  border: 1px solid #52718a;
+  border-radius: 6px;
+  font-size: 16px;
+}
+#trade-inspection:not(:empty) { padding: 4px 12px; }

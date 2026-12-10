@@ -154,6 +154,10 @@ G.MarketUI = {
     const B = this.button, M = G.Market, H = G.Hud;
     this.write('trade-header', `<div><h2>교역소</h2><span>${H.port(ui.port)} · 평판 ${s.rep[ui.port]}/100 · ${this.gold(s.gold)}</span></div>`
       + B('market-close', '뒤로', { cls: 'gray' }) + B('market-map', '지도'));
+    const inspection = s.voyage.inspection;
+    this.write('trade-inspection', inspection?.port === ui.port
+      ? inspection.caught ? `금제 단속 · 화물 몰수 · 원가 ${this.gold(inspection.cost)}` : '금제 단속 통과'
+      : '');
     this.write('trade-tabs', [['local', '이 항구 특산'], ['hold', '내 화물'], ['all', '전체']]
       .map(([id, name]) => B('market-tab', name, { arg: id, pressed: ui.tab === id })).join(''));
     const goods = G.DATA.goods.filter(g => ui.tab === 'all'
@@ -161,7 +165,7 @@ G.MarketUI = {
     const grade = { common: '일반', fine: '고급', rare: '희귀' };
     this.write('trade-goods', goods.length ? goods.map(g => {
         const supply = M.supply(ui.port, g.id);
-        const detail = [grade[g.grade], supply === 'origin' ? '산지 공급' : supply === 'relay' ? '중계 공급' : '',
+        const detail = [M.isRestricted(ui.port, g.id) ? '금제' : grade[g.grade], supply === 'origin' ? '산지 공급' : supply === 'relay' ? '중계 공급' : '',
           M.isRare(ui.port, g.id) ? '희귀 시장' : ''].filter(Boolean).join(' · ');
         return `<button type="button" class="trade-row" data-act="market-good" data-arg="${g.id}" aria-pressed="false">
           <span>${g.icon} ${g.name}<small>${detail}</small></span><span></span><span></span><span></span></button>`;
@@ -171,7 +175,7 @@ G.MarketUI = {
       const good = row.dataset.arg;
       const buy = M.quote(s, ui.port, good, 'buy', 1), sell = M.quote(s, ui.port, good, 'sell', 1);
       row.setAttribute('aria-pressed', ui.good === good);
-      const values = [this.gold(buy.total ?? buy.unit), this.gold(sell.total ?? sell.unit), String(s.hold[good]?.qty || 0)];
+      const values = [buy.stock ? this.gold(buy.total ?? buy.unit) : '—', this.gold(sell.total ?? sell.unit), String(s.hold[good]?.qty || 0)];
       values.forEach((value, i) => {
         const cell = row.children[i + 1];
         if (cell.textContent !== value) cell.textContent = value;
@@ -241,11 +245,10 @@ G.MarketUI = {
         const p = info.prices[id];
         return `<div>${H.good(id)} · 매입 ${this.gold(p.buy)} · 판매 ${this.gold(p.sell)}</div>`;
       }).join('');
-      const rare = goods.some(id => M.isRare(port.id, id));
       const scenarios = trip.scenarios.length ? trip.scenarios.map(o =>
         `${o.label} ${Math.round(o.probability * 100)}% ${this.signed(o.profit)}`).join(' · ')
-        : rare ? '하락 30% · 보통 45% · 상승 25% · 손익 미확인' : '';
-      const basis = { 'silver-base': '은 기준가 추정', 'silver-observed': '은 관측가 추정', 'cargo-observed': '화물 관측가 추정' };
+        : '';
+      const basis = { 'silver-base': '은 기준가 추정', 'cargo-base': '기준가 포함 추정', 'cargo-observed': '화물 관측가 추정' };
       const ready = trip.sec != null;
       let travel = '현재 정박 항구';
       if (!G.Routes.isOpen(port.id)) {
@@ -255,9 +258,16 @@ G.MarketUI = {
         travel = `항해 ${H.fmtTime(Math.ceil(trip.sec))} · 물자 ${trip.supplies} · 해적 조우 ${Math.round(trip.risk * 100)}%
           ${s.voyage.manualVia ? ` · ${H.port(V.manualVia)} 경유` : ''}`;
       } else if (port.id !== G.Sim.dockPort(s)) travel = '연결된 항로가 없어요';
-      details = `<b>${port.name}</b> · ${travel}<div>${this.observed(info)}</div>${prices}
+      const news = trip.rareNews;
+      details = `<b>${port.name}</b> · ${travel}
+        ${trip.inspection ? `<div><b>금제 단속 ${Math.round(trip.inspection.probability * 100)}%</b> ·
+          ${trip.inspection.goods.map(id => H.good(id)).join(' · ')} · 원가 ${this.gold(trip.inspection.cost)} · 적발 시 전량 몰수</div>` : ''}
+        <div>${this.observed(info)}</div>
+        ${news ? `<div>소문 · ${H.good(news.good)} 현재 판매 ${this.gold(news.unit)} ·
+          ${new Date(news.expiresAt).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit', second: '2-digit' })} 만료</div>` : ''}
         ${ready && goods.length ? `<div>보유 화물 예상 손익 ${this.signed(trip.profit)} · 관측가 기준</div>` : ''}
-        ${scenarios ? `<div>희귀 시장${trip.scenarioBasis ? ' · ' + basis[trip.scenarioBasis] : ''}<br>${scenarios}</div>` : ''}`;
+        ${scenarios ? `<div>희귀 시장${trip.scenarioBasis ? ' · ' + basis[trip.scenarioBasis] : ''}<br>${scenarios}</div>` : ''}
+        ${prices}`;
       sail = B('market-sail', '출항', { arg: port.id, cls: 'gold', disabled: !ready });
     } else if (V.sailing) {
       details = `<div>${H.port(G.Sim.nextStop(s))} · 남은 시간 ${G.Render.legTime(view.leg.seconds)}${V.pirate ? ' · 해적 대응 대기' : ''}</div>`;

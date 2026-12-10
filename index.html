@@ -132,6 +132,7 @@
   <div id="voyage-status" aria-label="항해 상태">
     <div id="status-items">
       <span id="status-leg"></span><span id="status-offline" hidden></span>
+      <button type="button" id="status-fleet" data-act="fleet-report" hidden></button>
       <button type="button" id="status-news" data-act="voyage-card" data-arg="news" hidden></button>
       <button type="button" id="status-pirate" data-act="voyage-card" data-arg="pirate" hidden>☠ 해적 대기</button>
     </div>
@@ -155,6 +156,7 @@
   </nav>
   <section id="trade-panel" hidden aria-label="교역소">
     <header id="trade-header"></header>
+    <div id="trade-inspection" class="trade-message" role="status"></div>
     <div id="trade-tabs" role="group" aria-label="품목 분류"></div>
     <div id="trade-list">
       <div class="trade-row trade-labels"><span>품목</span><span>내 매입가</span><span>내 판매가</span><span>보유량</span></div>
@@ -177,6 +179,7 @@
 <script src="src/core/routes.js"></script>
 <script src="src/core/trade.js"></script>
 <script src="src/core/market.js"></script>
+<script src="src/core/fleet.js"></script>
 <script src="src/core/state.js"></script>
 <script src="src/core/sim.js"></script>
 <script src="src/core/expedition.js"></script>
@@ -194,6 +197,7 @@
 <script type="module" src="src/ui/ship3d.mjs"></script>
 <script src="src/ui/hud.js"></script>
 <script src="src/ui/market.js"></script>
+<script src="src/ui/fleet.js"></script>
 <script src="src/vendor/firebase-app-compat.js"></script>
 <script src="src/vendor/firebase-auth-compat.js"></script>
 <script src="src/vendor/firebase-firestore-compat.js"></script>

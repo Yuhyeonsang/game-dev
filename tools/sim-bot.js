@@ -1,7 +1,7 @@
 // 원정 봇 승률 표. 사용: node tools/sim-bot.js [판 수] [숙련도 0~1] [위험도]
 // 원정 봇: 가까운 적을 옆구리에 두도록 조타, 낙하 원 회피, 돛/노 자동 선택
 const path=require('path');const root=require('path').join(__dirname,'..');
-for (const f of ['data/sea','core/routes','core/trade','core/market','core/state','core/officer','core/sim','core/expedition']) require(path.join(root,'src',f+'.js'));
+for (const f of ['data/sea','core/routes','core/trade','core/market','core/fleet','core/state','core/officer','core/sim','core/expedition']) require(path.join(root,'src',f+'.js'));
 const G=globalThis.G;
 function botInput(X,skill){
   const P=X.p;let mx=0,my=0,dash=false;

@@ -24,12 +24,53 @@ G.DATA = {
     { id: 'clove', name: '정향', icon: '🌿', base: 44, w: 1, grade: 'rare' },
     { id: 'cinnamon', name: '계피', icon: '🟤', base: 18, w: 1, grade: 'fine' },
     { id: 'fish', name: '건어물', icon: '🐟', base: 6, w: 1, grade: 'common' },
+    { id: 'tea', name: '차', icon: '🍵', base: 10, w: 1, grade: 'common', expansion: true },
+    { id: 'silk_robe', name: '비단 포', icon: '👘', base: 30, w: 1, grade: 'fine', expansion: true },
+    { id: 'lacquer', name: '칠기', icon: '🏺', base: 26, w: 1, grade: 'fine', expansion: true },
+    { id: 'kosode', name: '고소데', icon: '👘', base: 30, w: 1, grade: 'fine', expansion: true },
+    { id: 'katana', name: '일본도', icon: '⚔️', base: 35, w: 1, grade: 'fine', expansion: true },
+    { id: 'ramie', name: '모시', icon: '🧵', base: 12, w: 1, grade: 'common', expansion: true },
+    { id: 'ginseng', name: '인삼', icon: '🌿', base: 42, w: 1, grade: 'rare', expansion: true },
+    { id: 'sulfur', name: '유황', icon: '🟡', base: 10, w: 1, grade: 'common', expansion: true },
+    { id: 'ryukyu_lacquer', name: '류큐 칠기', icon: '🏺', base: 28, w: 1, grade: 'fine', expansion: true },
+    { id: 'sappanwood', name: '소목', icon: '🪵', base: 12, w: 2, grade: 'common', expansion: true },
+    { id: 'embroidered_cover', name: '인도산 자수 덮개', icon: '🪡', base: 29, w: 1, grade: 'fine', expansion: true },
+    { id: 'beeswax', name: '필리핀 밀랍', icon: '🐝', base: 10, w: 1, grade: 'common', expansion: true },
+    { id: 'deerskin', name: '사슴가죽', icon: '🦌', base: 18, w: 2, grade: 'fine', expansion: true },
+    { id: 'camphor', name: '보르네오 장뇌', icon: '🌿', base: 36, w: 1, grade: 'rare', expansion: true },
+    { id: 'painted_cotton', name: '인도 채색 면포', icon: '🧵', base: 20, w: 1, grade: 'fine', expansion: true },
+    { id: 'nutmeg', name: '반다 육두구', icon: '🌰', base: 38, w: 1, grade: 'rare', expansion: true },
+    { id: 'benzoin', name: '수마트라 안식향', icon: '🌿', base: 22, w: 1, grade: 'fine', expansion: true },
+    { id: 'sapphire', name: '사파이어', icon: '💎', base: 68, w: 1, grade: 'rare', expansion: true },
   ],
 
   // ── 넓은 지도 (2026-12-10) ── 실제 지도(경도·위도). x, y(0~1)는 아래 색인에서 geo로 계산
   // area = 구역: 1 처음부터, 2~4는 해적 해역 위험도를 BAL.areas[].need만큼 제압하면 열림
   // price = 기준 시세 배율. 0.7 이하 = "싼 곳(산지)", 1.4 이상 = "비싼 곳"
   geo: { lon0: 68, lon1: 146, lat0: 42, lat1: -10 },
+  // 산지·중계 공급과 지정 구매처는 항구별로 적용한다.
+  commerce: {
+    ningbo: { origin: 'silk porcelain tea silk_robe' },
+    quanzhou: { origin: 'silk porcelain tea silk_robe' },
+    guangzhou: { origin: 'silk porcelain tea silk_robe', rare: { silver: 1.65 }, restricted: ['katana'] },
+    nagasaki: { origin: 'fish metal lacquer kosode katana' },
+    sakai: { origin: 'fish metal lacquer kosode katana' },
+    malacca: { relay: 'pepper clove cotton', rare: { sapphire: 1.55 } },
+    busan: { origin: 'paper fish ramie ginseng', restricted: ['katana'] },
+    naha: { origin: 'sulfur ryukyu_lacquer', relay: 'sappanwood dye' },
+    macau: { relay: 'porcelain', rare: { ginseng: 1.55 } },
+    goa: { origin: 'cotton embroidered_cover' },
+    manila: { origin: 'beeswax', relay: 'silver', rare: { camphor: 1.55, nutmeg: 1.55 } },
+    hoian: { origin: 'incense silk pepper' },
+    ayutthaya: { origin: 'rice sappanwood deerskin' },
+    brunei: { origin: 'resin camphor' },
+    banten: { origin: 'pepper', relay: 'painted_cotton' },
+    ternate: { origin: 'clove', relay: 'nutmeg' },
+    aceh: { origin: 'pepper', relay: 'benzoin' },
+    colombo: { origin: 'cinnamon sapphire' },
+    calicut: { origin: 'cotton pepper painted_cotton' },
+  },
+
   ports: [
     { id: 'nagasaki',  name: '나가사키', lon: 129.87, lat: 32.75, area: 1, price: { silk: 1.6, porcelain: 1.5, pepper: 1.2, metal: 1, paper: 1, dye: 1, cotton: 1, silver: 1, incense: 1, rice: 1, resin: 1, clove: 1, cinnamon: 1, fish: 0.6 }, nation: 'japan' }, // 산지 없음, 대부분 비싸게 삼
     { id: 'ningbo',    name: '닝보',     lon: 121.7,  lat: 29.9,  area: 1, price: { silk: 0.6, porcelain: 1, pepper: 1.4, metal: 1, paper: 1, dye: 1, cotton: 1, silver: 1, incense: 1, rice: 1, resin: 1, clove: 1, cinnamon: 1, fish: 1 }, nation: 'ming' }, // 비단 산지
@@ -287,6 +328,21 @@ for (const l of G.DATA.lanes) { // 경유점 포함 꺾은선(0~1 좌표)과 항
   if (!l.days) { let d = 0; for (let i = 1; i < ll.length; i++) d += Math.hypot(ll[i][0] - ll[i - 1][0], ll[i][1] - ll[i - 1][1]); l.days = Math.max(2, Math.round(d / 3.1)); }
 }
 G.DATA.goodById = {}; for (const g of G.DATA.goods) G.DATA.goodById[g.id] = g;
+for (const port of G.DATA.ports) {
+  const { origin, relay, rare, restricted } = G.DATA.commerce[port.id];
+  port.supply = {};
+  for (const [kind, goods] of [['origin', origin], ['relay', relay]]) {
+    for (const id of (goods || '').split(' ').filter(Boolean)) port.supply[id] = kind;
+  }
+  port.rareBuyers = rare || {};
+  port.restricted = restricted || [];
+  for (const g of G.DATA.goods) {
+    if (!g.expansion) continue;
+    port.price[g.id] = port.rareBuyers[g.id] ??
+      (port.supply[g.id] === 'origin' ? 0.6 : port.supply[g.id] === 'relay' ? 0.75 : 1);
+  }
+}
+
 G.DATA.zoneById = {}; for (const z of G.DATA.zones) G.DATA.zoneById[z.id] = z;
 G.DATA.nationById = {}; for (const n of G.DATA.nations) G.DATA.nationById[n.id] = n;
 G.DATA.crewById = {}; for (const c of G.DATA.crew) G.DATA.crewById[c.id] = c;

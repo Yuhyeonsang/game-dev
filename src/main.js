@@ -65,7 +65,8 @@ G.App = {
     // 앱 전환·화면 꺼짐: 저장 / 복귀: 오프라인 보상 또는 밀린 시간만큼 근해 진행 (원정은 일시정지)
     document.addEventListener('visibilitychange', () => {
       if (G.Sfx.ctx) try { document.hidden ? G.Sfx.ctx.suspend() : G.Sfx.ctx.resume(); } catch (e) { /* 무시 */ } // 백그라운드에선 오디오 정지 (배터리)
-      if (document.hidden) { this.save(true); if (this.s.exp && !this.view.paused) this.act('pause'); return; } // 앱 전환 시 원정은 멈춤 창
+      if (document.hidden) { this.save(true); this.hiddenAt = this.s.savedAt; if (this.s.exp && !this.view.paused) this.act('pause'); return; } // 앱 전환 시 원정은 멈춤 창
+      this.hiddenAt = null;
       this.resume(G.Sim.elapsed(this.s, Date.now()));
     });
     window.addEventListener('pagehide', () => this.save(true));
@@ -77,7 +78,7 @@ G.App = {
       const CA = globalThis.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App;
       if (CA) CA.addListener('backButton', () => { if (!this.back()) { this.save(); CA.minimizeApp(); } });
     } catch (e) { /* 웹 */ }
-    setInterval(() => this.save(), 5000);
+    setInterval(() => { if (!document.hidden) this.save(); }, 5000);
 
     this.last = performance.now();
     this.slowT = 0;
@@ -97,7 +98,7 @@ G.App = {
 
   retired(list) { if (list && list.length) G.Hud.toast(list.map(r => r.post ? `${G.Officer.post(r.post).icon} ${r.name}(${r.age}세)이(가) 은퇴했어요. 새 ${G.Officer.post(r.post).name}을(를) 배치하세요` : `${r.name}(${r.age}세)이(가) 은퇴했어요`).join(' / ')); },
 
-  save(force) { this.s.savedAt = Date.now(); G.Storage.save(G.State.serialize(this.s)); if (G.Cloud) G.Cloud.push(this.s, force); },
+  save(force) { this.s.savedAt = this.hiddenAt ?? Date.now(); G.Storage.save(G.State.serialize(this.s)); if (G.Cloud) G.Cloud.push(this.s, force); },
 
   // 클라우드 로그인될 때: 클라우드 저장이 이 기기보다 1분 넘게 최근이면 불러올지 묻고, 아니면 이 기기 저장을 올림
   async onCloudUser() {
@@ -118,6 +119,8 @@ G.App = {
     const r = G.Sim.applyOffline(this.s, sec, true);
     if (manual) {
       this.view.offline = null;
+      if (r?.fleet) this.view.fleetReport = r.fleet;
+      if (r?.inspection?.caught) this.inspectionNotice(r.inspection);
       if (wasSailing && this.s.voyage.docked) G.Hud.toast(`⚓ ${G.Hud.port(G.Sim.dockPort(this.s))} 입항 · 교역소에서 거래하세요`);
       if (r) this.save();
       return r;
@@ -140,7 +143,7 @@ G.App = {
     return set.map(id => G.DATA.goodById[id].icon + G.DATA.goodById[id].name).join('·') || '화물';
   },
   resume(sec) {
-    if (sec >= G.BAL.offline.minSec) this.grantOffline(sec);
+    if (this.s.settings.manual || sec >= G.BAL.offline.minSec) this.grantOffline(sec);
     else if (sec > 0) {
       for (const e of G.Sim.tick(this.s, sec, true, 'offline')) {
         if (e.type === 'pirate' && e.fee !== undefined) this.pirateNotice(e);
@@ -153,6 +156,7 @@ G.App = {
   loop(t) {
     let dt = (t - this.last) / 1000;
     this.last = t;
+    if (document.hidden) { requestAnimationFrame(tt => this.loop(tt)); return; }
     if (dt > 3) { this.resume(dt); dt = 0; } // 탭 비활성 등으로 프레임이 크게 밀린 경우
     dt = Math.min(dt, 0.1);
     const s = this.s, view = this.view;
@@ -171,6 +175,9 @@ G.App = {
       } else if (e.type === 'pirate') {
         if (e.fee !== undefined) { this.pirateNotice(e); this.save(); }
         else view.fx.push({ x: e.pos.x, y: e.pos.y, text: `해적 격퇴 +${e.gold}`, color: '#8fe0a0', t: 0, life: 1.8 });
+      } else if (e.type === 'inspection') {
+        this.inspectionNotice(e);
+        this.save();
       } else if (e.type === 'news') {
         news = e.news;
       }
@@ -284,6 +291,10 @@ G.App = {
     G.Hud.$('sheet-body').scrollTop = 0;
   },
 
+  inspectionNotice(event) {
+    G.Hud.toast(`${G.Hud.port(event.port)} 단속 · 금제 화물 몰수 (원가 ${G.MarketUI.gold(event.cost)})`);
+  },
+
   pirateNotice(event) {
     G.Hud.toast(G.Hud.pirateText(event));
   },
@@ -317,6 +328,11 @@ G.App = {
   act(a, arg) {
     const s = this.s, v = this.view, H = G.Hud;
     const res = r => { if (r && !r.ok) H.toast(r.reason); else this.save(); };
+    if (a.startsWith('fleet-')) {
+      G.FleetUI.act(this, a, Number(arg));
+      H.slow(this.s, v);
+      return;
+    }
     if (a.startsWith('market-')) {
       G.MarketUI.act(this, a, arg);
       H.slow(this.s, v);
@@ -416,7 +432,7 @@ G.App = {
       case 'tavern': G.Tavern.open(this); break;
       case 'tavern-close': G.Tavern.close(); break;
       case 'reroll': { const r = G.Officer.reroll(s); res(r); if (r.ok) { G.Sfx.play('up'); G.Tavern.enter(); } break; }
-      case 'cloud-load': { const c = G.Cloud.lastPull, t = c && G.State.deserialize(c.save); H.closeModal(); if (t) { this.s = t; v.scene = t.settings.scene; v.edit = null; v.market = null; G.Storage.save(G.State.serialize(t)); this.grantOffline(G.Sim.elapsed(t, Date.now())); H.toast('클라우드 저장을 불러왔어요'); } break; }
+      case 'cloud-load': { const c = G.Cloud.lastPull, t = c && G.State.deserialize(c.save); H.closeModal(); if (t) { this.s = t; v.fleetReport = null; v.scene = t.settings.scene; v.edit = null; v.market = null; G.Storage.save(G.State.serialize(t)); this.grantOffline(G.Sim.elapsed(t, Date.now())); H.toast('클라우드 저장을 불러왔어요'); } break; }
       case 'cloud-push': G.Cloud.push(s, true).then(ok => H.toast(ok ? '클라우드에 저장했어요' : '클라우드 저장 실패: ' + (G.Cloud.err || '연결 안 됨'))); break;
       case 'cloud-google': G.Cloud.linkGoogle().then(r => H.toast(r.ok ? (r.switched ? '그 구글 계정으로 들어갔어요' : '구글 계정을 연결했어요. 다른 기기에서도 이어서 할 수 있어요') : '연결 실패: ' + r.reason)); break;
       case 'contract-take': { const r = G.Trade.contractTake(s, +arg); res(r); if (r.ok) { G.Sfx.play('up'); if (s.settings.manual) { this.act('contract-route'); break; } const R = G.Trade.contractRoute(s); if (R && R.join() !== s.voyage.route.join()) { v.scene = 'map'; v.edit = R; H.toast('계약을 이루는 항로를 편집란에 넣었어요. 저장하면 출항해요'); } else H.toast('지금 항로로 배달할 수 있어요'); this.save(); } break; }
@@ -492,7 +508,7 @@ G.App = {
           <div class="btns" style="justify-content:center"><button class="btn red" data-act="reset-yes">지우고 새로 시작</button></div>`, '취소');
         break;
       case 'reset-yes':
-        H.closeModal(); this.s = G.State.create(Date.now()); v.scene = this.s.settings.scene; v.offline = null; v.edit = null; v.expLv = {}; v.tab = 'voyage'; v.sheetOpen = true;
+        H.closeModal(); this.s = G.State.create(Date.now()); v.scene = this.s.settings.scene; v.offline = null; v.fleetReport = null; v.edit = null; v.expLv = {}; v.tab = 'voyage'; v.sheetOpen = true;
         this.save(); H.toast('새 항해를 시작합니다');
         break;
       case 'sound': s.settings = s.settings || {}; s.settings.sound = s.settings.sound === false; G.Sfx.on = s.settings.sound; this.save(); break;

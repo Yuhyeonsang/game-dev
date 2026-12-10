@@ -40,33 +40,33 @@ G.Routes = {
     return [G.DATA.portById[a], G.DATA.portById[b]];
   },
   // 계절 배율: 이 항로를 from → to로 갈 때 (계절풍·태풍철). 효과 없으면 null
-  seasonFx(l, from, to) {
+  seasonFx(l, from, to, nowMs) {
     const T = G.Trade; if (!T || T._noSeason || !G.BAL.monsoon) return null;
-    const id = T.season().id, M = G.BAL.monsoon;
+    const id = T.season(nowMs).id, M = G.BAL.monsoon;
     if (l.typhoon && id === 'summer') return { mul: M.typhoon, icon: '🌀' };
     if (!l.monsoon) return null;
     const west = G.DATA.portById[to].lon < G.DATA.portById[from].lon, fastWest = id === 'summer' || id === 'autumn';
     return west === fastWest ? { mul: M.fast, icon: '🌬️' } : { mul: M.slow, icon: '🌬️' };
   },
-  sdays(l, from, to) { const f = this.seasonFx(l, from, to); return f ? l.days * f.mul : l.days; },
-  laneDays(a, b) {
-    for (const l of G.DATA.lanes) if ((l.a === a && l.b === b) || (l.a === b && l.b === a)) return this.sdays(l, a, b);
+  sdays(l, from, to, nowMs) { const f = this.seasonFx(l, from, to, nowMs); return f ? l.days * f.mul : l.days; },
+  laneDays(a, b, nowMs) {
+    for (const l of G.DATA.lanes) if ((l.a === a && l.b === b) || (l.a === b && l.b === a)) return this.sdays(l, a, b, nowMs);
     return null;
   },
 
-  neighbors(id) {
+  neighbors(id, nowMs) {
     const out = [];
     for (const l of G.DATA.lanes) {
       if (!this.isOpen(l.a) || !this.isOpen(l.b)) continue;
-      if (l.a === id) out.push({ id: l.b, days: this.sdays(l, l.a, l.b) });
-      else if (l.b === id) out.push({ id: l.a, days: this.sdays(l, l.b, l.a) });
+      if (l.a === id) out.push({ id: l.b, days: this.sdays(l, l.a, l.b, nowMs) });
+      else if (l.b === id) out.push({ id: l.a, days: this.sdays(l, l.b, l.a, nowMs) });
     }
     return out;
   },
 
   // 최단 항로 (다익스트라, 노드 수가 적어 단순 구현)
   // → { nodes: [from, ..., to], segs: [구간별 항해일], days: 총 항해일 } 또는 null
-  path(from, to) {
+  path(from, to, nowMs) {
     if (from === to || !this.isOpen(from) || !this.isOpen(to)) return null;
     const dist = { [from]: 0 }, prev = {}, done = {};
     for (;;) {
@@ -75,7 +75,7 @@ G.Routes = {
       if (cur === null) return null;
       if (cur === to) break;
       done[cur] = true;
-      for (const n of this.neighbors(cur)) {
+      for (const n of this.neighbors(cur, nowMs)) {
         const d = dist[cur] + n.days;
         if (dist[n.id] === undefined || d < dist[n.id]) { dist[n.id] = d; prev[n.id] = cur; }
       }
@@ -83,7 +83,7 @@ G.Routes = {
     const nodes = [to];
     while (nodes[0] !== from) nodes.unshift(prev[nodes[0]]);
     const segs = [];
-    for (let i = 1; i < nodes.length; i++) segs.push(this.laneDays(nodes[i - 1], nodes[i]));
+    for (let i = 1; i < nodes.length; i++) segs.push(this.laneDays(nodes[i - 1], nodes[i], nowMs));
     return { nodes, segs, days: dist[to] };
   },
 

@@ -20,9 +20,9 @@ G.Trade = {
     return 1;
   },
   // 계절풍 속도 배율: from→to가 바람을 따라가면 with, 거스르면 against (wind -1 = 북쪽으로 부는 바람)
-  windMul(from, to) {
+  windMul(from, to, nowMs) {
     if (this._noSeason) return 1;
-    const w = this.season().wind; if (!w) return 1;
+    const w = this.season(nowMs).wind; if (!w) return 1;
     const dy = G.DATA.portById[to].y - G.DATA.portById[from].y; if (Math.abs(dy) < 0.05) return 1;
     return Math.sign(dy) === w ? G.BAL.season.with : G.BAL.season.against;
   },
@@ -60,7 +60,7 @@ G.Trade = {
   newsPick(s) {
     const opts = [];
     for (const p of G.Routes.openPorts()) for (const g of G.DATA.goods) {
-      if (this.tag(p.id, g.id) !== 'cheap') opts.push({ port: p.id, good: g.id });
+      if ((s.settings.manual || !g.expansion) && this.tag(p.id, g.id) !== 'cheap') opts.push({ port: p.id, good: g.id });
     }
     return opts.length ? opts[Math.floor(G.State.rand(s) * opts.length)] : null;
   },
@@ -111,14 +111,15 @@ G.Trade = {
   },
 
   // from에서 사서 to에서 팔 때 단위당 차익이 가장 큰 품목 (차익 > 0 일 때만). s를 주면 to의 현재 수요 반영
-  bestGood(from, to, s) {
+  bestGood(from, to, s, nowMs) {
     let best = null;
     for (const g of G.DATA.goods) {
+      if (g.expansion) continue; // 기존 자동 항로의 경제 기준
       const weight = g.w || 1;
-      const buy = this.price(from, g.id);
+      const buy = this.price(from, g.id, nowMs);
       const qty = s && s.news && s.news.port === to && s.news.good === g.id
         ? Math.max(1, Math.min(Math.floor(G.State.derived(s).capacity / weight), Math.floor(s.gold / buy))) : 1;
-      const margin = Math.round(this.sellPrice(s, to, g.id, qty)) - buy, per = margin / weight;
+      const margin = Math.round(this.sellPrice(s, to, g.id, qty, { base: this.price(to, g.id, nowMs) })) - buy, per = margin / weight;
       if (margin > 0 && (!best || per > best.per)) best = { good: g.id, margin, per };
     }
     return best;
@@ -143,7 +144,7 @@ G.Trade = {
   },
 
   // 입항 자동 정산: 실은 화물을 모두 팔고 → 다음 기항지에서 가장 남는 품목을 적재량만큼 산다
-  settle(s, portId, nextId) {
+  settle(s, portId, nextId, nowMs) {
     const d = G.State.derived(s);
     const V = s.voyage;
     const entry = { port: portId, sold: null, bought: null, supplies: 0, gain: 0 };
@@ -152,7 +153,7 @@ G.Trade = {
       const c = V.cargo;
       const M = G.BAL.market, key = portId + '.' + c.good;
       const favored = this.newsQty(s, portId, c.good, c.qty);
-      const revenue = Math.round(c.qty * this.sellPrice(s, portId, c.good, c.qty));
+      const revenue = Math.round(c.qty * this.sellPrice(s, portId, c.good, c.qty, { base: this.price(portId, c.good, nowMs) }));
       if (favored > 0) s.news.cap -= favored;
       s.demand = s.demand || {};
       s.friend = s.friend || {}; const fl0 = this.friendLv(s, portId);
@@ -174,11 +175,11 @@ G.Trade = {
     const sup = s.docks % G.BAL.voyage.suppliesEvery === 0 ? 1 : 0; // 입항 N번마다 물자 +1
     s.supplies += sup; entry.supplies = sup;
 
-    let best = nextId ? this.bestGood(portId, nextId, s) : null;
+    let best = nextId ? this.bestGood(portId, nextId, s, nowMs) : null;
     const K = s.contract; // 계약: 다음 기항지가 계약 항구이고 여기가 산지면 계약 품목을 우선 실음
     if (K && nextId === K.port && portId === K.from) best = { good: K.good };
     if (best) {
-      const p = this.price(portId, best.good);
+      const p = this.price(portId, best.good, nowMs);
       const qty = Math.min(Math.floor(d.capacity / (G.DATA.goodById[best.good].w || 1)), Math.floor(s.gold / p), K && best.good === K.good && nextId === K.port ? Math.max(1, K.need - K.got) : Infinity);
       if (qty > 0) {
         s.gold -= qty * p;
@@ -213,13 +214,13 @@ G.Trade = {
   // 현재 항로(또는 route)를 계속 돌 때의 평균 수익(초당) — 오프라인 보상·화면 표시·항로 비교용
   // 수요 포화·품목 자동 선택까지 정확히 반영하려고 상태 사본으로 실제 항해를 돌려 본다 (금화 부족은 무시).
   // 빈 수요에서 warm바퀴 돈 뒤 meas바퀴의 교역 차익을 잰다. 해적 현상금·물자는 기대값으로 더함. 같은 조건이면 캐시
-  estimate(s, route) {
+  estimate(s, route, nowMs = Date.now()) {
     const d = G.State.derived(s), V = G.BAL.voyage;
     route = route || s.voyage.route;
     let loop = 0;
-    for (let i = 0; i < route.length; i++) loop += G.Routes.path(route[i], route[(i + 1) % route.length]).days / (d.daysPerSec * this.windMul(route[i], route[(i + 1) % route.length])) + V.dockSec;
+    for (let i = 0; i < route.length; i++) loop += G.Routes.path(route[i], route[(i + 1) % route.length], nowMs).days / (d.daysPerSec * this.windMul(route[i], route[(i + 1) % route.length], nowMs)) + V.dockSec;
     const fr = G.DATA.ports.map(p => this.friendLv(s, p.id)).join('');
-    const key = [route.join('>'), fr, d.capacity, d.tradeBonus.toFixed(4), d.daysPerSec.toFixed(4), d.fire, this.seasonIdx(), G.Officer ? G.Officer.bonus(s).wage.toFixed(4) : 0].join('|');
+    const key = [route.join('>'), fr, d.capacity, d.tradeBonus.toFixed(4), d.daysPerSec.toFixed(4), d.fire, this.seasonIdx(nowMs), G.Officer ? G.Officer.bonus(s).wage.toFixed(4) : 0].join('|');
     if (!this._est || Object.keys(this._est).length > 300) this._est = {}; // 캐시 크기 제한
     let tradePerSec = this._est[key];
     if (tradePerSec == null) {
@@ -228,10 +229,10 @@ G.Trade = {
       const saveChance = V.encounterChance; V.encounterChance = 0; // 사본 항해에선 해적 조우 끔 (기대값으로 따로 더함)
       try {
         c.friend = {}; for (const p of G.DATA.ports) { const lv = this.friendLv(s, p.id); c.friend[p.id] = lv ? G.BAL.friend.at[lv - 1] : 0; } // 지금 단계로 고정해서 잼 (friendFixed: 사본 안에서는 안 오름)
-        G.Sim.setRoute(c, route);
-        G.Sim.tick(c, loop * 3, false, 'estimate');
+        G.Sim.setRoute(c, route, nowMs);
+        G.Sim.tick(c, loop * 3, false, 'estimate', nowMs);
         const p0 = c.stats.tradeProfit;
-        G.Sim.tick(c, loop * 4, false, 'estimate');
+        G.Sim.tick(c, loop * 4, false, 'estimate', nowMs);
         tradePerSec = (c.stats.tradeProfit - p0) / (loop * 4);
       } finally { V.encounterChance = saveChance; }
       this._est[key] = tradePerSec;
@@ -246,8 +247,8 @@ G.Trade = {
     const C = G.BAL.contract, rand = () => G.State.rand(s), d = G.State.derived(s);
     const opts = [];
     for (const p of G.Routes.openPorts()) for (const g of G.DATA.goods) {
-      if (this.tag(p.id, g.id) === 'cheap') continue;
-      const src = G.Routes.openPorts().find(q => q.id !== p.id && this.tag(q.id, g.id) === 'cheap');
+      if ((!s.settings.manual && g.expansion) || this.tag(p.id, g.id) === 'cheap') continue;
+      const src = G.Routes.openPorts().find(q => q.id !== p.id && (s.settings.manual ? G.Market.supply(q.id, g.id) && !G.Market.isRestricted(p.id, g.id) : this.tag(q.id, g.id) === 'cheap'));
       if (src && G.Routes.path(src.id, p.id)) opts.push([p.id, g.id, src.id]);
     }
     const taken = (s.contracts || []).map(c => c.port + c.good);

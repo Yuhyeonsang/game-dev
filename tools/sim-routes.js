@@ -1,6 +1,6 @@
 // 항로별 정상 상태 수익(추정 vs 실제 항해). 사용: node tools/sim-routes.js
 const path=require('path');const root=require('path').join(__dirname,'..');
-for (const f of ['data/sea','core/routes','core/trade','core/market','core/state','core/sim','core/expedition']) require(path.join(root,'src',f+'.js'));
+for (const f of ['data/sea','core/routes','core/trade','core/market','core/fleet','core/state','core/sim','core/expedition']) require(path.join(root,'src',f+'.js'));
 const G=globalThis.G;const ids=G.DATA.ports.map(p=>p.id);const res=[];
 const perm=(arr,k,pre=[])=>{if(pre.length===k){res.push(pre.slice());return;}for(const a of arr)if(!pre.includes(a))perm(arr,k,[...pre,a]);};
 perm(ids,2);perm(ids,3);perm(ids,4);

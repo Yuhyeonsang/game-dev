@@ -85,6 +85,11 @@ G.Hud = {
     text('status-leg', V.sailing
       ? `${s.settings.manual ? '' : this.port(leg.from) + ' → '}${this.port(leg.to)} · ${G.Render.legTime(leg.seconds)}`
       : `⚓ ${this.port(leg.from)} 정박 중`);
+    const fleetStatus = this.$('status-fleet');
+    if (fleetStatus) {
+      fleetStatus.hidden = !view.fleetReport;
+      if (view.fleetReport) text('status-fleet', `위임 수익 ${G.FleetUI.signed(view.fleetReport.profit)} · ${view.fleetReport.count}회`);
+    }
     this.$('status-offline').hidden = !view.offline;
     if (view.offline) text('status-offline', `💰 지난 접속 +${view.offline.gold.toLocaleString()}`);
     const n = s.news;
@@ -290,7 +295,7 @@ G.Hud = {
       <div class="muted">⚔ 선단 전투력 <b>${G.State.power(s).toLocaleString()}</b> · 교역 보너스 +${Math.round(d.tradeBonus * 100)}% (항로 안전도 +${Math.round(d.safety * 100)}% 포함) · 화력 ${d.fire} · 내구도 ${d.maxHp} · 현당 포 ${d.guns}문 · 재장전 ${d.reload.toFixed(1)}초</div></div>`;
     if ((s.quest || 0) >= G.BAL.officer.afterQuest) h += this.officers(s);
     else h += '<div class="card muted">첫 목표를 마치면 주점이 열려요</div>';
-    return h;
+    return (G.FleetUI?.panel(s) || '') + h;
   },
 
   // ── [함선/교역] ──
@@ -305,6 +310,7 @@ G.Hud = {
         <button class="btn gold" data-act="upgrade" data-arg="${u.id}" ${max || !G.State.canPay(s, c) ? 'disabled' : ''}>${max ? '최대' : `${this.num(c.gold)}💰 ${c.supplies}📦`}</button></div>`;
     }
     h += '</div>';
+    h = (G.FleetUI?.shipyard(s) || '') + h;
     if (!s.settings.manual) {
       const GS = G.DATA.goods.filter(g => G.Routes.openPorts().some(p => G.Trade.tag(p.id, g.id) !== 'normal')); // 열린 항구에서 산지·비싼 곳이 있는 품목만
       h += `<div class="card"><h3>특산품 시세</h3><div style="overflow-x:auto"><table><tr><th></th>${GS.map(g => `<th>${g.icon}${g.name}</th>`).join('')}</tr>`;

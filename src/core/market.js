@@ -3,7 +3,7 @@ var G = globalThis.G = globalThis.G || {};
 
 G.Market = (() => {
   const SLOT = 1800e3, DAY = 24 * 3600e3, OFFER = 30e3;
-  const STOCK = 40, DEMAND = 40, RARE = 'guangzhou.silver';
+  const STOCK = 40, DEMAND = 40, INSPECTION = 0.20;
   const outcomes = [
     { label: '하락', mul: 0.65, probability: 0.30 },
     { label: '보통', mul: 1.15, probability: 0.45 },
@@ -15,7 +15,16 @@ G.Market = (() => {
   const weight = good => G.DATA.goodById[good].w || 1;
   const quantity = n => Number.isSafeInteger(n) && n > 0;
   const nonnegative = (n, fallback = 0) => Number.isFinite(n) && n >= 0 ? n : fallback;
-  const demandSize = key => key === RARE ? Math.max(1, Math.floor(DEMAND * 0.30)) : DEMAND;
+  const demandSize = (port, good) => api.isRare(port, good) ? Math.max(1, Math.floor(DEMAND * 0.30)) : DEMAND;
+  const canStock = (port, good) => !api.isRare(port, good)
+    && (!G.DATA.goodById[good].expansion || !!api.supply(port, good));
+
+  function draw(seed, key) {
+    let hash = 2166136261 ^ seed;
+    for (const c of key) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
+    hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+    return ((hash ^ (hash >>> 13)) >>> 0) / 4294967296;
+  }
   const failure = (reason, extra) => ({ ok: false, reason, total: 0, profit: 0, ...extra });
   const adjusted = (total, side, pct) => Math.floor(total * (100 + (side === 'sell' ? pct : -pct)) / 100);
 
@@ -31,21 +40,17 @@ G.Market = (() => {
   }
 
   function rareMul(s, key, slot) {
-    if (key !== RARE) return 1;
     const saved = s.rare[key];
     if (saved && saved.slot === slot) return saved.mul;
-    let hash = 2166136261 ^ s.marketSeed;
-    for (const c of key + ':' + slot) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
-    hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
-    const draw = ((hash ^ (hash >>> 13)) >>> 0) / 4294967296;
-    const mul = outcomes[draw < 0.30 ? 0 : draw < 0.75 ? 1 : 2].mul;
+    const roll = draw(s.marketSeed, key + ':' + slot);
+    const mul = outcomes[roll < 0.30 ? 0 : roll < 0.75 ? 1 : 2].mul;
     s.rare[key] = { slot, mul };
     return mul;
   }
 
   function market(s, port, good, now) {
     const key = port + '.' + good, slot = slotOf(now), row = s.market[key];
-    const size = demandSize(key);
+    const size = demandSize(port, good);
     const recovery = row ? Math.pow(0.75, Math.max(0, slot - row.slot)) : 1;
     const legacy = Math.max(0, Math.min(1, (1 - G.Trade.demand(s, port, good)) / 0.20));
     const favored = G.Trade.newsQty(s, port, good, Number.MAX_SAFE_INTEGER);
@@ -54,7 +59,7 @@ G.Market = (() => {
       stockUsed: (row?.stockUsed || 0) * recovery,
       sold: (row ? row.sold : size * legacy) * recovery,
       base: G.Trade.price(port, good, now),
-      mul: rareMul(s, key, slot),
+      mul: api.isRestricted(port, good) ? 1.8 : api.isRare(port, good) ? rareMul(s, key, slot) : 1,
       friend: nonnegative(s.friend?.[port]), fixed: !!s.friendFixed,
       favored, newsMul: favored ? s.news.mul : 1,
       newsUntil: favored ? now + s.news.left * 1000 : 0,
@@ -96,7 +101,7 @@ G.Market = (() => {
     }
     const m = market(s, port, good, now);
     const buy = side === 'buy';
-    const stock = Math.max(0, Math.floor(STOCK - m.stockUsed + 1e-9));
+    const stock = canStock(port, good) ? Math.max(0, Math.floor(STOCK - m.stockUsed + 1e-9)) : 0;
     const limit = buy ? Math.min(stock, Math.floor(api.holdFree(s) / weight(good))) : (s.hold?.[good]?.qty || 0);
     const totalAt = buy ? n => curve(m.base, m.stockUsed, STOCK, n, 1) : n => saleTotal(m, n);
     let maxQty = limit;
@@ -130,10 +135,10 @@ G.Market = (() => {
     delete h.pending;
   }
 
-  function trade(s, port, good, side, qty, adj) {
-    if (!atMarket(s, port)) return failure('not-docked');
+  function trade(s, port, good, side, qty, adj, now = api.now(), delegated = false) {
+    if (delegated && api.isRestricted(port, good)) return failure('restricted');
+    if (!delegated && !atMarket(s, port)) return failure('not-docked');
     if (!quantity(qty)) return failure('invalid-qty');
-    const now = api.now();
     const { m, quote: q } = pricing(s, port, good, side, qty, now);
     if (!m) return failure('invalid-market');
     let total = q.total;
@@ -162,16 +167,22 @@ G.Market = (() => {
     let profit = 0;
     if (side === 'buy') {
       const cargo = s.hold[good] || { qty: 0, cost: 0 };
-      s.gold = Math.round(s.gold - total);
+      s.gold -= total;
       s.hold[good] = { qty: cargo.qty + qty, cost: cargo.cost + total };
       row.stockUsed = Math.min(STOCK, row.stockUsed + qty);
       entry.bought = { good, qty, price: total / qty, total };
-      s.tutorial.step = Math.max(s.tutorial.step, 1);
+      if (!delegated) {
+        const sources = s.cargoSources;
+        sources[good] = !cargo.qty || sources[good] === port ? port : null;
+        const carried = s.voyage.lastTrip?.carried;
+        if (carried) delete carried[good];
+        s.tutorial.step = Math.max(s.tutorial.step, 1);
+      }
     } else {
       const cargo = s.hold[good], cost = qty === cargo.qty ? cargo.cost : cargo.cost * qty / cargo.qty;
       profit = G.Trade.netProfit(s, total, cost, entry);
       const revenue = Math.round(cost + profit);
-      s.gold = Math.round(s.gold + revenue);
+      s.gold += revenue;
       s.stats.tradeProfit += profit;
       if (qty === cargo.qty) delete s.hold[good];
       else s.hold[good] = { qty: cargo.qty - qty, cost: cargo.cost - cost };
@@ -184,24 +195,36 @@ G.Market = (() => {
       s.demand[m.key] = 1 - 0.20 * row.sold / m.size;
       entry.sold = { good, qty, revenue, profit, cost, total };
       entry.gain = profit;
-      const delivered = G.Trade.contractDeliver(s, port, good, qty);
-      if (delivered) entry.contract = delivered;
-      if (s.voyage.lastTrip?.port === port) s.voyage.lastTrip.profit += profit;
-      s.tutorial.step = Math.max(s.tutorial.step, 3);
+      if (!delegated) {
+        const delivered = G.Trade.contractDeliver(s, port, good, qty);
+        if (delivered) entry.contract = delivered;
+        const last = s.voyage.lastTrip;
+        if (last?.port === port) {
+          last.profit += profit;
+          if (last.carried?.[good] && last.from && !api.isRestricted(port, good)) {
+            last.carried[good].profit += total - cost;
+            if (last.carried[good].profit > last.cost) G.Fleet.record(s, last.from, port, good);
+          }
+        }
+        if (!s.hold[good]) delete s.cargoSources[good];
+        s.tutorial.step = Math.max(s.tutorial.step, 3);
+      }
     }
     s.market[m.key] = row;
     if (useOffer) offerGain(s, port, now);
-    s.log.unshift(entry);
-    if (s.log.length > 12) s.log.length = 12;
+    if (!delegated) {
+      s.log.unshift(entry);
+      if (s.log.length > 12) s.log.length = 12;
+    }
     api.observe(s, port, now);
-    return { ok: true, reason: null, total, profit };
+    return { ok: true, reason: null, total, profit, entry };
   }
 
-  function trip(s, dest) {
+  function trip(s, dest, now) {
     const from = G.Sim.dockPort(s), via = s.voyage.manualVia;
-    const direct = G.Routes.path(from, dest);
+    const direct = G.Routes.path(from, dest, now);
     if (!direct || !via || via === dest) return direct;
-    const out = G.Routes.path(from, via), onward = G.Routes.path(via, dest);
+    const out = G.Routes.path(from, via, now), onward = G.Routes.path(via, dest, now);
     if (!out || !onward) return null;
     return { nodes: out.nodes.concat(onward.nodes.slice(1)), segs: out.segs.concat(onward.segs), days: out.days + onward.days };
   }
@@ -214,6 +237,8 @@ G.Market = (() => {
       s.rep = Object.fromEntries(G.DATA.ports.map(p => [p.id, 50]));
       s.tutorial = { step: 0, skip: false };
       s.marketSeed = s.seed >>> 0;
+      s.cargoSources = {};
+      G.Fleet.init(s);
     },
 
     holdUsed(s) {
@@ -221,12 +246,34 @@ G.Market = (() => {
     },
     holdFree(s) { return Math.max(0, G.State.derived(s).capacity - this.holdUsed(s)); },
     supply(port, good) {
-      if (!valid(port, good) || G.Trade.tag(port, good) !== 'cheap') return null;
-      if ((port === 'malacca' && good === 'pepper') || (port === 'manila' && good === 'silver')
-        || (port === 'macau' && good === 'porcelain')) return 'relay';
-      return 'origin';
+      return valid(port, good) ? G.DATA.portById[port].supply[good] || null : null;
     },
-    isRare(port, good) { return port + '.' + good === RARE; },
+    isRestricted(port, good) { return valid(port, good) && G.DATA.portById[port].restricted.includes(good); },
+    isRare(port, good) {
+      return valid(port, good) && G.DATA.goodById[good].grade === 'rare' && !this.supply(port, good)
+        && !this.isRestricted(port, good) && own(G.DATA.portById[port].rareBuyers, good);
+    },
+    fleetQuote(s, port, good, side, qty, now) { return pricing(s, port, good, side, qty, now).quote; },
+    fleetTrade(s, port, good, side, qty, now) { return trade(s, port, good, side, qty, 0, now, true); },
+
+    inspectionRisk(s, port) {
+      const goods = Object.keys(s.hold).filter(good => this.isRestricted(port, good));
+      return goods.length ? { goods, cost: goods.reduce((cost, good) => cost + s.hold[good].cost, 0), probability: INSPECTION } : null;
+    },
+    inspect(s, port) {
+      const V = s.voyage, risk = this.inspectionRisk(s, port);
+      if (!risk || (V.inspection && V.inspection.id === V.tripId)) return null;
+      V.tripId ||= 1;
+      const caught = draw(s.marketSeed, 'inspection:' + V.tripId + ':' + port) < INSPECTION;
+      V.inspection = { id: V.tripId, port, caught, cost: caught ? risk.cost : 0 };
+      if (caught) {
+        for (const good of risk.goods) {
+          delete s.hold[good];
+          delete s.cargoSources[good];
+        }
+      }
+      return V.inspection;
+    },
     canHaggle(s, q) {
       return !!q && atMarket(s, q.port) && q.qty >= 10 && q.qty <= q.maxQty && q.total >= 150
         && (s.haggles[q.port]?.slot ?? -1) < slotOf(this.now());
@@ -254,8 +301,8 @@ G.Market = (() => {
       withArea(s, () => {
         const from = G.Sim.dockPort(s);
         const nearby = G.Routes.openPorts().map(p => {
-          const path = G.Routes.path(from, p.id);
-          return path && { id: p.id, days: path.days / G.Trade.windMul(from, p.id) };
+          const path = G.Routes.path(from, p.id, now);
+          return path && { id: p.id, days: path.days / G.Trade.windMul(from, p.id, now) };
         }).filter(Boolean).sort((a, b) => a.days - b.days).slice(0, 2);
         for (const port of [from, ...nearby.map(p => p.id)]) this.observe(s, port, now);
       });
@@ -271,15 +318,17 @@ G.Market = (() => {
     sail(s, dest) {
       if (!s.voyage || !atMarket(s, G.Sim.dockPort(s))) return failure('not-docked');
       return withArea(s, () => {
-        const path = trip(s, dest);
+        const now = this.now(), path = trip(s, dest, now);
         if (!path) return failure('unreachable');
         const V = s.voyage;
         V.docked = false;
         V.manualVia = null;
         V.tripCost = 0;
         V.lastTrip = null;
+        V.tripId = (V.tripId || 0) + 1;
+        V.inspection = null;
         s.tutorial.step = Math.max(s.tutorial.step, 2);
-        const encounter = G.Sim.depart(s, 'live', path);
+        const encounter = G.Sim.depart(s, 'live', path, now);
         return { ok: true, path, encounter };
       });
     },
@@ -288,40 +337,44 @@ G.Market = (() => {
       const invalid = { days: null, sec: null, profit: null, scenarios: [] };
       if (!s.voyage || s.voyage.sailing) return invalid;
       return withArea(s, () => {
-        const path = trip(s, dest);
+        const now = this.now(), path = trip(s, dest, now);
         if (!path) return invalid;
-        const sec = path.days / (G.State.derived(s).daysPerSec * G.Trade.windMul(path.nodes[0], dest));
+        const sec = path.days / (G.State.derived(s).daysPerSec * G.Trade.windMul(path.nodes[0], dest, now));
         const threat = Math.max(0, ...G.Routes.pathLanes(path).map(l => G.Routes.threat(l, s)));
         const risk = G.BAL.pirate.chance[threat] || 0;
-        const fees = risk ? risk * Math.min(s.gold, G.Trade.estimate(s).goldPerSec * G.BAL.pirate.feeSec) : 0;
+        const fees = risk ? risk * Math.min(s.gold, G.Trade.estimate(s, null, now).goldPerSec * G.BAL.pirate.feeSec) : 0;
         const result = { days: path.days, sec, supplies: 0, risk, fees, profit: null, scenarios: [] };
         const seen = this.seenInfo(s, dest);
         const cargo = Object.entries(s.hold || {});
-        const arrival = this.now() + sec * 1000;
-        if (cargo.some(([good]) => !seen.prices?.[good])) {
-          if (dest === 'guangzhou' && s.hold?.silver) {
-            const silver = s.hold.silver, observed = seen.prices?.silver;
-            const reference = observed || {
-              base: G.Trade.price(dest, 'silver', this.now()), size: demandSize(RARE), sold: 0,
-              friend: 0, fixed: false, favored: 0, newsMul: 1, newsUntil: 0,
-            };
-            result.scenarioBasis = observed ? 'silver-observed' : 'silver-base';
-            result.scenarios = outcomes.map(o => {
-              const revenue = saleTotal(reference, silver.qty, o.mul, arrival < reference.newsUntil ? reference.favored : 0);
-              return { ...o, profit: G.Trade.netProfit(s, revenue, silver.cost) - fees };
-            });
-          }
-          return result;
+        const arrival = now + sec * 1000;
+        result.inspection = this.inspectionRisk(s, dest);
+        const rareGoods = cargo.filter(([good]) => this.isRare(dest, good));
+        const news = s.news;
+        const revealedGood = news?.port === dest && news.left > 0 && rareGoods.some(([good]) => good === news.good)
+          ? news.good : null;
+        const revealed = revealedGood ? market(s, dest, revealedGood, now) : null;
+        const fixedGood = revealed && arrival < revealed.newsUntil ? revealedGood : null;
+        if (revealed) {
+          result.rareNews = {
+            good: revealedGood, unit: sellUnit(s, dest, revealedGood, revealed), expiresAt: revealed.newsUntil,
+          };
         }
+        const reference = good => (good === revealedGood ? revealed : seen.prices?.[good]) || {
+          base: G.Trade.price(dest, good, now), size: demandSize(dest, good), sold: 0,
+          friend: 0, fixed: false, favored: 0, newsMul: 1, newsUntil: 0,
+        };
+        const observed = cargo.every(([good]) => good === revealedGood || seen.prices?.[good]);
         const projected = rare => cargo.reduce((profit, [good, c]) => {
-          const m = seen.prices[good];
-          const mul = rare != null && dest + '.' + good === RARE ? rare : m.mul;
+          const m = reference(good);
+          const mul = this.isRestricted(dest, good) ? 1.8
+            : this.isRare(dest, good) ? (good === fixedGood ? m.mul : rare ?? m.mul) : 1;
           const revenue = saleTotal(m, c.qty, mul, arrival < m.newsUntil ? m.favored : 0);
           return profit + G.Trade.netProfit(s, revenue, c.cost);
         }, -fees);
-        result.profit = projected();
-        if (dest === 'guangzhou' && s.hold?.silver) {
-          result.scenarioBasis = 'cargo-observed';
+        if (observed) result.profit = projected();
+        if (rareGoods.some(([good]) => good !== fixedGood)) {
+          result.scenarioBasis = observed ? 'cargo-observed'
+            : cargo.length === 1 && cargo[0][0] === 'silver' ? 'silver-base' : 'cargo-base';
           result.scenarios = outcomes.map(o => ({ ...o, profit: projected(o.mul) }));
         }
         return result;
@@ -352,9 +405,11 @@ G.Market = (() => {
     },
 
     clean(s) {
-      const raw = { hold: s.hold, ledger: s.ledger, rep: s.rep, market: s.market, rare: s.rare, haggles: s.haggles, tutorial: s.tutorial, seed: s.marketSeed };
+      const rawFleet = G.Fleet.snapshot(s);
+      const raw = { sources: s.cargoSources, hold: s.hold, ledger: s.ledger, rep: s.rep, market: s.market, rare: s.rare, haggles: s.haggles, tutorial: s.tutorial, seed: s.marketSeed };
       const V = s.voyage, manual = s.settings.manual;
       this.init(s);
+      G.Fleet.clean(s, rawFleet);
       s.marketSeed = Number.isInteger(raw.seed) && raw.seed >= 0 && raw.seed <= 0xffffffff ? raw.seed : G.BAL.start.seed >>> 0;
       s.tutorial = { step: Math.min(3, Math.floor(nonnegative(raw.tutorial?.step))), skip: raw.tutorial?.skip === true };
       const legacy = manual ? V.cargo : null;
@@ -371,20 +426,29 @@ G.Market = (() => {
           free -= qty * weight(id);
         }
       }
+      for (const good of Object.keys(s.hold)) {
+        if (!legacy || legacy.good !== good) {
+          const source = raw.sources?.[good];
+          if (valid(source, good)) s.cargoSources[good] = source;
+        }
+      }
       const now = this.now(), slot = slotOf(now);
       for (const { id: port } of G.DATA.ports) {
         s.rep[port] = Math.min(100, Math.floor(nonnegative(raw.rep?.[port], 50)));
         const seen = raw.ledger?.[port], prices = {};
         for (const { id: good } of G.DATA.goods) {
-          const key = port + '.' + good, size = demandSize(key), row = raw.market?.[key];
+          const key = port + '.' + good, size = demandSize(port, good), row = raw.market?.[key];
           if (row && Number.isSafeInteger(row.slot) && row.slot >= 0 && row.slot <= slot) {
             s.market[key] = { slot: row.slot, stockUsed: Math.min(STOCK, nonnegative(row.stockUsed)), sold: Math.min(size, nonnegative(row.sold)), rev: Math.floor(nonnegative(row.rev)) };
           }
+          const rare = raw.rare?.[key];
+          if (this.isRare(port, good) && rare && Number.isSafeInteger(rare.slot) && rare.slot >= 0
+            && rare.slot <= slot && outcomes.some(o => o.mul === rare.mul)) s.rare[key] = { slot: rare.slot, mul: rare.mul };
           const p = seen?.prices?.[good];
           if (!p || nonnegative(p.buy, -1) < 0 || nonnegative(p.sell, -1) < 0) continue;
           prices[good] = {
             buy: p.buy, sell: p.sell, base: nonnegative(p.base, p.sell),
-            mul: key === RARE && outcomes.some(o => o.mul === p.mul) ? p.mul : 1,
+            mul: this.isRestricted(port, good) ? 1.8 : this.isRare(port, good) && outcomes.some(o => o.mul === p.mul) ? p.mul : 1,
             sold: Math.min(size, nonnegative(p.sold)), size, friend: nonnegative(p.friend), fixed: p.fixed === true,
             favored: Math.floor(nonnegative(p.favored)), newsMul: nonnegative(p.newsMul, 1), newsUntil: nonnegative(p.newsUntil),
           };
@@ -401,10 +465,6 @@ G.Market = (() => {
           const { good, side, qty, pct, version, maxQty, baseTotal, expiresAt } = p;
           s.haggles[port].pending = { good, side, qty, pct, version, maxQty, baseTotal, expiresAt, refreshed: p.refreshed === true };
         }
-      }
-      const rare = raw.rare?.[RARE];
-      if (rare && Number.isSafeInteger(rare.slot) && rare.slot >= 0 && rare.slot <= slot && outcomes.some(o => o.mul === rare.mul)) {
-        s.rare[RARE] = { slot: rare.slot, mul: rare.mul };
       }
       if (!manual) return;
       V.cargo = null;
@@ -425,9 +485,22 @@ G.Market = (() => {
       V.tripCost = underway ? nonnegative(V.tripCost) : 0;
       V.manualVia = !underway && open(V.manualVia) && V.manualVia !== from ? V.manualVia : null;
       if (!underway) { V.path = null; V.pirate = null; V.pirateDelay = 0; V.dock = 0; }
+      V.tripId = Number.isSafeInteger(V.tripId) && V.tripId >= 0 ? V.tripId : 0;
+      const inspection = V.inspection;
+      V.inspection = inspection?.id === V.tripId && open(inspection.port)
+        ? { id: V.tripId, port: inspection.port, caught: inspection.caught === true, cost: nonnegative(inspection.cost) } : null;
       const last = V.lastTrip;
-      V.lastTrip = !underway && last?.port === V.port && Number.isFinite(last.profit)
-        ? { port: last.port, cost: nonnegative(last.cost), profit: last.profit } : null;
+      V.lastTrip = null;
+      if (!underway && last?.port === V.port && Number.isFinite(last.profit)) {
+        const from = open(last.from) && last.from !== V.port ? last.from : null;
+        const carried = {};
+        for (const good of Object.keys(s.hold)) {
+          if (from && s.cargoSources[good] === from && Number.isFinite(last.carried?.[good]?.profit)) {
+            carried[good] = { profit: last.carried[good].profit };
+          }
+        }
+        V.lastTrip = { port: last.port, from, cost: nonnegative(last.cost), profit: last.profit, carried };
+      }
       if (V.docked && !s.ledger[V.port]) this.observe(s, V.port);
     },
   };

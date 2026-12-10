@@ -17,7 +17,7 @@ G.State = {
       voyage: null,
       log: [],           // 정산 내역 (최신이 앞)
       firstClear: {},
-      settings: { autoSail: false, vibrate: true, sound: true, pirateMode: 'alert' }, // 돛 자동 전환 (기본 수동, 비교 시험용)
+      settings: { autoSail: false, vibrate: true, sound: true, pirateMode: 'alert', scene: 'sail' }, // 돛 자동 전환 (기본 수동, 비교 시험용)
       clear: {},
       quest: 0,          // 첫 세션 안내 목표 진행 (G.Quest)
       docks: 0, clockDebt: 0, // 시계를 뒤로 돌린 만큼의 초 (Sim.elapsed)
@@ -139,7 +139,8 @@ G.State = {
 
   // ── 저장 ──
   serialize(s) {
-    const copy = Object.assign({}, s, { exp: null });
+    const settings = { ...s.settings, scene: s.settings && s.settings.scene === 'map' ? 'map' : 'sail' };
+    const copy = Object.assign({}, s, { exp: null, settings });
     const p = s.voyage && s.voyage.pirate;
     if (p && p.fighting) copy.voyage = { ...s.voyage, pirate: { ...p, fighting: false, left: 0 } };
     return JSON.stringify(copy);
@@ -205,6 +206,7 @@ G.State = {
       s.stats = Object.assign(def.stats, o.stats); // 새로 생긴 통계 항목은 0으로
       s.settings = Object.assign(def.settings, o.settings);
       s.settings.pirateMode = s.settings.pirateMode === 'auto' ? 'auto' : 'alert';
+      s.settings.scene = s.settings.scene === 'map' ? 'map' : 'sail';
       s.legacyNote = this.legacy(s); // 옛 동료 → 선원 (한 번만, 바꾼 뒤엔 s.crew가 빔)
       s.party = (o.party || []).filter(id => s.crew[id] && G.DATA.crewById[id]);
       s.office = (o.office || []).filter(id => s.crew[id] && G.DATA.crewById[id] && !s.party.includes(id));

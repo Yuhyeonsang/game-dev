@@ -36,6 +36,14 @@
   #stage { position: relative; flex: 1 1 auto; min-height: 200px; }
   #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
+  #scene-tabs { position: absolute; top: 8px; left: 10px; display: flex; gap: 4px; }
+  #scene-tabs button { padding: 0 10px; min-height: 32px; border: 1px solid #52718a; border-radius: 6px; background: #10283e; color: #e8e2cf; font: inherit; font-size: 12px; }
+  #scene-tabs button[aria-pressed="true"] { border-color: #ffd27a; color: #ffd27a; }
+  #voyage-status { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; padding: 5px 10px; border-top: 1px solid #1d3a55; background: #081a2b; color: #cfe6ff; font-size: 12px; white-space: nowrap; overflow-x: auto; touch-action: pan-x; }
+  #voyage-status > * { flex: none; }
+  #voyage-status button { padding: 2px 5px; border: 1px solid #52718a; border-radius: 5px; color: #ffd27a; background: #143552; font: inherit; }
+  #app.exp #scene-tabs, #app.exp #voyage-status { display: none; }
+
   /* 원정 버튼 영역 (엄지 위치) */
   #actions { display: none; gap: 10px; padding: 10px 12px; background: #081a2b; border-top: 1px solid #1d3a55; align-items: stretch; }
   #app.exp #actions { display: flex; }
@@ -50,7 +58,7 @@
   @keyframes readyPulse { 50% { box-shadow: 0 0 0 3px #ffd27a inset, 0 0 12px #ffd27a; } }
 
   /* 탭 시트 */
-  #sheet { flex: 0 0 auto; max-height: 42vh; overflow-y: auto; touch-action: pan-y; background: #0f2a42; border-top: 1px solid #1d3a55; padding: 10px 12px 14px; }
+  #sheet { flex: 0 1 auto; min-height: 0; max-height: 42vh; overflow-y: auto; overscroll-behavior-y: contain; touch-action: pan-y; background: #0f2a42; border-top: 1px solid #1d3a55; padding: 10px 12px 14px; }
   #sheet.closed, #app.exp #sheet { display: none; }
   #tabs { display: flex; background: #081a2b; border-top: 1px solid #1d3a55; padding-bottom: env(safe-area-inset-bottom); }
   #tabs button { flex: 1; min-height: 56px; border: 0; background: none; color: #9fb4c6; font: inherit; font-weight: 600; }
@@ -83,6 +91,8 @@
   #toast { position: absolute; left: 50%; bottom: 140px; transform: translateX(-50%); background: rgba(0,0,0,.75); padding: 8px 14px; border-radius: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 6; white-space: nowrap; }
   #toast.on { opacity: 1; }
   #toast { z-index: 9; }
+  #app:not(.exp) #toast { display: none; position: static; flex: 0 0 auto; transform: none; margin: 0; border-radius: 0; white-space: normal; }
+  #app:not(.exp) #toast.on { display: block; }
   #tavern { position: absolute; inset: 0; z-index: 7; display: none; flex-direction: column; background: #1a1008; }
   #tavern.on { display: flex; }
   #tavern-cv { width: 100%; height: 40%; flex: none; display: block; }
@@ -100,12 +110,24 @@
     <span id="t-gold">💰 0</span><span id="t-sup">📦 0</span><span class="rate" id="t-rate"></span>
   </div>
   <button id="goal" class="hide" data-act="goal"><span class="g-txt" id="g-txt"></span><span class="g-rew" id="g-rew"></span></button>
-  <div id="stage"><canvas id="cv"></canvas></div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="scene-tabs" role="group" aria-label="근해 화면">
+      <button type="button" data-act="scene" data-arg="sail" aria-pressed="true">항해</button>
+      <button type="button" data-act="scene" data-arg="map" aria-pressed="false">지도</button>
+    </div>
+  </div>
+  <div id="voyage-status" aria-label="항해 상태">
+    <span id="status-leg"></span><span id="status-offline" hidden></span>
+    <button type="button" id="status-news" data-act="voyage-card" data-arg="news" hidden></button>
+    <button type="button" id="status-pirate" data-act="voyage-card" data-arg="pirate" hidden>☠ 해적 대기</button>
+  </div>
   <div id="actions">
     <button class="abtn" id="b-retreat"><span>⏸<br>멈춤</span></button>
     <button class="abtn" id="b-dash"><div class="cd"></div><span>💨 회피</span></button>
     <button class="abtn" id="b-sail"><span id="sail-label">⛵ 돛 펴짐</span></button>
   </div>
+  <div id="toast"></div>
   <div id="sheet"></div>
   <nav id="tabs">
     <button data-act="tab" data-arg="voyage">⛵ 항해/원정</button>
@@ -113,7 +135,6 @@
     <button data-act="tab" data-arg="ship">⚓ 함선/교역</button>
   </nav>
   <div id="modal"><div class="box" id="modal-box"></div></div>
-  <div id="toast"></div>
 </div>
 
 <!-- 로컬 파일만 사용 (앱 패키징 대비, 외부 CDN 없음). 순서: 데이터 → 코어 → UI → 진입점 -->

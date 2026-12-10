@@ -730,5 +730,18 @@ test('오프라인 일괄 진행은 알림 설정에서도 같은 비용과 지�
   } finally { P.chance = chance; G.Routes.maxArea = oldArea; }
 });
 
+test('settings.scene 저장과 이전 저장 호환', () => {
+  const s = G.State.create(0);
+  assert(s.settings.scene === 'sail');
+  for (const scene of ['map', 'sail', 'invalid', null, 1, undefined]) {
+    const expected = scene === 'map' ? 'map' : 'sail';
+    s.settings.scene = scene;
+    const saved = G.State.serialize(s);
+    assert(JSON.parse(saved).settings.scene === expected);
+    assert(G.State.deserialize(saved).settings.scene === expected);
+    assert(G.State.deserialize(JSON.stringify(s)).settings.scene === expected);
+  }
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

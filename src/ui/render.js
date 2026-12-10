@@ -78,7 +78,9 @@ G.Render = {
     const c = this.ctx;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.pruneTrails(time);
-    if (s.exp) this.drawExp(c, s, view, time); else this.drawMap(c, s, view, time);
+    if (s.exp) this.drawExp(c, s, view, time);
+    else if (view.scene === 'map') this.drawMap(c, s, view, time);
+    else this.drawSail(c, s, view, time);
   },
 
   text(c, str, x, y, color, size, align, bold) {
@@ -548,6 +550,115 @@ G.Render = {
     return true;
   },
 
+  legTime(seconds) {
+    const sec = Math.max(0, Math.ceil(seconds));
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  },
+
+  voyageLeg(s) {
+    const V = s.voyage;
+    if (!V.sailing) return { from: G.Sim.dockPort(s), to: null, progress: 0, seconds: 0 };
+    const pos = G.Sim.shipPos(s), nodes = V.path.nodes;
+    const world = this.world();
+    let days = 0, elapsed = 0, nearest = Infinity;
+    for (let i = 1; i < nodes.length; i++) {
+      const from = nodes[i - 1], to = nodes[i], lane = G.Routes.lane(from, to);
+      if (!lane) continue;
+      const fx = G.Routes.seasonFx(lane, from, to);
+      const legDays = lane.days / (fx ? fx.mul : 1);
+      const pts = lane.pts, forward = lane.a === from;
+      let length = 0, nearestAlong = 0, laneDistance = Infinity;
+      for (let j = 1; j < pts.length; j++) {
+        const a = pts[forward ? j - 1 : pts.length - j], b = pts[forward ? j : pts.length - 1 - j];
+        const dx = (b.x - a.x) * world.W, dy = (b.y - a.y) * world.H, segment = Math.hypot(dx, dy);
+        if (!segment) continue;
+        const px = (pos.x - a.x) * world.W, py = (pos.y - a.y) * world.H;
+        const k = Math.max(0, Math.min(1, (px * dx + py * dy) / (segment * segment)));
+        const distance = Math.hypot(px - dx * k, py - dy * k);
+        if (distance < laneDistance) { laneDistance = distance; nearestAlong = length + k * segment; }
+        length += segment;
+      }
+      if (laneDistance < nearest) { nearest = laneDistance; elapsed = days + legDays * nearestAlong / length; }
+      days += legDays;
+    }
+    const seconds = (days - elapsed) / G.State.derived(s).daysPerSec + (V.pirateDelay || 0);
+    return { from: nodes[0], to: G.Sim.nextStop(s), progress: days ? elapsed / days : 0, seconds: Math.max(0, seconds) };
+  },
+
+  drawSail(c, s, view, time) {
+    const W = this.w, H = this.h, horizon = H / 3;
+    const V = s.voyage, sailing = V.sailing, moving = sailing && !V.pirate && !(V.pirateDelay > 0);
+    const leg = view.leg || this.voyageLeg(s);
+    const D = G.DATA.portById, season = G.Trade.season();
+    const skyColors = ['#72b5d8', '#509fcf', '#7da9ca', '#829bb8'];
+    const sky = c.createLinearGradient(0, 0, 0, horizon);
+    sky.addColorStop(0, skyColors[G.BAL.season.list.indexOf(season)] || skyColors[G.Trade.seasonIdx() % skyColors.length]);
+    sky.addColorStop(1, '#e6edf0');
+    c.fillStyle = sky; c.fillRect(0, 0, W, horizon);
+    const sea = c.createLinearGradient(0, horizon, 0, H);
+    sea.addColorStop(0, '#438fac'); sea.addColorStop(1, '#155478');
+    c.fillStyle = sea; c.fillRect(0, horizon, W, H - horizon);
+    c.fillStyle = '#b4dce5'; c.fillRect(0, horizon, W, 1);
+
+    const width = W + 80;
+    const ang = -Math.PI / 8;
+    const flow = (leg.seconds * 28) % width;
+    c.strokeStyle = 'rgba(220,248,255,.23)'; c.lineWidth = 1;
+    c.beginPath();
+    for (let i = 0; i < 28; i++) {
+      const depth = (i % 7 + 1) / 8;
+      const x = (i * 83 + flow * depth) % width - 40, y = horizon + (H - horizon) * depth;
+      c.moveTo(x, y); c.quadraticCurveTo(x + 11, y - 3 * depth, x + 13 + depth * 29, y);
+    }
+    c.stroke();
+
+    const arrival = Math.max(0, Math.min(1, (leg.progress - 0.8) / 0.2));
+    const port = D[sailing ? leg.to : leg.from];
+    if (port && (!sailing || arrival > 0)) {
+      const unit = Math.min(W * 0.024, H * 0.034) * (sailing ? 0.3 + 0.7 * arrival : 1);
+      const x = W * 0.76;
+      c.fillStyle = '#425e6a';
+      c.fillRect(x - unit * 5, horizon, unit * 10, unit * 0.55);
+      c.fillRect(x + unit * 2.5, horizon, unit * 0.5, unit * 1.2);
+      for (let i = 0; i < 5; i++) {
+        const height = unit * (1 + (i * 2 % 3) * 0.5);
+        c.fillRect(x + (i * 1.65 - 3.8) * unit, horizon - height, unit * 1.3, height);
+      }
+      this.text(c, port.name, x, horizon - unit * 2 - 9, '#fff', 12, 'center', true);
+    }
+
+    const x = W / 2, y = H * 0.65, size = Math.min(W * 0.33, H * 0.43, 155);
+    const bob = Math.sin(time * 2.2) * 2;
+    if (moving) {
+      c.strokeStyle = 'rgba(245,252,255,.7)'; c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(x - size * 0.28, y + 4);
+      c.quadraticCurveTo(x - size * 0.68, y + 7, x - size * 0.95, y + size * 0.32);
+      c.moveTo(x - size * 0.28, y + 4);
+      c.quadraticCurveTo(x - size * 0.66, y + 18, x - size, y + size * 0.12);
+      c.stroke();
+    }
+    const art = G.Art, sprites = G.Ship3D;
+    const model = 'ship-medium', sprite = sprites && sprites.ready && sprites.sprite(model, ang, sailing ? 1 : 0, -1, 0);
+    if (sprite) art.ship(c, model, x, y + bob, ang, size, time, { cv: sprite });
+    else if (art && art.spriteShips) art.ship(c, 'gal007', x, y + bob, ang, size, time, {});
+    else {
+      const look = this.myLook(s);
+      this.ship(c, 'sail', x, y, ang, size * 0.32, look.hull, look.sail, time, { ...look, noWake: true, spd: 0, sails: sailing ? 1 : 0 });
+    }
+
+    if (sailing && D[leg.from] && D[leg.to]) {
+      const left = W * 0.17, right = W * 0.83, barY = H - 25;
+      c.fillStyle = 'rgba(7,30,47,.75)'; c.fillRect(left, barY - 1, right - left, 3);
+      c.fillStyle = '#ffd27a'; c.fillRect(left, barY - 1, (right - left) * leg.progress, 3);
+      this.text(c, D[leg.from].name, left, barY - 14, '#fff', 11);
+      this.text(c, D[leg.to].name, right, barY - 14, '#fff', 11);
+      this.text(c, '⛵', left + (right - left) * leg.progress, barY, '#fff', 14);
+      this.text(c, `남은 시간 ${this.legTime(leg.seconds)}`, W / 2, H - 8, '#fff', 11);
+    }
+    this.bubble(c, view.say, 3.2, true);
+  },
+
   drawMap(c, s, view, time) {
     const W = this.w, H = this.h, D = G.DATA;
     this.sea(c, W, H, time); // 바다·해안·섬·구름·갈매기 (2026-12-09 사용자: 네모 타일 말고 진짜 바다처럼)
@@ -657,7 +768,7 @@ G.Render = {
       }
     }
 
-    { const se = G.Trade.season(), w = se.wind ? (se.wind < 0 ? ' ↑남풍' : ' ↓북풍') : ''; this.text(c, `${se.icon} ${se.name}${w}`, 10, 16, '#cfe6ff', 11, 'left', true); } // 계절
+    { const se = G.Trade.season(), w = se.wind ? (se.wind < 0 ? ' ↑남풍' : ' ↓북풍') : ''; this.text(c, `${se.icon} ${se.name}${w}`, W - 10, 23, '#cfe6ff', 11, 'right', true); } // 계절
     // 배
     if (!view.edit) {
       const sp = G.Sim.shipPos(s), q = this.mapXY(sp);
@@ -702,22 +813,6 @@ G.Render = {
       c.globalAlpha = 1;
     }
 
-    // 선택 정보 / 편집 안내
-    if (view.edit) {
-      this.banner(c, '항로 편집: 기항할 항구를 순서대로 탭', '#ffd27a');
-    } else if (view.selected && D.portById[view.selected]) {
-      const p = D.portById[view.selected], nat = D.nationById[p.nation];
-      if (!G.Routes.isOpen(p.id)) { const ar = G.BAL.areas.find(a => a.id === p.area); this.banner(c, `🔒 ${nat ? nat.icon + nat.name + ' ' : ''}${p.name}: 해적 해역 위험도 ${ar.need}을(를) 제압하면 '${ar.name}' 구역이 열려요`, '#ffd9b0'); return; }
-      const list = t => D.goods.filter(g => G.Trade.tag(p.id, g.id) === t).map(g => `${g.icon}${g.name} ${G.Trade.price(p.id, g.id)}`).join(' · ') || '없음';
-      this.banner(c, `${nat ? nat.icon : ''}${p.name}  싼 곳: ${list('cheap')}  /  비쌈: ${list('dear')}`, '#fff');
-    }
-  },
-
-  banner(c, str, color) {
-    c.font = '600 12px system-ui, sans-serif';
-    const tw = Math.min(this.w - 16, c.measureText(str).width + 20);
-    c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect((this.w - tw) / 2, this.h - 30, tw, 24);
-    this.text(c, str, this.w / 2, this.h - 18, color, 12, 'center', true);
   },
 
   // ───────────────────────── 원정 화면 ─────────────────────────
@@ -1116,7 +1211,7 @@ G.Render = {
       let cut = -1; for (let i = 0; i < msg.length; i++) if (msg[i] === ' ' && (cut < 0 || Math.abs(i - msg.length / 2) < Math.abs(cut - msg.length / 2))) cut = i;
       if (cut > 0) lines = [msg.slice(0, cut), msg.slice(cut + 1)];
     }
-    const bw = Math.min(this.w - 24, Math.max(...lines.map(l => c.measureText(l).width)) + 20), bh = 12 + lines.length * 16, by = top ? 10 : this.h - 70 - bh;
+    const bw = Math.min(this.w - 24, Math.max(...lines.map(l => c.measureText(l).width)) + 20), bh = 12 + lines.length * 16, by = top ? 44 : this.h - 70 - bh;
     c.fillStyle = 'rgba(12,24,36,.82)'; c.strokeStyle = 'rgba(255,210,122,.7)'; c.lineWidth = 1.5;
     c.beginPath(); c.roundRect ? c.roundRect(12, by, bw, bh, 9) : c.rect(12, by, bw, bh); c.fill(); c.stroke();
     lines.forEach((l, i) => this.text(c, l, 22, by + 14 + i * 16, '#ffe9b8', 12, 'left'));

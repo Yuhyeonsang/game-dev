@@ -11,6 +11,8 @@ G.Input = {
     this.app = app;
     const pos = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     let down = null; const pts = new Map(); let pinch = 0; // 지도: 손가락들 (끌기·두 손가락 확대)
+    const mapActive = () => !app.s.exp && app.view.scene === 'map';
+    document.getElementById('scene-tabs').addEventListener('click', () => { down = null; pts.clear(); pinch = 0; });
 
     canvas.addEventListener('pointerdown', e => {
       e.preventDefault();
@@ -19,13 +21,13 @@ G.Input = {
         if (this.joy) return; // 첫 손가락만 조타
         this.joy = { id: e.pointerId, ox: p.x, oy: p.y, dx: 0, dy: 0, started: e.timeStamp, moved: 0, exp: app.s.exp };
         canvas.setPointerCapture(e.pointerId);
-      } else {
+      } else if (mapActive()) {
         pts.set(e.pointerId, p); try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
         if (pts.size === 1) down = { id: e.pointerId, x: p.x, y: p.y, moved: 0 };
         else { down = null; const [A, B] = [...pts.values()]; pinch = Math.hypot(A.x - B.x, A.y - B.y); }
       }
     });
-    canvas.addEventListener('wheel', e => { if (app.s.exp) return; e.preventDefault(); const p = pos(e); G.Render.zoomAt(p.x, p.y, e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+    canvas.addEventListener('wheel', e => { if (!mapActive()) return; e.preventDefault(); const p = pos(e); G.Render.zoomAt(p.x, p.y, e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
     canvas.addEventListener('pointermove', e => {
       if (this.joy && e.pointerId === this.joy.id) {
         const p = pos(e), R = 44;
@@ -36,7 +38,7 @@ G.Input = {
         this.joy.dx = dx; this.joy.dy = dy;
         return;
       }
-      if (app.s.exp || !pts.has(e.pointerId)) return;
+      if (!mapActive() || !pts.has(e.pointerId)) return;
       const p = pos(e), o = pts.get(e.pointerId); pts.set(e.pointerId, p);
       if (pts.size >= 2) { // 두 손가락: 가운데 기준 확대·이동 (먼저 댄 두 손가락만)
         const ids = [...pts.keys()].slice(0, 2); if (!ids.includes(e.pointerId)) return;
@@ -64,7 +66,7 @@ G.Input = {
       if (pts.size >= 2) { const v = [...pts.values()]; pinch = Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y); } else pinch = 0; // 손가락 쌍이 바뀌면 거리 다시 잼
       if (down && e.pointerId === down.id) {
         const p = pos(e);
-        if (e.type === 'pointerup' && down.moved < 12 && Math.hypot(p.x - down.x, p.y - down.y) < 12) app.onMapTap(p.x, p.y);
+        if (mapActive() && e.type === 'pointerup' && down.moved < 12 && Math.hypot(p.x - down.x, p.y - down.y) < 12) app.onMapTap(p.x, p.y);
         down = null;
       }
     };

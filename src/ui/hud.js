@@ -17,12 +17,7 @@ G.Hud = {
     press('b-dash', () => { G.Input.once.dash = true; });
     press('b-sail', () => { G.Input.once.sail = true; });
     press('b-retreat', () => app.act('pause')); // 바로 귀환하지 않고 멈춤 창 (엄지 오조작 방지)
-    const card = this.pirateCard = document.createElement('section');
-    card.className = 'card';
-    card.style.cssText = 'position:absolute;z-index:5;top:15%;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:10px;background:#17344d;color:#fff;border:1px solid #ff9a4d;border-radius:8px';
-    card.innerHTML = '<h3>☠ 해적 출현!</h3><div class="btns"><button class="btn red" data-act="pirate-fight">직접 교전</button><button class="btn gold" data-act="pirate-pass">자동 통과</button></div>';
-    card.hidden = true;
-    this.$('app').appendChild(card);
+    this.sceneButtons = this.$('scene-tabs').querySelectorAll('button');
   },
 
   fmtTime(sec) {
@@ -48,7 +43,7 @@ G.Hud = {
     $('t-sup').textContent = '📦 ' + s.supplies;
     $('app').classList.toggle('exp', !!s.exp);
     const p = s.voyage.pirate;
-    this.pirateCard.hidden = !p || p.fighting || !!s.exp;
+    $('status-pirate').hidden = !p || p.fighting;
     if (s.exp) {
       const P = s.exp.p, E = G.BAL.exp;
       $('b-dash').querySelector('.cd').style.setProperty('--cd', P.dashCd / E.dash.cd);
@@ -64,8 +59,23 @@ G.Hud = {
     }
   },
 
+  voyageStatus(s, view) {
+    const V = s.voyage, leg = view.leg = G.Render.voyageLeg(s);
+    const text = (id, value) => { const el = this.$(id); if (el.textContent !== value) el.textContent = value; };
+    for (const b of this.sceneButtons) b.setAttribute('aria-pressed', String(b.dataset.arg === view.scene));
+    text('status-leg', V.sailing ? `${this.port(leg.from)} → ${this.port(leg.to)} · ${G.Render.legTime(leg.seconds)}` : `⚓ ${this.port(leg.from)} 정박 중`);
+    this.$('status-offline').hidden = !view.offline;
+    if (view.offline) text('status-offline', `💰 지난 접속 +${view.offline.gold.toLocaleString()}`);
+    const n = s.news;
+    const relevant = n && n.left > 0 && G.Trade.newsQty(s, n.port, n.good, Infinity) > 0 && (V.route.includes(n.port) || leg.to === n.port || leg.from === n.port);
+    const news = V.detour ? `📜 ${this.port(V.detour)} 경유` : relevant ? `📜 ${this.port(n.port)} ${G.DATA.goodById[n.good].icon}↑` : '';
+    this.$('status-news').hidden = !news;
+    if (news) text('status-news', news);
+  },
+
   // 시트·상단 수익 표시 (0.25초마다). 내용이 바뀔 때만 DOM 교체 → 누르는 도중 버튼이 사라지지 않게
   slow(s, view) {
+    if (!s.exp) this.voyageStatus(s, view);
     const r = G.Trade.estimate(s);
     this.$('t-rate').textContent = `근해 수익 ≈ ${this.num(r.goldPerSec * 60)}/분`;
     const dots = this.dots(s);
@@ -164,7 +174,17 @@ G.Hud = {
   // ── [항해/원정] ──
   voyage(s, view) {
     const V = s.voyage, d = G.State.derived(s);
-    let h = '';
+    const pirate = V.pirate;
+    let h = pirate && !pirate.fighting && !s.exp ? '<section class="card" id="voyage-pirate"><h3>☠ 해적 출현!</h3><div class="btns"><button class="btn red" data-act="pirate-fight">직접 교전</button><button class="btn gold" data-act="pirate-pass">자동 통과</button></div></section>' : '';
+    const selected = view.scene === 'map' && !view.edit && G.DATA.portById[view.selected];
+    if (selected) {
+      const nat = G.DATA.nationById[selected.nation];
+      const name = `${nat ? nat.icon : ''}${selected.name}`;
+      const list = tag => G.DATA.goods.filter(g => G.Trade.tag(selected.id, g.id) === tag).map(g => `${g.icon}${g.name} ${G.Trade.price(selected.id, g.id)}`).join(' · ') || '없음';
+      const area = G.BAL.areas.find(a => a.id === selected.area);
+      const info = G.Routes.isOpen(selected.id) ? `싼 곳: ${list('cheap')} / 비쌈: ${list('dear')}` : `🔒 해적 해역 위험도 ${area.need}을(를) 제압하면 '${area.name}' 구역이 열려요`;
+      h += `<div class="card"><h3>${name}</h3><div class="muted">${info}</div></div>`;
+    }
     if (view.edit) {
       const names = view.edit.map(id => this.port(id)).join(' → ') || '(지도에서 항구를 탭)';
       const ok = G.Routes.validRoute(view.edit);
@@ -175,11 +195,12 @@ G.Hud = {
         <button class="btn" data-act="route-best">추천 항로</button>
         <button class="btn gray" data-act="route-undo" ${view.edit.length ? '' : 'disabled'}>되돌리기</button>
         <button class="btn gray" data-act="route-cancel">취소</button></div></div>`;
-    } else {
+    }
+    {
       const n = s.news;
       const preview = s.newsIn != null && s.newsIn <= 60 ? s.newsNext : null;
       if (n || V.detour || preview) {
-        h += '<div class="card news">';
+        h += '<div class="card news" id="voyage-news">';
         if (n) {
           const mins = Math.max(1, Math.ceil(n.left / 60));
           const cap = G.Trade.newsQty(s, n.port, n.good, Infinity);
@@ -188,20 +209,21 @@ G.Hud = {
         }
         if (V.detour) {
           h += `<div class="muted">${this.port(V.detour)} 들르는 중</div>`;
-        } else if (n) {
+        } else if (n && !view.edit) {
           const e = G.Trade.detourEstimate(s);
           if (e) h += `<div class="row"><div class="grow muted">들르면 최대 +${this.num(e.gold)}💰 (소문 우대분, 추가 항해 ${e.days.toFixed(1)}일)</div><button class="btn gold" data-act="route-news">한 번 들르기</button></div>`;
         }
         if (preview) h += `<div class="muted">곧 소문: ${this.port(preview.port)} 항구 ${this.good(preview.good)}</div>`;
         h += '</div>';
       }
-      const status = V.sailing ? `${this.port(V.path.nodes[0])} → ${this.port(G.Sim.nextStop(s))} 항해 중` : `${this.port(G.Sim.dockPort(s))} 정박·정산 중`;
+    }
+    if (!view.edit) {
       const legs = V.route.map((id, i) => {
         const nx = V.route[(i + 1) % V.route.length], b = G.Trade.bestGood(id, nx, s);
         return `<div class="muted">${this.port(id)} → ${this.port(nx)} : ${b ? `${this.good(b.good)} (단위당 +${b.margin})` : '실을 품목 없음'}</div>`;
       }).join('');
       h += `<div class="card"><div class="row"><div class="grow"><h3>근해 자동 항해</h3>
-        <div>${V.route.map(id => this.port(id)).join(' → ')} → (반복)</div><div class="muted">${status}</div></div>
+        <div>${V.route.map(id => this.port(id)).join(' → ')} → (반복)</div></div>
         <button class="btn" data-act="route-edit">항로 편집</button></div>${legs}
         <div class="muted" style="margin-top:6px">적재량 ${d.capacity} · 상인 보너스 +${Math.round(d.tradeBonus * 100)}% · 물자는 입항 ${G.BAL.voyage.suppliesEvery}번마다 +1 (원정이 주 공급원) · 앱을 꺼도 최대 ${G.BAL.offline.maxHours}시간 수익이 쌓여요 (금화 ${Math.round(G.BAL.offline.efficiency * 100)}%)</div></div>`;
       h += this.seasonCard();

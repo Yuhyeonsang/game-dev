@@ -232,6 +232,7 @@ G.BAL = {
   crew: { slots: 3, officeSlots: 2, promoteGold: 500, promoteGrowth: 3, promoteSupplies: 8, maxLv: 5 }, // slots = 승선(원정) 자리, officeSlots = 상관(근해 교역) 자리 (2026-12-08). 승급 비용 = 금화 500×3^(Lv−1) · 물자 8×Lv (2026-12-08 여정 시뮬: 동료 승급이 너무 싸서 30분 만에 위험도 9)
 
   exp: {
+    focus: { dmgMul: 1.5, reloadMul: 1.5, window: 0.3 },
     repairDelay: 2, scars: 12, // 수리공: 맞은 뒤 repairDelay초 뒤부터 수리. 배에 남는 파손 자국 최대 개수 (체력 비율만큼)
     arenaW: 720, arenaH: 1040, viewW: 360, viewH: 520, // 2026-12-10 전장 2배(화면 4장), 화면(view)은 그대로 한 화면 → 카메라가 내 배를 따라감. 구역 지형(360×520 기준)을 2×2로 이어 깔고 칸마다 좌우를 뒤집어 반복감을 줄임
     cam: { deadX: 48, deadY: 60, ease: 6, lead: 0.5 }, // 카메라: 가운데 데드존(반폭), 따라가는 빠르기, 진행 방향으로 앞을 보여 주는 정도(속도×초)
@@ -260,7 +261,7 @@ G.BAL = {
     // 적: 측면을 내 쪽으로 돌려 현측 포격. 포탄은 쏘는 순간 내 위치로 날아가 떨어짐 (flight초 동안 낙하 원 예고)
     sloop:    { hp: 30,  r: 12, speed: 40, turn: 1.4, keepX: 120, keepY: 70,  shotEvery: 3.4, flight: 1.4, lead: 0.6, dmg: 12, blast: 18, range: 300, halfArcDeg: 55, balls: 1, gold: 20, supplies: 2 },
     // 돌격선(2026-12-09): 노 젓는 작은 갤리. 다가와 잠깐 멈칫(예고) 뒤 일직선으로 들이받음. 맞히면 자기도 부서짐(노획 없음). 위험도 minLv부터, 증원 중 chance 비율
-    raider:   { hp: 16,  r: 10, speed: 62, turn: 2.0, ram: true, minLv: 3, chance: 0.3, chargeDist: 230, windup: 0.9, ramSpeed: 125, ramTime: 1.7, rest: 2.2, dmg: 22, gold: 15, supplies: 1 },
+    raider:   { hp: 16,  r: 10, speed: 62, turn: 2.0, ram: true, minLv: 3, chance: 0.3, chargeDist: 230, windup: 1.4, ramSpeed: 125, ramTime: 1.7, rest: 2.2, dmg: 22, gold: 15, supplies: 1 },
     flagship: { hp: 260, r: 20, speed: 28, turn: 0.9, keepX: 150, keepY: 110, shotEvery: 3.8, flight: 1.5, lead: 0.85, dmg: 16, blast: 20, range: 340, halfArcDeg: 60, balls: 3, spreadPx: 36, gold: 150, supplies: 10 },
     clear: { gold: 300, perIdleMin: 2, supplies: 10, firstMul: 2 }, // 기함 격침 완료 보너스(× 위험도 보상 배율): 금화 = 300 + 근해 분당 수익 × 3, 물자 10. 그 위험도 첫 제압이면 ×firstMul. 기함 없이 시간만 버티면 '탈출' = 노획물만
     daily: { goldMul: 1, supplies: 5 },     // 하루 첫 기함 격침: 보상 금화 +100%·물자 +5 (기기 날짜 기준). 2026-12-09 라운드 44

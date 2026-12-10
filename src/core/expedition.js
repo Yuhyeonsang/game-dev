@@ -41,6 +41,7 @@ G.Exp = {
         x: E.arenaW / 2, y: E.arenaH - 50, vx: 0, vy: 0, ang: -Math.PI / 2,
         hp: d.maxHp, maxHp: d.maxHp, fire: d.fire, speed: d.speed, guns: d.guns, reload: d.reload,
         cdL: 1, cdR: 1,                 // 좌현·우현 재장전 남은 시간
+        aimL: null, aimR: null,         // 좌현·우현 자동 발사 시각 (원정 시간 기준)
         sails: true, sailK: 1,          // 돛 펴기(목표) / 실제 펼친 정도 0~1 (전환에 furlTime초)
         eff: 1, swell: 0,               // 현재 속도 배율(돛/노·바람), 너울 안 정도 0~1 (렌더·조준용)
         dashT: 0, dashAng: 0, dashCd: 0, hitCd: 0,
@@ -195,6 +196,7 @@ G.Exp = {
     const P = X.p, C = G.BAL.exp.cannon, half = C.halfArcDeg * Math.PI / 180, sa = P.ang + side * Math.PI / 2;
     let best = null, bd = Infinity;
     for (const e of X.enemies) {
+      if (e.hp <= 0) continue;
       const dx = e.x - P.x, dy = e.y - P.y, d = Math.hypot(dx, dy), b = Math.atan2(dy, dx);
       const score = d - (e.kind === 'flagship' ? C.flagPriority : 0);
       if (d - e.r > C.range || score >= bd) continue;
@@ -205,17 +207,34 @@ G.Exp = {
     return best;
   },
 
-  broadside(s, side) {
-    const X = s.exp, P = X.p, C = G.BAL.exp.cannon, R = () => G.State.rand(s);
+  // 화면 왼쪽에 해당하는 현측. 뱃머리가 수평이면 좌현을 왼쪽으로 매핑.
+  leftScreenSide(ang) { return Math.sin(ang) > 1e-9 ? 1 : -1; },
+
+  aimBroadside(s, side, tap) {
+    const X = s.exp, P = X.p;
+    const cd = side < 0 ? 'cdL' : 'cdR', aim = side < 0 ? 'aimL' : 'aimR';
+    const e = P[cd] <= 0 ? this.sideTarget(X, side) : null;
+    if (!e) { P[aim] = null; return; }
+    if (P[aim] == null) P[aim] = X.t + G.BAL.exp.focus.window;
+    if (tap || X.t >= P[aim]) this.broadside(s, side, tap, e);
+  },
+
+  broadside(s, side, focused = false, e = null) {
+    const X = s.exp, P = X.p, { cannon: C, focus: F } = G.BAL.exp, R = () => G.State.rand(s);
     const key = side < 0 ? 'cdL' : 'cdR';
     if (P[key] > 0) return 0;
-    const e = this.sideTarget(X, side);
+    e = e || this.sideTarget(X, side);
     if (!e) return 0;
-    P[key] = P.reload;
+    const reload = P.reload * (focused ? F.reloadMul : 1);
+    P[key] = reload;
+    P[side < 0 ? 'reloadL' : 'reloadR'] = reload;
+    P[side < 0 ? 'aimL' : 'aimR'] = null;
+    if (focused) X.fx.push({ type: 'focus', x: P.x, y: P.y, t: 0, life: 0.45 });
     // 2026-12-09 사용자 요청: 한 번에 다 나가지 않고 포문마다 무작위 순서로 한 문씩 연달아 (C.seqGap초 간격)
     const order = []; for (let i = 0; i < P.guns; i++) order.splice(Math.floor(R() * (order.length + 1)), 0, i);
     P.salvo = P.salvo || [];
-    order.forEach((i, k) => P.salvo.push({ side, i, n: P.guns, at: k * C.seqGap * (0.8 + 0.4 * R()), e }));
+    const dmgMul = focused ? F.dmgMul : 1;
+    order.forEach((i, k) => P.salvo.push({ side, i, n: P.guns, at: k * C.seqGap * (0.8 + 0.4 * R()), e, dmgMul }));
     this.salvoTick(s, 0);
     return P.guns;
   },
@@ -234,13 +253,13 @@ G.Exp = {
       const u = (q.i - (q.n - 1) / 2) * 6;               // 포문 위치 → 탄착도 한 줄로 퍼짐
       const mx = P.x + fx * u + sx * 8, my = P.y + fy * u + sy * 8;
       const tx = e.x + fx * u * 0.8 + (R() * 2 - 1) * spread, ty = e.y + fy * u * 0.8 + (R() * 2 - 1) * spread;
-      this.shoot(X, 'p', mx, my, tx, ty, Math.hypot(tx - mx, ty - my) / C.ballSpeed, P.fire, C.splash);
+      this.shoot(X, 'p', mx, my, tx, ty, Math.hypot(tx - mx, ty - my) / C.ballSpeed, P.fire * (q.dmgMul || 1), C.splash);
       X.fx.push({ type: 'muzzle', x: mx + sx * 3, y: my + sy * 3, ang: Math.atan2(sy, sx), n: 1, t: 0, life: 0.9, one: true });
       P.roll = side * Math.min(1, Math.abs(P.roll || 0) + 0.35); // 배가 쏜 반대쪽으로 살짝 기울었다 돌아옴 (화면)
     }
   },
 
-  // inp: { mx, my (조타 방향 -1~1), dash, sail (돛/노 전환, 한 번 누름) }
+  // inp: { mx, my (조타 방향 -1~1), dash, sail, focusL, focusR (화면 왼쪽/오른쪽 탭) }
   step(s, dt, inp) {
     const X = s.exp;
     if (!X || X.done) return;
@@ -334,7 +353,9 @@ G.Exp = {
       if (P.fixAcc >= 5) { X.fx.push({ type: 'heal', x: P.x, y: P.y - 18, n: Math.round(P.fixAcc), t: 0, life: 0.9 }); P.fixAcc = 0; }
       this.trimScars(P);
     }
-    this.broadside(s, -1); this.broadside(s, 1);
+    const leftSide = this.leftScreenSide(P.ang);
+    this.aimBroadside(s, -1, leftSide === -1 ? inp.focusL : inp.focusR);
+    this.aimBroadside(s, 1, leftSide === 1 ? inp.focusL : inp.focusR);
 
     // ── 적선: 측면을 내 쪽으로 돌려 현측 포격 ──
     for (const e of X.enemies) {

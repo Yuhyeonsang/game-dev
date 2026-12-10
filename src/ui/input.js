@@ -5,7 +5,7 @@ var G = globalThis.G = globalThis.G || {};
 G.Input = {
   keys: {},
   joy: null,        // { id, ox, oy, dx, dy } (dx,dy: -1~1)
-  once: { dash: false, sail: false },
+  once: { dash: false, sail: false, focusL: false, focusR: false },
 
   init(canvas, app) {
     this.app = app;
@@ -17,7 +17,7 @@ G.Input = {
       const p = pos(e);
       if (app.s.exp) {
         if (this.joy) return; // 첫 손가락만 조타
-        this.joy = { id: e.pointerId, ox: p.x, oy: p.y, dx: 0, dy: 0 };
+        this.joy = { id: e.pointerId, ox: p.x, oy: p.y, dx: 0, dy: 0, started: e.timeStamp, moved: 0, exp: app.s.exp };
         canvas.setPointerCapture(e.pointerId);
       } else {
         pts.set(e.pointerId, p); try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
@@ -29,6 +29,7 @@ G.Input = {
     canvas.addEventListener('pointermove', e => {
       if (this.joy && e.pointerId === this.joy.id) {
         const p = pos(e), R = 44;
+        this.joy.moved = Math.max(this.joy.moved, Math.hypot(p.x - this.joy.ox, p.y - this.joy.oy));
         let dx = (p.x - this.joy.ox) / R, dy = (p.y - this.joy.oy) / R;
         const m = Math.hypot(dx, dy);
         if (m > 1) { dx /= m; dy /= m; }
@@ -48,7 +49,17 @@ G.Input = {
       }
     });
     const up = e => {
-      if (this.joy && e.pointerId === this.joy.id) this.joy = null;
+      if (this.joy && e.pointerId === this.joy.id) {
+        const j = this.joy;
+        this.joy = null;
+        if (e.type === 'pointerup' && app.s.exp === j.exp && e.timeStamp - j.started <= 250 && j.moved <= 12) {
+          const p = pos(e), { width, height } = canvas.getBoundingClientRect();
+          const buttonTop = height - 70; // 화면 하단 버튼 영역 (CSS px)
+          if (p.x >= 0 && p.x < width && p.y >= 0 && p.y < buttonTop && j.oy < buttonTop && Math.hypot(p.x - j.ox, p.y - j.oy) <= 12) {
+            this.once[p.x < width / 2 ? 'focusL' : 'focusR'] = true;
+          }
+        }
+      }
       pts.delete(e.pointerId);
       if (pts.size >= 2) { const v = [...pts.values()]; pinch = Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y); } else pinch = 0; // 손가락 쌍이 바뀌면 거리 다시 잼
       if (down && e.pointerId === down.id) {
@@ -77,8 +88,8 @@ G.Input = {
     let mx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
     let my = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0);
     if (this.joy && Math.hypot(this.joy.dx, this.joy.dy) > 0.15) { mx = this.joy.dx; my = this.joy.dy; }
-    const out = { mx, my, dash: this.once.dash, sail: this.once.sail };
-    this.once.dash = this.once.sail = false;
+    const out = { mx, my, dash: this.once.dash, sail: this.once.sail, focusL: this.once.focusL, focusR: this.once.focusR };
+    this.once.dash = this.once.sail = this.once.focusL = this.once.focusR = false;
     return out;
   },
 };

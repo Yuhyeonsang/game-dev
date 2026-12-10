@@ -889,6 +889,19 @@ G.Render = {
       }
     }
 
+    // 돌격선이 현재 뱃머리 방향으로 돌진할 경로를 강조.
+    c.save();
+    c.setLineDash([8, 5]);
+    c.lineWidth = 3;
+    for (const e of X.enemies) {
+      if (e.kind !== 'raider' || e.st !== 'windup') continue;
+      const length = E.raider.ramSpeed * E.raider.ramTime;
+      c.strokeStyle = `rgba(255,58,48,${0.8 + 0.2 * Math.cos(e.stT * 20)})`;
+      c.beginPath(); c.moveTo(e.x, e.y);
+      c.lineTo(e.x + Math.cos(e.ang) * length, e.y + Math.sin(e.ang) * length); c.stroke();
+    }
+    c.restore();
+
     // 날아가는 포탄: 지면 그림자 + 포물선 높이
     for (const b of X.balls) {
       const k = Math.min(1, b.t / b.T), gx = b.x0 + (b.tx - b.x0) * k, gy = b.y0 + (b.ty - b.y0) * k;
@@ -901,7 +914,10 @@ G.Render = {
     // 효과
     for (const fx of X.fx) {
       const k = fx.t / fx.life;
-      if (fx.type === 'splash') {
+      if (fx.type === 'focus') {
+        c.strokeStyle = `rgba(255,210,90,${1 - k})`; c.lineWidth = 3;
+        c.beginPath(); c.arc(fx.x, fx.y, 14 + k * 28, 0, Math.PI * 2); c.stroke();
+      } else if (fx.type === 'splash') {
         if (fx.hit && G.Art && G.Art.ready) G.Art.boom(c, 'sexp', fx.x, fx.y - 6, 38, k);
         if (fx.hit) { // 폭발 위로 나무 파편·돛 천이 튐
           c.fillStyle = `rgba(255,150,60,${1 - k})`; c.beginPath(); c.arc(fx.x, fx.y, 6 + k * 12, 0, Math.PI * 2); c.fill();
@@ -996,6 +1012,34 @@ G.Render = {
       g.addColorStop(0, 'rgba(200,20,20,0)'); g.addColorStop(1, `rgba(200,20,20,${Math.min(0.6, va)})`);
       c.fillStyle = g; c.fillRect(0, 0, this.w, this.h);
     }
+
+    // 현측 장전 게이지와 집중 포격 탭 안내 (화면 좌표)
+    const shipX = f.ox + P.x * f.sc, shipY = f.oy + P.y * f.sc;
+    const leftSide = G.Exp.leftScreenSide(P.ang);
+    c.save();
+    c.lineWidth = 3;
+    for (const side of [-1, 1]) {
+      const port = side < 0, cd = port ? P.cdL : P.cdR, aim = port ? P.aimL : P.aimR;
+      const reload = (port ? P.reloadL : P.reloadR) || P.reload;
+      const loaded = cd <= 0 ? 1 : Math.max(0, 1 - cd / reload);
+      const angle = P.ang + side * Math.PI / 2, start = angle - 0.38, radius = Math.max(16, 19 * f.sc);
+      c.strokeStyle = 'rgba(0,0,0,.65)';
+      c.beginPath(); c.arc(shipX, shipY, radius, start, start + 0.76); c.stroke();
+      if (loaded > 0) {
+        c.strokeStyle = cd <= 0 ? '#ffe391' : '#c5aa69';
+        c.beginPath(); c.arc(shipX, shipY, radius, start, start + 0.76 * loaded); c.stroke();
+      }
+      if (X.done || aim == null || !G.Exp.sideTarget(X, side)) continue;
+      const left = side === leftSide, edge = left ? 0 : this.w, dir = left ? 1 : -1;
+      const y = this.h / 2, guide = c.createLinearGradient(edge, y, edge + dir * 88, y);
+      guide.addColorStop(0, 'rgba(255,201,70,.48)'); guide.addColorStop(1, 'rgba(255,201,70,0)');
+      c.fillStyle = guide; c.fillRect(left ? 0 : this.w - 88, y - 23, 88, 48);
+      this.text(c, '탭! 집중 포격', edge + dir * 8, y - 4, '#ffe391', 11, left ? 'left' : 'right', true);
+      const wait = Math.max(0, Math.min(1, (aim - X.t) / E.focus.window));
+      const barW = 72 * wait;
+      c.fillStyle = '#ffd36b'; c.fillRect(left ? 8 : this.w - 8 - barW, y + 7, barW, 3);
+    }
+    c.restore();
 
     // HUD (화면 좌표)
     const remain = Math.max(0, E.duration - X.t);

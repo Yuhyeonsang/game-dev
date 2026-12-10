@@ -7,6 +7,7 @@ for (const f of ['data/sea', 'core/routes', 'core/trade', 'core/state', 'core/of
 const G = globalThis.G;
 
 let pass = 0, fail = 0;
+let expeditionFixture;
 function test(name, fn) {
   try { fn(); pass++; console.log('  ok  ' + name); }
   catch (e) { fail++; console.log('  FAIL ' + name + '\n       ' + e.message); }
@@ -626,10 +627,24 @@ test('선원: 주점에서 고용 → 내 선원 → 직책 배치·교체·내�
   G.Officer.hire(s, 0); G.Officer.assign(s, 0, 'carpenter'); assert(s.roster[0] === o, '교체되면 내 선원으로');
   const c0 = G.Officer.rollCost(s), g0 = s.gold; r = G.Officer.reroll(s);
   assert(r.ok && s.gold === g0 - c0 && G.Officer.rollCost(s) > c0 && s.tavern.length === G.BAL.officer.candidates, 'reroll');
-  const t = G.State.deserialize(G.State.serialize(s)); assert(t.roster.length === 1 && t.officers.carpenter && t.officers.carpenter.look, '저장');
+  expeditionFixture = G.State.serialize(s);
+  const t = G.State.deserialize(expeditionFixture); assert(t.roster.length === 1 && t.officers.carpenter && t.officers.carpenter.look, '저장');
   const O = G.BAL.officer; s.officers.carpenter.age = O.retire - 1; s.roster[0].age = 30;
   const out = G.Officer.tick(s, O.hoursPerYear * 3600 + 1);
   assert(out.length === 1 && !s.officers.carpenter && s.roster[0].age === 31, '은퇴·나이');
+});
+
+test('집중 포격: 화면 왼쪽 탭으로 장전된 좌현을 즉시 발사하고 재장전 시간이 1.5배가 된다', () => {
+  const s = G.State.deserialize(expeditionFixture);
+  s.exp = null;
+  const X = G.Exp.start(s, G.DATA.zones[0].id, 1), P = X.p;
+  X.reefs = []; X.currents = []; X.swells = [];
+  P.ang = -Math.PI / 2;
+  P.cdL = P.cdR = 0;
+  G.Exp.spawn(s, 'sloop', P.x - G.BAL.exp.cannon.range / 2, P.y);
+  G.Exp.step(s, 1 / 60, { focusL: true });
+  assert(Math.abs(P.cdL - P.reload * 1.5) < 1e-6, '좌현 재장전 1.5배');
+  assert(P.cdR === 0, '우현은 장전 완료 상태 유지');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

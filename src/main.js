@@ -28,7 +28,7 @@ G.Storage = {
 G.App = {
   s: null,
   view: {
-    scene: 'sail', offline: null, tab: 'voyage', selected: null, edit: null, fx: [], joy: null, expLv: {},
+    scene: 'sail', offline: null, tab: 'voyage', selected: null, edit: null, fx: [], expLv: {},
     panel: null, layers: [], market: null,
     get sheetOpen() { return !!this.panel; },
     get tab() { return this.panel; },
@@ -46,7 +46,11 @@ G.App = {
     G.Sfx.on = !(this.s.settings && this.s.settings.sound === false);
     // 브라우저는 사용자가 한 번 터치한 뒤에야 소리를 허용 → 터치할 때마다 깨움
     window.addEventListener('pointerdown', () => G.Sfx.unlock(), true);
-    new ResizeObserver(() => G.Render.resize()).observe(document.getElementById('stage'));
+    new ResizeObserver(() => {
+      G.Input.reset();
+      G.Render.resize();
+      G.MarketUI.refresh(this.s, this.view);
+    }).observe(document.getElementById('stage'));
 
     this.grantOffline(G.Sim.elapsed(this.s, now));
     if (this.s.exp) this.act('pause');
@@ -98,6 +102,13 @@ G.App = {
     return false;
   },
 
+  walkScene() {
+    if (this.s.exp) return null;
+    if (this.view.scene === 'deck') return G.Deck;
+    if (this.view.scene === 'town' && G.Town.canEnter(this.s)) return G.Town;
+    return null;
+  },
+
   inputBlocked() {
     return !!(this.view.panel || this.view.market || this.view.paused || G.Tavern.on ||
       G.Hud.$('modal').classList.contains('on'));
@@ -106,7 +117,7 @@ G.App = {
   rememberLayer() {
     const v = this.view;
     v.layers.push({ panel: v.panel, focus: G.Hud.trigger || document.activeElement,
-      opener: v.opener, scroll: G.Hud.$('sheet-body').scrollTop });
+      opener: v.opener, scroll: G.Hud.sheetScroll().map(el => el.scrollTop) });
     v.panel = null;
   },
 
@@ -119,7 +130,7 @@ G.App = {
     const previous = v.layers.pop();
     if (previous) { v.panel = previous.panel; v.opener = previous.opener; }
     G.Hud.slow(this.s, v);
-    if (previous) G.Hud.$('sheet-body').scrollTop = previous.scroll;
+    if (previous) G.Hud.sheetScroll().forEach((el, i) => { el.scrollTop = previous.scroll[i] || 0; });
     G.Hud.restoreFocus(previous?.focus || opener);
   },
 
@@ -127,19 +138,19 @@ G.App = {
     const v = this.view, H = G.Hud;
     if (this.s.exp || !H.panelTitles[panel]) return;
     if (v.panel === panel) { this.closeLayer(); return; }
-    if (H.fullPanels.has(panel)) this.rememberLayer();
+    this.rememberLayer();
     const trigger = H.trigger || document.activeElement;
     if (trigger && !H.$('sheet').contains(trigger)) v.opener = trigger;
     v.panel = panel;
     G.Input.reset();
-    if (panel === 'news') v.newsRead = this.s.news;
+    if (panel === 'news' || panel === 'bulletin') v.newsRead = this.s.news;
     if (panel === 'alerts') {
       v.offlineRead = v.offline;
       v.fleetRead = v.fleetReport;
       v.eventsRead = v.events?.length || 0;
     }
     H.slow(this.s, v);
-    H.$('sheet-body').scrollTop = 0;
+    H.sheetScroll().forEach(el => { el.scrollTop = 0; });
     H.$('sheet-close').focus({ preventScroll: true });
   },
 
@@ -279,12 +290,12 @@ G.App = {
       }
       G.Sfx.expFx(s.exp);
       this.crewTalk(s, view, dt);
-      view.joy = G.Input.joy;
       if (s.exp.done) this.endExpedition(s.exp.done);
     }
 
     G.Sfx.amb(dt, !!s.exp);
-    if (!s.exp && view.scene === 'deck') G.Deck.step(dt);
+    if (view.scene === 'town' && !s.exp && (!G.Town.canEnter(s) || G.Town.port !== G.Sim.dockPort(s))) this.act('scene', 'sail');
+    this.walkScene()?.step(dt);
     G.Render.draw(s, view, t / 1000);
     G.Hud.frame(s, view);
     this.slowT -= dt;
@@ -377,7 +388,7 @@ G.App = {
         G.Hud.toast(`☠ 해적 소탕 — 다음 ${G.BAL.pirate.clearDepartures}회 출항 위협도 감소`);
       } else this.pirateNotice(G.Sim.passPirate(s));
     }
-    this.view.hurt = this.view.joy = null;
+    this.view.hurt = null;
     G.Input.reset();
     G.Sfx.play(r.result === 'clear' ? 'win' : r.result === 'fail' ? 'lose' : 'tap');
     const title = { clear: `🏆 위험도 ${r.lv} 원정 성공!`, escape: '⛵ 탈출', fail: '💥 침몰… 원정 실패', retreat: '⚓ 귀환' }[r.result];
@@ -415,6 +426,7 @@ G.App = {
         const p = G.Sim.shipPos(s), world = G.Render.world(), cam = G.Render.camera();
         cam.x = p.x * world.W;
         cam.y = p.y * world.H;
+        G.Render.camera().fit = false;
         G.Render.clampCam();
         break;
       }
@@ -422,8 +434,11 @@ G.App = {
         this.act('scene', v.mapFrom || 'sail');
         return;
       case 'panel':
-        if (arg === 'context' && ['port', 'info'].includes(v.panel)) this.closeLayer();
-        else this.showPanel(arg === 'context' ? s.settings.manual && s.voyage.docked ? 'port' : 'info' : arg);
+        if (arg === 'context' && G.Town.canEnter(s)) {
+          if (v.panel) this.closeLayer();
+          if (v.scene !== 'town') this.act('scene', 'town');
+        } else if (arg === 'context' && v.panel === 'info') this.closeLayer();
+        else this.showPanel(arg === 'context' ? 'info' : arg);
         return;
       case 'tab':
       case 'deck-tab':
@@ -431,19 +446,29 @@ G.App = {
         return;
       case 'sheet-open': this.showPanel('info'); return;
       case 'sheet-close': this.closeLayer(); return;
+      case 'walk-open': this.walkScene()?.open(); return;
       case 'scene':
-        if (s.exp || (arg !== 'sail' && arg !== 'map' && arg !== 'deck')) return;
+        if (s.exp || !['sail', 'map', 'deck', 'town'].includes(arg)) return;
+        if (arg === 'town' && !G.Town.canEnter(s)) {
+          if (v.scene === 'map' && v.mapFrom === 'town') this.act('scene', 'sail');
+          return;
+        }
         if (arg === 'map' && v.scene !== 'map') v.mapFrom = v.scene;
         this.clearLayers();
         G.Input.reset();
         if (arg === 'deck') {
           if (!G.Deck.player) G.Deck.enter();
           v.edit = null;
+        } else if (arg === 'town') {
+          const port = G.Sim.dockPort(s);
+          if (v.scene !== 'map' || v.mapFrom !== 'town' || G.Town.port !== port) G.Town.enter(port);
+          v.edit = null;
         } else {
           s.settings.scene = arg;
           this.save();
         }
         v.scene = arg;
+        if (arg === 'town' || arg === 'deck') H.$('cv').focus({ preventScroll: true });
         if (arg === 'map') { H.slow(s, v); G.MarketUI.revealPort(v); }
         break;
       case 'voyage-card': this.showPanel(arg); return;
@@ -487,6 +512,10 @@ G.App = {
       case 'fire': res(G.Officer.unassign(s, arg)); break;
       case 'rank-open': H.rankModal(s, arg === 'battle' ? 'battle' : 'trade'); break;
       case 'nick': { const v = window.prompt('랭킹에 보일 이름 (1~12자)', s.nick || G.Cloud.nick(s)); if (v != null) { const n = v.replace(/\s+/g, ' ').trim().slice(0, 12); s.nick = n; this.save(true); H.toast(n ? `이름을 "${n}"(으)로 바꿨어요` : '기본 이름으로 돌렸어요'); } break; }
+      case 'town-tavern':
+        if (s.quest < G.BAL.officer.afterQuest) { H.toast('첫 목표를 마치면 주점이 열려요.'); return; }
+        this.act('tavern');
+        return;
       case 'tavern':
         if (s.quest >= G.BAL.officer.afterQuest && !s.exp) { this.rememberLayer(); G.Tavern.open(this); }
         break;
@@ -524,7 +553,11 @@ G.App = {
         break;
       case 'route-save':
         if (s.voyage.pirate || s.voyage.pirateDelay > 0) { H.toast('해적 조우 처리가 끝난 뒤 항로를 바꿀 수 있어요'); break; }
-        if (v.edit && G.Sim.setRoute(s, v.edit)) { v.edit = null; H.toast('새 항로로 출항합니다'); this.save(); }
+        if (v.edit && G.Sim.setRoute(s, v.edit)) {
+          v.edit = null; H.toast('새 항로로 출항합니다');
+          if (s.settings.manual) this.save();
+          else this.act('scene', 'sail');
+        }
         else H.toast('항구를 2곳 이상, 같은 항구가 연달아 오지 않게');
         break;
       case 'exp-lv': { // 위험도 고르기 (arg = 'zone:±1')
@@ -559,11 +592,11 @@ G.App = {
         const firstTime = !s.stats.expeditions;
         G.Exp.start(s, z, Number(lv));
         if (s.exp) { this.clearLayers(); G.Input.reset(); this.save(); }
-        if (firstTime && s.exp) { // 첫 원정: 멈춘 상태로 조작 안내 3가지
+        if (firstTime && s.exp) {
           v.paused = true;
           H.modal(`<h2>☠ 첫 원정 안내</h2>
-            <p style="text-align:left">① <b>화면 아무 곳이나 드래그</b> = 조타. 배는 뱃머리 쪽으로만 천천히 나아가요</p>
-            <p style="text-align:left">② 포는 <b>배 옆구리(좌·우 현)</b>에만 있어요. 적을 옆에 두면 자동 발사 (금색 부채꼴·배 옆 막대 = 장전 상태)</p>
+            <p style="text-align:left">① <b>왼쪽 아래 스틱</b>을 끌어 조타하세요. 배는 뱃머리 쪽으로 나아가요.</p>
+            <p style="text-align:left">② 적을 옆에 두면 자동 발사해요. 아래 <b>좌현포·우현포</b>로 장전된 쪽을 집중 포격할 수 있어요.</p>
             <p style="text-align:left">③ 붉은 원 = 적 포탄이 떨어질 곳. 그 자리를 벗어나거나 💨회피, 암초 뒤에 숨기</p>
             <p style="text-align:left">④ <b>바람을 등지고 돛을 펴면 ×1.4</b>로 빨라요. 맞바람이면 ⛵ 버튼으로 노 젓기 (느리지만 방향을 빨리 틀어요)</p>
             <p class="muted">떠다니는 통은 배로 지나가면 주워요. 해적 기함을 격침하면 완료!</p>`, '⚓ 출항!');
@@ -611,7 +644,7 @@ G.App = {
         H.closeModal();
         if (v.battleReturned) {
           v.battleReturned = false;
-          H.restoreFocus(H.$('tabs').querySelector('[data-arg="more"]'));
+          H.restoreFocus(H.$('port-actions').querySelector('[data-arg="more"]'));
         }
         v.paused = !!v.reopenPause; this.last = performance.now();
         if (v.queue && v.queue.length) { H.modal(v.queue.shift(), '좋아요'); break; } // 밀린 창 (예: 오프라인 보상 뒤 새 소식)

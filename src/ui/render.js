@@ -8,11 +8,17 @@ G.Render = {
   },
   resize() {
     const r = this.cv.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const wasWide = this.wide;
+    this.wide = r.width / r.height >= 4 / 3;
     this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     this.w = r.width; this.h = r.height;
     this.cv.width = Math.max(1, Math.round(r.width * this.dpr));
     this.cv.height = Math.max(1, Math.round(r.height * this.dpr));
-    if (this.cam) this.clampCam();
+    if (this.cam) {
+      if (wasWide !== this.wide && this.cam.fit) this.cam = null;
+      else this.clampCam();
+    }
   },
 
   // ── 노드 맵 좌표 변환 ──
@@ -24,7 +30,7 @@ G.Render = {
     const Wd = this.world(), P = G.DATA.ports.filter(p => G.Routes.isOpen(p.id)); // 열린 항구가 다 보이게
     const x0 = Math.min(...P.map(p => p.x)) * Wd.W, x1 = Math.max(...P.map(p => p.x)) * Wd.W, y0 = Math.min(...P.map(p => p.y)) * Wd.H, y1 = Math.max(...P.map(p => p.y)) * Wd.H;
     const z = Math.min((this.w - 90) / Math.max(1, x1 - x0), (this.h - 120) / Math.max(1, y1 - y0));
-    this.cam = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Math.max(this.ZMIN, Math.min(this.ZMAX, z)) };
+    this.cam = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z, fit: true };
     return this.clampCam();
   },
   ZMIN: 0.22, ZMAX: 1.6,
@@ -40,9 +46,10 @@ G.Render = {
     return c;
   },
   // 끌기(화면 px만큼 이동)·확대(화면 점 (sx, sy)를 중심으로 k배)
-  pan(dx, dy) { const c = this.camera(); c.x -= dx / c.z; c.y -= dy / c.z; this.clampCam(); },
+  pan(dx, dy) { const c = this.camera(); c.fit = false; c.x -= dx / c.z; c.y -= dy / c.z; this.clampCam(); },
   zoomAt(sx, sy, k) {
     const c = this.camera(), wx = (sx - this.w / 2) / c.z + c.x, wy = (sy - this.h / 2) / c.z + c.y;
+    c.fit = false;
     c.z = Math.max(this.ZMIN, Math.min(this.ZMAX, c.z * k));
     c.x = wx - (sx - this.w / 2) / c.z; c.y = wy - (sy - this.h / 2) / c.z; this.clampCam();
   },
@@ -62,7 +69,8 @@ G.Render = {
   // 넓은 전장(2026-12-10): 화면은 viewW×viewH만 보여 주고, 카메라 X.cam이 내 배를 느슨하게 따라감
   arenaFit(X) {
     const E = G.BAL.exp, vw = Math.min(X.W, E.viewW || X.W), vh = Math.min(X.H, E.viewH || X.H);
-    const sc = Math.min(this.w / vw, this.h / vh), sw = this.w / sc, sh = this.h / sc; // sw·sh = 화면에 실제로 보이는 전장 크기
+    const sc = this.wide ? Math.max(this.w / X.W, this.h / vw) : Math.min(this.w / vw, this.h / vh);
+    const sw = this.w / sc, sh = this.h / sc;
     const C = X.cam || { x: X.p.x, y: X.p.y };
     const cx = sw >= X.W ? X.W / 2 : Math.max(sw / 2, Math.min(X.W - sw / 2, C.x)), cy = sh >= X.H ? X.H / 2 : Math.max(sh / 2, Math.min(X.H - sh / 2, C.y));
     return { sc, ox: this.w / 2 - cx * sc, oy: this.h / 2 - cy * sc, sw, sh, cx, cy };
@@ -83,9 +91,9 @@ G.Render = {
     this.pruneTrails(time);
     if (s.exp) this.drawExp(c, s, view, time);
     else if (view.scene === 'map') this.drawMap(c, s, view, time);
-    else if (view.scene === 'deck') {
-      G.Deck.draw(c, s, this.w, this.h, time);
-      this.drawStick(c, G.Input && G.Input.deckJoy);
+    else if (view.scene === 'deck' || view.scene === 'town') {
+      const scene = view.scene === 'town' ? G.Town : G.Deck;
+      scene.draw(c, s, this.w, this.h, time);
     }
     else this.drawSail(c, s, view, time);
   },
@@ -1143,13 +1151,6 @@ G.Render = {
     }
     this.bubble(c, view.say, 2.6); // 동료 한마디 (main.crewTalk)
 
-    this.drawStick(c, view.joy);
-  },
-  // 가상 스틱 (드래그 시작점)
-  drawStick(c, j) {
-    if (!j) return;
-    c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.beginPath(); c.arc(j.ox, j.oy, 44, 0, Math.PI * 2); c.stroke();
-    c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(j.ox + j.dx * 44, j.oy + j.dy * 44, 18, 0, Math.PI * 2); c.fill();
   },
   // 동료 말풍선 (원정·근해 공용): 화면 왼쪽 아래
   bubble(c, sy, life, top) { // top: 화면 위쪽에 (근해 지도는 아래쪽에 말라카가 있어서)

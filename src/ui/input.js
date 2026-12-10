@@ -11,9 +11,16 @@ G.Input = {
   init(canvas, app) {
     this.app = app;
     const pos = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const stick = document.getElementById('move-stick');
+    const stickOrigin = (e, p) => {
+      const r = stick.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const fixed = r.width > 0 && Math.hypot(e.clientX - cx, e.clientY - cy) <= r.width / 2;
+      return { ox: fixed ? p.x + cx - e.clientX : p.x, oy: fixed ? p.y + cy - e.clientY : p.y, fixed };
+    };
     let down = null; const pts = new Map(); let pinch = 0; // 지도: 손가락들 (끌기·두 손가락 확대)
     const mapActive = () => !app.inputBlocked() && !app.s.exp && app.view.scene === 'map';
-    const deckActive = () => !app.inputBlocked() && !app.s.exp && app.view.scene === 'deck';
+    const deckActive = () => !app.inputBlocked() && !!app.walkScene();
     const capture = id => {
       try { canvas.setPointerCapture(id); }
       catch (error) { if (error.name !== 'NotFoundError') throw error; }
@@ -31,11 +38,11 @@ G.Input = {
       const p = pos(e);
       if (app.s.exp) {
         if (this.joy) return; // 첫 손가락만 조타
-        this.joy = { id: e.pointerId, ox: p.x, oy: p.y, dx: 0, dy: 0, started: e.timeStamp, moved: 0, exp: app.s.exp };
+        this.joy = { id: e.pointerId, ...stickOrigin(e, p), dx: 0, dy: 0, started: e.timeStamp, moved: 0, exp: app.s.exp };
         capture(e.pointerId);
       } else if (deckActive()) {
         if (e.button !== 0 || !e.isPrimary || this.deckJoy) return;
-        this.deckJoy = { id: e.pointerId, ox: p.x, oy: p.y, dx: 0, dy: 0, started: e.timeStamp, moved: 0 };
+        this.deckJoy = { id: e.pointerId, ...stickOrigin(e, p), dx: 0, dy: 0, started: e.timeStamp, moved: 0 };
         capture(e.pointerId);
       } else if (mapActive()) {
         pts.set(e.pointerId, p);
@@ -84,16 +91,16 @@ G.Input = {
       const deckStick = this.deckJoy;
       if (deckStick && e.pointerId === deckStick.id) {
         this.deckJoy = null;
-        if (deckActive() && e.type === 'pointerup' && e.timeStamp - deckStick.started <= 250 && deckStick.moved <= 12) {
+        if (!deckStick.fixed && deckActive() && e.type === 'pointerup' && e.timeStamp - deckStick.started <= 250 && deckStick.moved <= 12) {
           const p = pos(e);
-          if (Math.hypot(p.x - deckStick.ox, p.y - deckStick.oy) <= 12) G.Deck.tap(p.x, p.y);
+          if (Math.hypot(p.x - deckStick.ox, p.y - deckStick.oy) <= 12) app.walkScene().tap(p.x, p.y);
         }
         return;
       }
       if (this.joy && e.pointerId === this.joy.id) {
         const j = this.joy;
         this.joy = null;
-        if (!app.inputBlocked() && e.type === 'pointerup' && app.s.exp === j.exp && e.timeStamp - j.started <= 250 && j.moved <= 12) {
+        if (!j.fixed && !app.inputBlocked() && e.type === 'pointerup' && app.s.exp === j.exp && e.timeStamp - j.started <= 250 && j.moved <= 12) {
           const p = pos(e), { width, height } = canvas.getBoundingClientRect();
           const buttonTop = height;
           if (p.x >= 0 && p.x < width && p.y >= 0 && p.y < buttonTop && j.oy < buttonTop && Math.hypot(p.x - j.ox, p.y - j.oy) <= 12) {
@@ -113,6 +120,7 @@ G.Input = {
     canvas.addEventListener('pointercancel', up);
     canvas.addEventListener('lostpointercapture', e => {
       if (this.deckJoy && e.pointerId === this.deckJoy.id) this.deckJoy = null;
+      if (this.joy && e.pointerId === this.joy.id) this.joy = null;
     });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -120,6 +128,7 @@ G.Input = {
       if (app.inputBlocked() || e.target.closest?.('button, input, select, textarea, summary')) return;
       this.keys[e.code] = true;
       if (deckActive() && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+      if (deckActive() && e.code === 'KeyE' && !e.repeat) app.walkScene().open();
       if (!app.s.exp) return;
       if (e.code === 'Space') { this.once.dash = true; e.preventDefault(); }
       if (e.code === 'KeyE' || e.code === 'KeyQ') this.once.sail = true; // 돛/노 전환
@@ -137,7 +146,7 @@ G.Input = {
 
   readDeck() {
     const app = this.app;
-    if (!app || app.inputBlocked() || app.s.exp || app.view.scene !== 'deck') return [0, 0];
+    if (!app || app.inputBlocked() || !app.walkScene()) return [0, 0];
     const j = this.deckJoy;
     if (j && j.moved > 12 && Math.hypot(j.dx, j.dy) > 0.15) return [j.dx, j.dy];
     const k = this.keys;

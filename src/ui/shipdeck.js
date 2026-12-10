@@ -9,12 +9,14 @@ G.Deck = {
     { x: 241, y: 89, height: 12, label: '📦 교역소', action: 'market-open' },
   ],
 
+  start: [148, 84],
+  bounds: [8, 280, 8, 108],
+
   enter() {
-    this.player = { x: 148, y: 84, yaw: Math.PI / 4, walkTime: 0, walking: false };
+    this.player = { x: this.start[0], y: this.start[1], yaw: Math.PI / 4, walkTime: 0, walking: false };
     this.selected = null;
     this.layout = null;
     this.bubble = null;
-    this.openButton = null;
     if (G.Input) G.Input.deckJoy = null;
   },
 
@@ -29,8 +31,9 @@ G.Deck = {
     const { project, unproject } = this.layout;
     const [sx, sy] = project(p.x, p.y);
     const [x, y] = unproject(sx + dx * 95 * dt, sy + dy * 95 * dt);
-    p.x = Math.max(8, Math.min(280, x));
-    p.y = Math.max(8, Math.min(108, y));
+    const [left, right, top, bottom] = this.bounds;
+    p.x = Math.max(left, Math.min(right, x));
+    p.y = Math.max(top, Math.min(bottom, y));
     const [nextX, nextY] = project(p.x, p.y);
     const moveX = nextX - sx, moveY = nextY - sy;
     p.walking = Math.hypot(moveX, moveY) > 1e-6;
@@ -52,7 +55,7 @@ G.Deck = {
     const { project, scale } = this.layout;
     const hits = rect => rect && x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
     let station = null;
-    if (this.near(this.selected) && (hits(this.openButton) || hits(this.bubble))) {
+    if (this.near(this.selected) && hits(this.bubble)) {
       station = this.selected;
     } else {
       let best = 22;
@@ -64,16 +67,58 @@ G.Deck = {
       }
     }
     if (!station) return;
+    this.open(station);
+  },
+
+  open(station = this.selected) {
+    if (!this.near(station) || G.App.inputBlocked()) return;
     G.Sfx.play('tap');
     if (!G.App.s.settings.manual && station.action === 'market-open') G.App.act('panel', 'trade');
     else G.App.act(station.action, station.arg);
+  },
+
+  character(c, o, x, y, yaw, walking, frame, color) {
+    const { project, scale } = this.layout;
+      const [sx, sy] = project(x, y), height = 45 * scale;
+      const im = G.Crew3D && G.Crew3D.sprite(o, walking ? 'walk' : 'idle', yaw, frame);
+      if (im) {
+        const width = height * im.width / im.height;
+        c.drawImage(im, sx - width / 2, sy - height * im.foot, width, height);
+      } else {
+        const hop = walking ? Math.abs(Math.sin(frame * Math.PI / 4)) * 3 * scale : 0;
+        c.fillStyle = color;
+        c.beginPath(); c.arc(sx, sy - 8 * scale - hop, 8 * scale, 0, 2 * Math.PI); c.fill();
+      }
+  },
+
+  drawInteraction(c, s, w) {
+    const { project, scale } = this.layout, p = this.player;
+    this.bubble = null;
+    const [px, py] = project(p.x, p.y);
+    if (!this.near(this.selected)) {
+      this.selected = this.stations.find(station => this.near(station)) || null;
+    }
+    if (this.near(this.selected)) {
+      const label = !s.settings.manual && this.selected.action === 'market-open' ? '📦 함선/교역' : this.selected.label;
+      c.font = '700 13px system-ui, sans-serif';
+      const width = c.measureText(label).width + 16;
+      const x = Math.max(2, Math.min(w - width - 2, px - width / 2)), y = Math.max(43, py - 51 * scale - 24);
+      this.bubble = { x, y, w: width, h: 24 };
+      const tail = Math.max(x + 7, Math.min(x + width - 7, px));
+      c.fillStyle = '#112b3d';
+      c.beginPath(); c.moveTo(tail - 5, y + 23); c.lineTo(tail + 5, y + 23);
+      c.lineTo(tail, y + 29); c.fill();
+      c.fillStyle = '#112b3d'; c.fillRect(x, y, width, 24);
+      G.Render.text(c, label, x + width / 2, y + 12, '#fff1cf', 13, 'center', true);
+
+    }
   },
 
   draw(c, s, w, h, t) {
     if (w <= 0 || h <= 0) return;
     if (!this.player) this.enter();
     const yScale = 0.9;
-    const scale = Math.min(w / 364, Math.max(1, h - 60) / 148);
+    const scale = Math.min(w / 364, Math.max(1, h - 110) / 148);
     const ox = (w - 330 * scale) / 2, oy = (h - 96 * scale) / 2;
     const project = (x, y, z = 0) => [ox + (x + y * 0.36) * scale, oy + (y * yScale - z) * scale];
     const unproject = (x, y) => {
@@ -82,7 +127,6 @@ G.Deck = {
     };
     this.layout = { project, unproject, scale };
     this.bubble = null;
-    this.openButton = null;
 
     const polygon = (points, fill, stroke) => {
       c.beginPath();
@@ -173,51 +217,19 @@ G.Deck = {
       circle(mx, my, 2.3 * scale, '#18232b');
     });
 
-    const character = (o, x, y, yaw, walking, frame, color) => {
-      const [sx, sy] = project(x, y), height = 45 * scale;
-      const im = G.Crew3D && G.Crew3D.sprite(o, walking ? 'walk' : 'idle', yaw, frame);
-      if (im) {
-        const width = height * im.width / im.height;
-        c.drawImage(im, sx - width / 2, sy - height * im.foot, width, height);
-      } else {
-        const hop = walking ? Math.abs(Math.sin(frame * Math.PI / 4)) * 3 * scale : 0;
-        circle(sx, sy - 8 * scale - hop, 8 * scale, color);
-      }
-    };
     const crew = Object.values(s.officers || {}).filter(Boolean).concat(s.roster || []).slice(0, 3);
     const spots = [[70, 92], [160, 35], [265, 54]];
     crew.forEach((o, i) => {
       const [x, y] = spots[i];
-      add(y, () => character(o, x, y, Math.PI / 4 + (i - 1) * 0.5, false, Math.floor((t + i * 0.7) * 1.5), '#a9c8aa'));
+      add(y, () => this.character(c, o, x, y, Math.PI / 4 + (i - 1) * 0.5, false, Math.floor((t + i * 0.7) * 1.5), '#a9c8aa'));
     });
     const p = this.player, walking = p.walking;
-    add(p.y, () => character(this.navigator, p.x, p.y, p.yaw, walking, Math.floor(walking ? p.walkTime * 8 : t * 1.5), '#f4cb76'));
+    add(p.y, () => this.character(c, this.navigator, p.x, p.y, p.yaw, walking, Math.floor(walking ? p.walkTime * 8 : t * 1.5), '#f4cb76'));
     items.sort((a, b) => a.y - b.y).forEach(it => it.paint());
     rail([288, 0], [288, 116]);
     rail([0, 116], [288, 116]);
 
-    const [px, py] = project(p.x, p.y);
-    if (!this.near(this.selected)) {
-      this.selected = this.stations.find(station => this.near(station)) || null;
-    }
-    if (this.near(this.selected)) {
-      const label = !s.settings.manual && this.selected.action === 'market-open' ? '📦 함선/교역' : this.selected.label;
-      c.font = '700 12px system-ui, sans-serif';
-      const width = c.measureText(label).width + 16;
-      const x = Math.max(2, Math.min(w - width - 2, px - width / 2)), y = Math.max(43, py - 51 * scale - 24);
-      this.bubble = { x, y, w: width, h: 24 };
-      const tail = Math.max(x + 7, Math.min(x + width - 7, px));
-      polygon([[tail - 5, y + 23], [tail + 5, y + 23], [tail, y + 29]], '#112b3d');
-      c.fillStyle = '#112b3d'; c.fillRect(x, y, width, 24);
-      G.Render.text(c, label, x + width / 2, y + 12, '#fff1cf', 13, 'center', true);
-
-      const buttonWidth = Math.min(240, w * 0.9), buttonHeight = Math.min(48, h * 0.8);
-      const buttonX = (w - buttonWidth) / 2, buttonY = Math.max(0, h - buttonHeight - 12);
-      this.openButton = { x: buttonX, y: buttonY, w: buttonWidth, h: buttonHeight };
-      c.fillStyle = '#112b3d'; c.fillRect(buttonX, buttonY, buttonWidth, buttonHeight);
-      c.strokeStyle = '#dfae61'; c.lineWidth = 2; c.strokeRect(buttonX, buttonY, buttonWidth, buttonHeight);
-      G.Render.text(c, '열기', w / 2, buttonY + buttonHeight / 2, '#fff1cf', 20, 'center', true);
-    }
+    this.drawInteraction(c, s, w);
     c.restore();
   },
 };

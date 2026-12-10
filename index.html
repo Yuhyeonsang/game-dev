@@ -15,41 +15,55 @@
 <body>
 <div id="app">
   <header id="topbar">
-    <button class="chip" data-act="panel" data-arg="captain" aria-label="선장 정보">♟</button>
-    <div id="trip-header"><b id="trip-port"></b><small id="trip-eta"></small></div>
-    <button class="chip" id="t-gold" data-act="panel" data-arg="resources"></button>
-    <button class="chip" id="t-sup" data-act="panel" data-arg="resources"></button>
+    <button id="trip-header" class="hud-icon" data-act="panel" data-arg="info"><b id="trip-port"></b><span id="trip-eta"></span></button>
+    <button id="resources" class="hud-icon" data-act="panel" data-arg="resources"><span id="t-gold"></span><span id="t-sup"></span></button>
+    <div id="stage-shortcuts">
+      <button class="hud-icon" id="goal" data-act="panel" data-arg="goal"><i aria-hidden="true">◆</i>목표</button>
+      <button class="hud-icon" id="alerts" data-act="panel" data-arg="alerts"><i aria-hidden="true">🔔</i>알림</button>
+    </div>
   </header>
+  <nav id="hud-menu" aria-label="관리 메뉴">
+    <button class="hud-icon" id="menu-market" data-act="market-open"><i aria-hidden="true">📦</i>교역소</button>
+    <button class="hud-icon" id="menu-crew" data-act="panel" data-arg="crew"><i aria-hidden="true">⚓</i>함대</button>
+    <button class="hud-icon" id="menu-ship" data-act="panel" data-arg="ship"><i aria-hidden="true">⚒</i>조선소</button>
+    <button class="hud-icon" id="menu-tavern" data-act="town-tavern"><i aria-hidden="true">🍺</i>주점</button>
+    <button class="hud-icon" data-act="panel" data-arg="contracts"><i aria-hidden="true">📜</i>계약</button>
+    <button class="hud-icon" data-act="panel" data-arg="settings"><i aria-hidden="true">⚙</i>설정</button>
+  </nav>
   <header id="battle-header" hidden><div id="battle-status"></div><div id="battle-flag"></div><div id="battle-loot"></div></header>
   <div id="stage">
-    <canvas id="cv" tabindex="-1" aria-label="항해 및 해전 장면"></canvas>
-    <div id="stage-shortcuts">
-      <button class="chip" id="goal" data-act="panel" data-arg="goal">▣ 목표</button>
-      <button class="chip" id="alerts" data-act="panel" data-arg="alerts" hidden>♧ 알림</button>
-    </div>
+    <canvas id="cv" tabindex="-1" aria-label="항해, 항구 마을 및 해전 장면"></canvas>
+    <div id="move-stick" aria-hidden="true" hidden><span></span></div>
     <div id="trade-map-tools" class="trade-controls map-tools" hidden></div>
   </div>
   <section id="trade-map" hidden aria-label="항구 선택">
     <div id="trade-map-detail" class="trade-map-detail"></div>
     <div id="trade-map-actions" class="trade-controls trade-confirm"></div>
   </section>
-  <div id="voyage-status"><span id="status-leg"></span><aside id="trade-guide" hidden></aside></div>
-  <div id="battle-help" hidden></div><div id="battle-wind" hidden></div>
-  <div id="actions">
-    <button class="abtn" id="b-retreat">멈춤</button>
-    <button class="abtn" id="b-dash"><span class="cd"></span><span id="dash-label">회피</span></button>
-    <button class="abtn" id="b-sail"><span id="sail-label"></span></button>
+  <aside id="trade-guide" hidden></aside>
+  <div id="port-actions" aria-label="장면 행동">
+    <button class="hud-icon action-primary" id="scene-action" data-act="scene" data-arg="town"><i id="scene-action-icon" aria-hidden="true">⚓</i><span id="scene-action-label">상륙</span></button>
+    <button class="hud-icon" id="map-action" data-act="scene" data-arg="map"><i id="map-action-icon" aria-hidden="true">🧭</i><span id="map-action-label">항로</span></button>
+    <button class="hud-icon" data-act="panel" data-arg="more"><i aria-hidden="true">▦</i>더보기</button>
   </div>
-  <nav id="tabs" aria-label="주 화면">
-    <button data-act="scene" data-arg="sail"><span aria-hidden="true">◈</span>항해</button>
-    <button data-act="scene" data-arg="map"><span aria-hidden="true">🗺</span>지도</button>
-    <button data-act="panel" data-arg="context"><span aria-hidden="true">⚓</span><span id="context-label">항구</span></button>
-    <button data-act="panel" data-arg="more"><span aria-hidden="true">▦</span>더보기</button>
+  <div id="battle-help" hidden></div><div id="battle-wind" hidden></div>
+  <div id="actions" aria-label="해전 행동">
+    <button class="hud-icon abtn action-primary" id="b-dash"><span class="cd"></span><i aria-hidden="true">↗</i><span id="dash-label">회피</span></button>
+    <button class="hud-icon abtn" id="b-sail"><i id="sail-icon" aria-hidden="true">⛵</i><span id="sail-label">돛</span></button>
+    <button class="hud-icon abtn" id="b-retreat"><i aria-hidden="true">Ⅱ</i>멈춤</button>
+  </div>
+  <nav id="battle-slots" class="quick-slots" aria-label="포격 조작" hidden>
+    <button class="hud-icon" id="b-focus-l"><i aria-hidden="true">◀</i>좌현포</button>
+    <button class="hud-icon" id="b-focus-r"><i aria-hidden="true">▶</i>우현포</button>
   </nav>
-  <div id="panel-shade" data-act="sheet-close" hidden></div>
-  <section id="sheet" class="closed" aria-labelledby="sheet-title">
+  <nav id="tabs" class="quick-slots" aria-label="장면 전환">
+    <button class="hud-icon" data-act="scene" data-arg="sail"><i aria-hidden="true">⛵</i>항해</button>
+    <button class="hud-icon" data-act="scene" data-arg="map"><i aria-hidden="true">🗺️</i>지도</button>
+    <button class="hud-icon" data-act="scene" data-arg="deck"><i aria-hidden="true">🪵</i>갑판</button>
+    <button class="hud-icon" data-act="scene" data-arg="town"><i aria-hidden="true">🏘️</i>마을</button>
+  </nav>
+  <section id="sheet" class="closed" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
     <header id="sheet-header">
-      <div id="sheet-handle" aria-hidden="true"></div>
       <h2 id="sheet-title"></h2>
       <button class="btn gray" id="sheet-close" data-act="sheet-close" aria-label="닫기">닫기</button>
     </header>
@@ -99,6 +113,7 @@
 <script src="src/ui/art.js"></script>
 <script src="src/ui/tavern.js"></script>
 <script src="src/ui/shipdeck.js"></script>
+<script src="src/ui/town.js"></script>
 <script type="module" src="src/ui/crew3d.mjs"></script>
 <script type="module" src="src/ui/ship3d.mjs"></script>
 <script src="src/ui/hud.js"></script>

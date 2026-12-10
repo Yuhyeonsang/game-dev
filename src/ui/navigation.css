@@ -10,8 +10,6 @@
   --ink: #132436;
   --top: env(safe-area-inset-top, 0px);
   --bottom: env(safe-area-inset-bottom, 0px);
-  --nav: 60px;
-  --context: 40px;
 }
 html, body {
   margin: 0;
@@ -30,30 +28,46 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
   outline-offset: -3px;
 }
 #app {
+  --left: max(6px, env(safe-area-inset-left, 0px));
+  --right: max(6px, env(safe-area-inset-right, 0px));
+  --hud-top: calc(var(--top) + 6px);
+  --hud-bottom: calc(var(--bottom) + 8px);
+  --hud-slot: 44px;
+  --hud-fill: rgba(7, 19, 28, .72);
+  --hud-edge: rgba(229, 190, 112, .58);
   position: relative;
   height: 100dvh;
-  max-width: 480px;
-  margin-inline: auto;
-  display: flex;
-  flex-direction: column;
   overflow: hidden;
-  padding: var(--top) env(safe-area-inset-right, 0px) var(--bottom) env(safe-area-inset-left, 0px);
   background: var(--status);
 }
-#topbar, #battle-header, #voyage-status, #tabs, #actions, #battle-wind {
-  flex: none;
-  background: rgb(11 28 45 / 94%);
-}
-#topbar {
-  min-height: 52px;
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) minmax(58px, 80px) minmax(54px, 76px);
+.hud-icon {
+  display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding-inline: 12px;
-  border-bottom: 1px solid var(--line);
+  justify-content: center;
+  gap: 1px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 2px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 7px;
+  background: var(--hud-fill);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 13px;
+  white-space: nowrap;
 }
-.chip, .btn {
+.hud-icon i { display: block; font: normal 18px/20px system-ui, sans-serif; }
+.hud-icon:disabled { opacity: .45; }
+#topbar, #hud-menu, #battle-header { position: absolute; z-index: 1; top: var(--hud-top); }
+#topbar { left: var(--left); display: grid; gap: 3px; width: 84px; }
+#trip-header, #resources { align-items: start; max-width: 100%; padding-inline: 5px; }
+#trip-port { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#trip-eta { font-size: 11px; }
+#stage-shortcuts { display: flex; gap: 2px; }
+#hud-menu { right: var(--right); display: flex; gap: 2px; }
+#hud-menu button { width: 44px; }
+.btn {
   min-width: 44px;
   min-height: 44px;
   padding: 4px 10px;
@@ -67,25 +81,30 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .btn.red { background: #803d38; }
 .btn.gray { background: #182e42; }
 .btn:disabled { opacity: .52; }
-.chip { padding-inline: 4px; }
-#trip-header { min-width: 0; }
-#trip-header > * { display: block; }
-#trip-port { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 small, .muted, .tag, .log div { font-size: 13px; line-height: 18px; color: var(--muted); }
-#trip-eta { white-space: nowrap; }
-#stage { position: relative; flex: 1 1 auto; min-height: 0; }
+#stage { position: absolute; inset: 0; }
 #cv { display: block; width: 100%; height: 100%; touch-action: none; }
-#stage-shortcuts {
+#move-stick {
   position: absolute;
-  top: 8px;
-  inset-inline: 12px;
-  display: flex;
-  justify-content: space-between;
+  left: var(--left);
+  bottom: var(--hud-bottom);
+  width: 66px;
+  height: 66px;
+  display: grid;
+  place-items: center;
   pointer-events: none;
+  border: 1px solid var(--hud-edge);
+  border-radius: 50%;
+  background: rgba(7, 19, 28, .43);
 }
-#stage-shortcuts button { pointer-events: auto; min-width: 76px; }
-#alerts { margin-inline-start: auto; }
-#alerts[data-badge]:not([data-badge=""]) { padding-inline-end: 18px; }
+#move-stick span {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 50%;
+  background: var(--hud-fill);
+  transform: translate(var(--stick-x, 0px), var(--stick-y, 0px));
+}
 #goal.hide { display: none; }
 [data-badge] { position: relative; }
 [data-badge]:not([data-badge=""])::after {
@@ -100,41 +119,38 @@ small, .muted, .tag, .log div { font-size: 13px; line-height: 18px; color: var(-
   border-radius: 99px;
   background: #ff9c8f;
   color: var(--ink);
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1;
 }
 [data-badge="•"]::after { content: ''; min-width: 8px; height: 8px; padding: 0; }
-#voyage-status {
-  position: relative;
-  min-height: var(--context);
+.quick-slots {
+  position: absolute;
+  bottom: var(--hud-bottom);
+  left: 50%;
+  z-index: 1;
+  transform: translateX(-50%);
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 12px;
-  color: var(--muted);
-  border-top: 1px solid var(--line);
+  gap: 4px;
 }
-#tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-#tabs button {
-  min-height: var(--nav);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+.quick-slots button { width: var(--hud-slot); height: var(--hud-slot); padding-inline: 0; }
+.quick-slots .on { color: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+#port-actions, #actions {
+  position: absolute;
+  z-index: 1;
+  right: var(--right);
+  bottom: calc(var(--hud-bottom) + var(--hud-slot) + 6px);
+  display: grid;
+  grid-template: 44px 44px / 44px 62px;
   gap: 3px;
-  border: 0;
-  border-top: 3px solid transparent;
-  background: transparent;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--muted);
+  align-items: center;
 }
-#tabs button span[aria-hidden] { font-size: 22px; line-height: 24px; }
-#tabs button.on { color: var(--accent); border-top-color: var(--accent); }
-#panel-shade { position: absolute; inset: calc(52px + var(--top)) 0 calc(var(--nav) + var(--bottom)); z-index: 3; background: rgb(4 12 20 / 45%); }
-#app:has(#panel-shade:not([hidden])) #stage-shortcuts { z-index: 4; }
-#app:has(#panel-shade:not([hidden])) #tabs { z-index: 4; }
+#port-actions button, #actions button { border-radius: 50%; }
+#port-actions .action-primary, #actions .action-primary {
+  grid-area: 1 / 2 / 3 / 3;
+  width: 62px;
+  height: 62px;
+  border-color: var(--accent);
+}
 #sheet, #trade-panel, #tavern {
   position: absolute;
   inset-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
@@ -144,19 +160,8 @@ small, .muted, .tag, .log div { font-size: 13px; line-height: 18px; color: var(-
   background: var(--panel);
   min-height: 0;
 }
-#sheet {
-  bottom: calc(var(--nav) + var(--bottom));
-  max-height: calc((100dvh - var(--top) - var(--bottom)) / 2);
-  border: 1px solid var(--line);
-  border-radius: 16px 16px 0 0;
-}
 #sheet.closed, #app.exp #sheet { display: none; }
-#sheet.full, #trade-panel, #tavern {
-  inset-block: var(--top) var(--bottom);
-  max-height: none;
-  border: 0;
-  border-radius: 0;
-}
+#sheet, #trade-panel, #tavern { inset-block: var(--top) var(--bottom); }
 #sheet-header, #trade-header, #trade-order > header, .screen-header {
   position: relative;
   display: flex;
@@ -170,26 +175,7 @@ small, .muted, .tag, .log div { font-size: 13px; line-height: 18px; color: var(-
   background: var(--status);
 }
 #sheet h2, #trade-order h2, .screen-header h2 { margin: 0; font-size: 18px; line-height: 24px; }
-#sheet.full h2, #trade-header h2, .screen-header h2 { font-size: 20px; line-height: 28px; }
-#sheet-handle {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 44px;
-  height: 44px;
-  touch-action: none;
-}
-#sheet-handle::before {
-  content: '';
-  display: block;
-  width: 28px;
-  height: 4px;
-  margin: 5px auto;
-  border-radius: 4px;
-  background: var(--muted);
-}
-#sheet.full #sheet-handle { display: none; }
+#sheet h2, #trade-header h2, .screen-header h2 { font-size: 20px; line-height: 28px; }
 #sheet-body, #tavern-cards, #modal-box {
   min-height: 0;
   overflow: auto;
@@ -199,7 +185,7 @@ small, .muted, .tag, .log div { font-size: 13px; line-height: 18px; color: var(-
 }
 #sheet-body { flex: 1 1 auto; }
 .menu-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
-.menu-grid button { min-height: 56px; }
+.menu-grid button { min-width: 0; min-height: 56px; overflow-wrap: anywhere; }
 h3 { margin: 0 0 8px; font-size: 15px; }
 .card { background: #17334a; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
 .card .row { min-height: 48px; }
@@ -218,7 +204,7 @@ td, th { padding: 5px; text-align: center; border-bottom: 1px solid var(--line);
 #toast {
   position: absolute;
   z-index: 12;
-  bottom: calc(var(--bottom) + var(--nav) + var(--context) + 8px);
+  bottom: calc(var(--hud-bottom) + 68px);
   inset-inline: 12px;
   padding: 6px 12px;
   border-radius: 8px;
@@ -253,38 +239,55 @@ td, th { padding: 5px; text-align: center; border-bottom: 1px solid var(--line);
 #tavern .tv-skilled { border-color: #6fa8e8; }
 #tavern .tv-master { border-color: var(--accent); }
 #tavern .tv-star { color: var(--accent); }
-#app.exp :is(#topbar, #tabs, #voyage-status, #stage-shortcuts) { display: none; }
-#battle-header { padding: 6px 12px; color: var(--muted); font-size: 13px; }
-#battle-status { font-weight: 700; color: var(--text); }
-#battle-help { position: absolute; z-index: 1; bottom: calc(var(--bottom) + 112px); inset-inline: 12px; padding: 4px 8px; background: var(--status); font-size: 13px; pointer-events: none; }
-#battle-wind { min-height: 44px; display: grid; place-items: center; border-top: 1px solid var(--line); padding: 4px 12px; color: var(--muted); }
-#actions {
-  display: none;
-  grid-template-columns: 64px minmax(0, 112fr) minmax(0, 159fr);
-  gap: 8px;
-  min-height: 68px;
-  padding: 4px 12px;
+#app.exp :is(#topbar, #hud-menu, #tabs, #port-actions), #app:not(.exp) #actions { display: none; }
+#battle-header {
+  left: var(--left);
+  max-width: calc(100% - 2 * var(--left));
+  padding: 4px 6px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 7px;
+  background: var(--hud-fill);
+  font-size: 11px;
+  line-height: 14px;
 }
-#app.exp #actions { display: grid; }
-.abtn { position: relative; min-height: 48px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #234761; font-size: 16px; font-weight: 700; }
-.abtn span { position: relative; }
+#battle-status { font-weight: 700; }
+#battle-help, #battle-wind {
+  position: absolute;
+  z-index: 1;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--hud-fill);
+  font-size: 11px;
+  line-height: 14px;
+  pointer-events: none;
+}
+#battle-help { left: var(--left); bottom: calc(var(--hud-bottom) + 72px); max-width: 18ch; }
+#battle-wind { right: var(--right); top: var(--hud-top); max-width: 12ch; }
+.abtn { position: relative; overflow: hidden; }
+.abtn i, .abtn span { position: relative; }
 .abtn .cd { position: absolute; inset: 0; background: rgb(0 0 0 / 55%); transform-origin: bottom; transform: scaleY(var(--cd, 0)); pointer-events: none; }
-#b-sail { background: #345944; }
-#b-sail.oar { background: #654e33; }
-.abtn.ready { border-color: var(--accent); }
-#trade-map-tools { position: absolute; top: 64px; right: 12px; display: grid; gap: 8px; }
-#trade-map-tools button { width: 44px; height: 44px; padding: 2px; font-size: 12px; }
+#b-sail.ready { border-color: var(--accent); }
+#trade-map-tools {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--hud-top) + 50px);
+  right: var(--right);
+  display: flex;
+  gap: 3px;
+}
+#trade-map-tools button { width: 44px; height: 44px; padding: 2px; font-size: 16px; background: var(--hud-fill); border-color: var(--hud-edge); }
 #trade-map {
   position: absolute;
   z-index: 2;
-  bottom: calc(var(--bottom) + var(--nav) + var(--context));
-  inset-inline: 0;
+  bottom: calc(var(--hud-bottom) + 150px);
+  inset-inline: var(--left) var(--right);
   max-height: calc((100dvh - var(--top) - var(--bottom)) * .35);
   overflow: hidden;
   grid-template-rows: minmax(0, auto) auto;
   padding: 8px 12px;
   background: var(--panel);
-  border-top: 1px solid var(--line);
+  border: 1px solid var(--hud-edge);
+  border-radius: 8px;
 }
 #trade-map-detail { max-height: none; }
 #trade-map-actions:empty { display: none; }
@@ -316,16 +319,60 @@ td, th { padding: 5px; text-align: center; border-bottom: 1px solid var(--line);
   line-height: 16px;
 }
 #trade-guide button { flex: none; }
-#voyage-status #trade-guide { position: absolute; inset-inline: 12px; top: 50%; transform: translateY(-50%); }
-#voyage-status #trade-guide span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-#voyage-status:has(#trade-guide:not([hidden])) #status-leg:not([hidden]) { max-width: 6em; }
-#voyage-status:has(#trade-guide:not([hidden])) #status-leg:not([hidden]) + #trade-guide { inset-inline-start: calc(6em + 20px); }
 #market-guide-slot:not(:empty), #order-guide:not(:empty), #sheet-guide:not(:empty) { padding-inline: 12px; }
-@media (max-width: 360px) {
-  #topbar { grid-template-columns: 44px minmax(0, 1fr) minmax(50px, 68px) minmax(48px, 62px); }
-  #trip-eta { white-space: normal; }
-  #trade-guide button { padding-inline: 5px; }
+@media (max-width: 365px) and (orientation: portrait) {
+  #topbar { width: 78px; }
+  #hud-menu { gap: 0; }
   #trade-header button { padding-inline: 6px; }
+}
+@media (max-width: 353px) and (orientation: portrait) {
+  #hud-menu { top: calc(var(--hud-top) + 48px); }
+  #trade-map-tools { top: calc(var(--hud-top) + 96px); }
+  #battle-wind { top: calc(var(--hud-top) + 53px); }
+}
+@media (orientation: landscape) and (min-aspect-ratio: 4/3) {
+  #topbar { width: 110px; }
+  #port-actions, #actions { bottom: var(--hud-bottom); }
+  #battle-wind { max-width: none; }
+  #trade-map { bottom: calc(var(--hud-bottom) + 52px); inset-inline: max(var(--left), 20%) max(var(--right), 20%); }
+  #trade-panel:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto auto auto auto minmax(0, 1fr);
+  }
+  #trade-header, #trade-inspection, #market-guide-slot { grid-column: 1 / -1; }
+  #trade-header { grid-row: 1; }
+  #trade-inspection { grid-row: 2; }
+  #market-guide-slot { grid-row: 3; }
+  #trade-tabs { grid-area: 4 / 1; }
+  #trade-list { grid-area: 5 / 1; }
+  #trade-panel #trade-order {
+    position: relative;
+    inset: auto;
+    grid-area: 4 / 2 / 6;
+    min-width: 0;
+    min-height: 0;
+    border-left: 1px solid var(--line);
+    border-top: 0;
+  }
+  #trade-order[data-empty] :is(header button, #trade-order-actions) { display: none; }
+  #trade-order > header { min-height: 44px; }
+  #tavern.on {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  #tavern .screen-header, #tavern-bar { grid-column: 1 / -1; }
+  #tavern-cv { height: 100%; min-height: 0; }
+  #sheet-body:has(> .panel-column) {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 12px;
+    overflow: hidden;
+    padding: 0;
+  }
+  .panel-column { min-height: 0; overflow: auto; padding: 12px; touch-action: pan-y; }
+  .panel-column + .panel-column { border-left: 1px solid var(--line); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -333,4 +380,4 @@ td, th { padding: 5px; text-align: center; border-bottom: 1px solid var(--line);
 
 #app:has(#trade-panel:not([hidden])) #toast { bottom: calc(var(--bottom) + 66px); }
 #app:has(#tavern.on) #toast { bottom: calc(var(--bottom) + 78px); }
-#app:has(#sheet.full:not(.closed)) #toast { bottom: calc(var(--bottom) + 12px); }
+#app:has(#sheet:not(.closed)) #toast { bottom: calc(var(--bottom) + 12px); }

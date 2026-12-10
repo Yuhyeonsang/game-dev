@@ -44,7 +44,7 @@ G.FleetUI = {
     if (!s.settings.manual) return '';
     const button = G.MarketUI.button, hasRoutes = Object.keys(s.routeCandidates).length > 0;
     return `<section class="card fleet-card"><h3>위임 함대</h3>
-      ${s.fleet.length ? '' : '<p>함선 탭의 조선소에서 위임선을 구매하세요.</p>'}
+      ${s.fleet.length ? '' : '<p>함선 강화 화면의 조선소에서 위임선을 구매할 수 있어요.</p>'}
       ${hasRoutes ? '' : '<p>직접 사서 운송한 화물을 흑자로 매도하면 루트 후보가 생깁니다.</p>'}
       ${s.fleet.map(ship => `<div class="fleet-ship"><b>${ship.id}번선</b> · ${this.signed(ship.profit)} · ${ship.count}회
         ${this.details(ship)}
@@ -101,7 +101,7 @@ G.FleetUI = {
     if (!s.settings.manual) return;
     const ship = s.fleet.find(v => v.id === id);
     if (action === 'fleet-report' && view.fleetReport) {
-      const report = view.fleetReport;
+      const report = view.fleetRead = view.fleetReport;
       H.modal(`<h2>위임 수익 ${this.signed(report.profit)} · ${report.count}회</h2>
         ${report.ships.map(r => `<div class="fleet-ship"><b>${r.id}번선 · ${this.signed(r.profit)} · ${r.count}회</b>
           ${r.count ? `<div>${this.reportLine(r)}</div>` : ''}${this.details(r)}</div>`).join('')}`);

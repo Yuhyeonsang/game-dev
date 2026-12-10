@@ -5,6 +5,7 @@ G.Deck = {
   stations: [
     { x: 45, y: 62, height: 24, label: '🧭 지도', action: 'scene', arg: 'map' },
     { x: 104, y: 31, height: 23, label: '🚪 함대/동료', action: 'deck-tab', arg: 'crew' },
+    { x: 175, y: 62, height: 14, label: '⚒ 함선 강화', action: 'deck-tab', arg: 'ship' },
     { x: 241, y: 89, height: 12, label: '📦 교역소', action: 'market-open' },
   ],
 
@@ -64,7 +65,7 @@ G.Deck = {
     }
     if (!station) return;
     G.Sfx.play('tap');
-    if (!G.App.s.settings.manual && station.action === 'market-open') G.App.act('deck-tab', 'ship');
+    if (!G.App.s.settings.manual && station.action === 'market-open') G.App.act('panel', 'trade');
     else G.App.act(station.action, station.arg);
   },
 

@@ -2,161 +2,65 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b2238">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>대항해시대 2D 방치형 RPG (가제) — MVP</title>
-<style>
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; background: #06141f; color: #e8e2cf;
-    font: 14px/1.4 system-ui, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
-    overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  #app { position: relative; height: 100%; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; background: #0b2238;
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); overflow: hidden; }
-
-  /* 상단 바 */
-  #topbar { display: flex; gap: 12px; align-items: center; padding: 8px 12px; background: #081a2b; border-bottom: 1px solid #1d3a55; font-weight: 600; }
-  #topbar .rate { margin-left: auto; font-weight: 400; color: #9fb4c6; font-size: 12px; }
-
-  /* 다음 목표 줄 (첫 세션 안내) */
-  #goal { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border: 0; border-bottom: 1px solid #1d3a55;
-    background: #0d2236; color: #e8e2cf; font: inherit; font-size: 13px; text-align: left; width: 100%; }
-  #goal .g-txt { flex: 1; min-width: 0; }
-  #goal .g-rew { color: #ffd27a; font-size: 12px; white-space: nowrap; }
-  #goal.ready { background: #4a3a12; box-shadow: 0 0 0 2px #ffd27a inset; animation: goalPulse 1.2s ease-in-out infinite; }
-  @keyframes goalPulse { 50% { background: #5e4914; } }
-  #goal.hide, #app.exp #goal { display: none; }
-  #tabs button { position: relative; }
-  #tabs button.dot::after { content: ''; position: absolute; top: 10px; right: calc(50% - 46px); width: 8px; height: 8px; border-radius: 50%; background: #ff5a4a; }
-
-  /* 캔버스 */
-  #stage { position: relative; flex: 1 1 auto; min-height: 200px; }
-  #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-
-  #scene-tabs { position: absolute; top: 8px; left: 10px; display: flex; gap: 4px; }
-  #scene-tabs button { padding: 0 10px; min-height: 32px; border: 1px solid #52718a; border-radius: 6px; background: #10283e; color: #e8e2cf; font: inherit; font-size: 12px; }
-  #scene-tabs button[aria-pressed="true"] { border-color: #ffd27a; color: #ffd27a; }
-  #voyage-status { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; padding: 5px 10px; border-top: 1px solid #1d3a55; background: #081a2b; color: #cfe6ff; font-size: 12px; white-space: nowrap; }
-  #status-items { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; gap: 8px; overflow-x: auto; touch-action: pan-x; }
-  #status-items > *, #sheet-open { flex: none; }
-  #voyage-status button { padding: 2px 5px; border: 1px solid #52718a; border-radius: 5px; color: #ffd27a; background: #143552; font: inherit; }
-  #app.exp #scene-tabs, #app.exp #voyage-status { display: none; }
-
-  /* 원정 버튼 영역 (엄지 위치) */
-  #actions { display: none; gap: 10px; padding: 10px 12px; background: #081a2b; border-top: 1px solid #1d3a55; align-items: stretch; }
-  #app.exp #actions { display: flex; }
-  .abtn { position: relative; overflow: hidden; border: 0; border-radius: 14px; color: #fff; font: inherit; font-weight: 700; min-height: 60px; touch-action: none; }
-  .abtn .cd { position: absolute; inset: 0; background: rgba(0,0,0,.55); transform-origin: bottom; transform: scaleY(var(--cd, 0)); pointer-events: none; }
-  .abtn span { position: relative; }
-  #b-retreat { flex: 0 0 64px; background: #3b4a58; font-size: 12px; font-weight: 600; }
-  #b-dash { flex: 1; background: #2f7d9a; }
-  #b-sail { flex: 1.4; background: #4f6b3a; font-size: 16px; }
-  #b-sail.oar { background: #7a5a2e; }
-  .abtn.ready { box-shadow: 0 0 0 2px #ffd27a inset; animation: readyPulse 0.9s ease-in-out infinite; }
-  @keyframes readyPulse { 50% { box-shadow: 0 0 0 3px #ffd27a inset, 0 0 12px #ffd27a; } }
-
-  /* 탭 시트 */
-  #sheet { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 36px; max-height: 42vh; background: #0f2a42; border-top: 1px solid #1d3a55; }
-  #sheet.closed, #app.exp #sheet { display: none; }
-  #sheet-handle { display: flex; flex: none; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 35px; padding: 4px 12px; border: 0; border-bottom: 1px solid #1d3a55; background: #10283e; color: #cfe6ff; font: inherit; font-size: 12px; cursor: pointer; touch-action: none; }
-  #sheet-handle::before { content: ''; width: 32px; height: 4px; border-radius: 4px; background: #8795a1; }
-  #sheet-body { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; touch-action: pan-y; padding: 10px 12px 14px; }
-  #tabs { display: flex; background: #081a2b; border-top: 1px solid #1d3a55; padding-bottom: env(safe-area-inset-bottom); }
-  #tabs button { flex: 1; min-height: 56px; border: 0; background: none; color: #9fb4c6; font: inherit; font-weight: 600; }
-  #tabs button.on { color: #ffd27a; box-shadow: 0 3px 0 #ffd27a inset; }
-  #app.exp #tabs button { opacity: .35; }
-
-  h3 { margin: 4px 0 8px; font-size: 15px; }
-  .card { background: #143552; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
-  .bar { height: 6px; background: #0b2238; border-radius: 3px; margin: 4px 0; overflow: hidden; } .bar i { display: block; height: 100%; background: #ffd27a; }
-  .row { display: flex; align-items: center; gap: 8px; }
-  .row .grow { flex: 1; min-width: 0; }
-  .muted { color: #9fb4c6; font-size: 12px; }
-  .btn { min-height: 44px; min-width: 64px; padding: 0 14px; border: 0; border-radius: 10px; background: #2b6c96; color: #fff; font: inherit; font-weight: 600; }
-  .btn.gold { background: #b8862b; } .btn.red { background: #b04a32; } .btn.gray { background: #3b4a58; }
-  .btn:disabled { opacity: .4; }
-  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-  .tag { display: inline-block; padding: 1px 6px; border-radius: 6px; font-size: 11px; font-weight: 700; }
-  .tag.cheap { background: #2e7d4f; } .tag.dear { background: #a33d3d; } .tag.normal { background: #3b4a58; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  td, th { padding: 4px 2px; text-align: center; border-bottom: 1px solid #1d3a55; }
-  th { color: #9fb4c6; font-weight: 600; }
-  .log div { padding: 3px 0; border-bottom: 1px dashed #1d3a55; font-size: 12px; }
-  .pos { color: #8fe0a0; } .neg { color: #ff9a8a; }
-
-  /* 모달 */
-  #modal { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); padding: 24px; z-index: 5; }
-  #modal.on { display: flex; }
-  #modal .box { background: #143552; border-radius: 16px; padding: 18px; width: 100%; max-width: 340px; text-align: center; }
-  #modal h2 { margin: 0 0 8px; font-size: 18px; }
-  #toast { position: absolute; left: 50%; bottom: 140px; transform: translateX(-50%); background: rgba(0,0,0,.75); padding: 8px 14px; border-radius: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 6; white-space: nowrap; }
-  #toast.on { opacity: 1; }
-  #toast { z-index: 9; }
-  #app:not(.exp) #toast { display: none; position: static; flex: 0 0 auto; transform: none; margin: 0; border-radius: 0; white-space: normal; }
-  #app:not(.exp) #toast.on { display: block; }
-  #tavern { position: absolute; inset: 0; z-index: 7; display: none; flex-direction: column; background: #1a1008; }
-  #tavern.on { display: flex; }
-  #tavern-cv { width: 100%; height: 40%; flex: none; display: block; }
-  #tavern-cards { flex: 1; overflow-y: auto; padding: 8px; }
-  #tavern-bar { padding: 8px 8px 14px; justify-content: center; flex-wrap: wrap; background: #24160c; }
-  #tavern .tv-skilled { box-shadow: 0 0 0 2px #6fa8e8 inset; }
-  #tavern .tv-master { box-shadow: 0 0 0 2px #ffd24a inset; background: #3a2a10; }
-  #tavern .tv-star { color: #ffd24a; }
-  #tavern .gold { color: #ffd24a; }
-</style>
 <link rel="stylesheet" href="src/ui/market.css">
+<link rel="stylesheet" href="src/ui/navigation.css">
 </head>
 <body>
 <div id="app">
-  <div id="topbar">
-    <span id="t-gold">💰 0</span><span id="t-sup">📦 0</span><span class="rate" id="t-rate"></span>
-  </div>
-  <button id="goal" class="hide" data-act="goal"><span class="g-txt" id="g-txt"></span><span class="g-rew" id="g-rew"></span></button>
-  <aside id="trade-guide" hidden></aside>
+  <header id="topbar">
+    <button class="chip" data-act="panel" data-arg="captain" aria-label="선장 정보">♟</button>
+    <div id="trip-header"><b id="trip-port"></b><small id="trip-eta"></small></div>
+    <button class="chip" id="t-gold" data-act="panel" data-arg="resources"></button>
+    <button class="chip" id="t-sup" data-act="panel" data-arg="resources"></button>
+  </header>
+  <header id="battle-header" hidden><div id="battle-status"></div><div id="battle-flag"></div><div id="battle-loot"></div></header>
   <div id="stage">
-    <canvas id="cv"></canvas>
-    <div id="scene-tabs" role="group" aria-label="근해 화면">
-      <button type="button" data-act="scene" data-arg="sail" aria-pressed="true">항해</button>
-      <button type="button" data-act="scene" data-arg="map" aria-pressed="false">지도</button>
-      <button type="button" data-act="scene" data-arg="deck" aria-pressed="false">갑판</button>
+    <canvas id="cv" tabindex="-1" aria-label="항해 및 해전 장면"></canvas>
+    <div id="stage-shortcuts">
+      <button class="chip" id="goal" data-act="panel" data-arg="goal">▣ 목표</button>
+      <button class="chip" id="alerts" data-act="panel" data-arg="alerts" hidden>♧ 알림</button>
     </div>
+    <div id="trade-map-tools" class="trade-controls map-tools" hidden></div>
   </div>
   <section id="trade-map" hidden aria-label="항구 선택">
-    <div id="trade-map-tools" class="trade-controls map-tools"></div>
     <div id="trade-map-detail" class="trade-map-detail"></div>
     <div id="trade-map-actions" class="trade-controls trade-confirm"></div>
   </section>
-  <div id="voyage-status" aria-label="항해 상태">
-    <div id="status-items">
-      <span id="status-leg"></span><span id="status-offline" hidden></span>
-      <button type="button" id="status-fleet" data-act="fleet-report" hidden></button>
-      <button type="button" id="status-news" data-act="voyage-card" data-arg="news" hidden></button>
-      <button type="button" id="status-pirate" data-act="voyage-card" data-arg="pirate" hidden>☠ 해적 대기</button>
-    </div>
-    <button type="button" id="sheet-open" data-act="sheet-open" aria-controls="sheet" aria-expanded="false" hidden>▲ 정보</button>
-  </div>
-  <div id="trade-actions" hidden></div>
+  <div id="voyage-status"><span id="status-leg"></span><aside id="trade-guide" hidden></aside></div>
+  <div id="battle-help" hidden></div><div id="battle-wind" hidden></div>
   <div id="actions">
-    <button class="abtn" id="b-retreat"><span>⏸<br>멈춤</span></button>
-    <button class="abtn" id="b-dash"><div class="cd"></div><span>💨 회피</span></button>
-    <button class="abtn" id="b-sail"><span id="sail-label">⛵ 돛 펴짐</span></button>
+    <button class="abtn" id="b-retreat">멈춤</button>
+    <button class="abtn" id="b-dash"><span class="cd"></span><span id="dash-label">회피</span></button>
+    <button class="abtn" id="b-sail"><span id="sail-label"></span></button>
   </div>
-  <div id="toast"></div>
-  <div id="sheet">
-    <button type="button" id="sheet-handle" data-act="sheet-close" aria-controls="sheet-body" aria-expanded="true">▼ 접기</button>
-    <div id="sheet-body"></div>
-  </div>
-  <nav id="tabs">
-    <button data-act="tab" data-arg="voyage">⛵ 항해/원정</button>
-    <button data-act="tab" data-arg="crew">👥 함대/동료</button>
-    <button data-act="tab" data-arg="ship">⚓ 함선/교역</button>
+  <nav id="tabs" aria-label="주 화면">
+    <button data-act="scene" data-arg="sail"><span aria-hidden="true">◈</span>항해</button>
+    <button data-act="scene" data-arg="map"><span aria-hidden="true">🗺</span>지도</button>
+    <button data-act="panel" data-arg="context"><span aria-hidden="true">⚓</span><span id="context-label">항구</span></button>
+    <button data-act="panel" data-arg="more"><span aria-hidden="true">▦</span>더보기</button>
   </nav>
-  <section id="trade-panel" hidden aria-label="교역소">
+  <div id="panel-shade" data-act="sheet-close" hidden></div>
+  <section id="sheet" class="closed" aria-labelledby="sheet-title">
+    <header id="sheet-header">
+      <div id="sheet-handle" aria-hidden="true"></div>
+      <h2 id="sheet-title"></h2>
+      <button class="btn gray" id="sheet-close" data-act="sheet-close" aria-label="닫기">닫기</button>
+    </header>
+    <div id="sheet-guide"></div>
+    <div id="sheet-body"></div>
+  </section>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <section id="trade-panel" hidden role="dialog" aria-modal="true" aria-label="교역소">
     <header id="trade-header"></header>
     <div id="trade-inspection" class="trade-message" role="status"></div>
+    <div id="market-guide-slot"></div>
     <div id="trade-tabs" role="group" aria-label="품목 분류"></div>
     <div id="trade-list">
       <div class="trade-row trade-labels"><span>품목</span><span>내 매입가</span><span>내 판매가</span><span>보유량</span></div>
@@ -166,12 +70,14 @@
         <div id="trade-history-entries"></div>
       </details>
     </div>
-    <footer id="trade-order">
+    <section id="trade-order" hidden aria-labelledby="order-title">
+      <header><h2 id="order-title">주문 상세</h2><button class="btn gray" data-act="market-order-close">닫기</button></header>
+      <div id="order-guide"></div>
       <div id="trade-order-detail"></div>
       <div id="trade-order-actions" class="trade-controls trade-confirm"></div>
-    </footer>
+    </section>
   </section>
-  <div id="modal"><div class="box" id="modal-box"></div></div>
+  <div id="modal" role="dialog" aria-modal="true" aria-label="확인"><div class="box" id="modal-box" tabindex="-1"></div></div>
 </div>
 
 <!-- 로컬 파일만 사용 (앱 패키징 대비, 외부 CDN 없음). 순서: 데이터 → 코어 → UI → 진입점 -->

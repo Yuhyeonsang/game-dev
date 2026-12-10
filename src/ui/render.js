@@ -33,7 +33,10 @@ G.Render = {
     c.z = Math.max(this.ZMIN, Math.min(this.ZMAX, c.z));
     const hw = this.w / 2 / c.z, hh = this.h / 2 / c.z;
     c.x = hw * 2 >= Wd.W ? Wd.W / 2 : Math.max(hw, Math.min(Wd.W - hw, c.x));
-    c.y = hh * 2 >= Wd.H ? Wd.H / 2 : Math.max(hh, Math.min(Wd.H - hh, c.y));
+    const overlay = (this.mapBottomInset || 0) / c.z;
+    const minY = Math.min(hh, Wd.H / 2);
+    const maxY = Math.max(Wd.H / 2, Wd.H - hh) + overlay;
+    c.y = Math.max(minY, Math.min(maxY, c.y));
     return c;
   },
   // 끌기(화면 px만큼 이동)·확대(화면 점 (sx, sy)를 중심으로 k배)
@@ -655,15 +658,6 @@ G.Render = {
       this.ship(c, 'sail', x, y, ang, size * 0.32, look.hull, look.sail, time, { ...look, noWake: true, spd: 0, sails: sailing ? 1 : 0 });
     }
 
-    if (!s.settings.manual && sailing && D[leg.from] && D[leg.to]) {
-      const left = W * 0.17, right = W * 0.83, barY = H - 25;
-      c.fillStyle = 'rgba(7,30,47,.75)'; c.fillRect(left, barY - 1, right - left, 3);
-      c.fillStyle = '#ffd27a'; c.fillRect(left, barY - 1, (right - left) * leg.progress, 3);
-      this.text(c, D[leg.from].name, left, barY - 14, '#fff', 11);
-      this.text(c, D[leg.to].name, right, barY - 14, '#fff', 11);
-      this.text(c, '⛵', left + (right - left) * leg.progress, barY, '#fff', 14);
-      this.text(c, `남은 시간 ${this.legTime(leg.seconds)}`, W / 2, H - 8, '#fff', 11);
-    }
     this.bubble(c, view.say, 3.2, true);
   },
 
@@ -718,13 +712,6 @@ G.Render = {
       if (cleared) {
         c.fillStyle = '#76e79c'; c.beginPath(); c.arc(m.x, m.y, 3.5, 0, Math.PI * 2); c.fill();
       }
-      if (open && this.cam.z > 0.4) {
-        const fa = G.Routes.seasonFx(l, l.a, l.b), fb = G.Routes.seasonFx(l, l.b, l.a);
-        const pct = fa ? (fa.mul > 1 ? '+' : '') + Math.round((fa.mul - 1) * 100) + '%' : '';
-        const dir = fa && fb && fb.mul !== fa.mul ? (D.portById[l.a].lon > D.portById[l.b].lon ? '←' : '→') : '';
-        const label = l.days + '일' + (t ? ' ' + '☠'.repeat(t) : '') + (fa ? ' ' + fa.icon + dir + pct : '');
-        this.text(c, label, m.x, m.y - 9, threatColors[t] || (fa ? '#bfe3ff' : 'rgba(255,255,255,.6)'), 10);
-      }
     }
     // 위험 해역 연결(빨간 점선)
     for (const z of D.zones) {
@@ -763,28 +750,9 @@ G.Render = {
       c.fillStyle = '#f2e6c4'; c.beginPath(); c.arc(q.x, q.y, 10, 0, Math.PI * 2); c.fill();
       c.lineWidth = 3; c.strokeStyle = view.selected === p.id ? '#ffd27a' : '#6b4f2a'; c.stroke();
       }
-      const cheap = D.goods.filter(g => G.Trade.tag(p.id, g.id) === 'cheap').map(g => g.icon).join('');
-      this.text(c, p.name + (s.contract?.port === p.id ? ' 📦' : '') + (cheap ? ' ' + cheap : ''), q.x, q.y - 21, '#fff', 13, 'center', true);
-      const fl = G.Trade.friendLv(s, p.id);
-      if (fl) this.text(c, '★'.repeat(fl), q.x, q.y - 34, '#9fe8c0', 9, 'center', true);
-      // 수요 포화: 이 항구에서 값이 많이 떨어진 품목은 이름 아래 작게 (예: 🧵↓62%) → 항로를 바꿀 때라는 신호
-      const sat = D.goods.filter(g => G.Trade.demand(s, p.id, g.id) < 0.8).map(g => `${g.icon}↓${Math.round(G.Trade.demand(s, p.id, g.id) * 100)}%`).join(' ');
-      if (sat) this.text(c, sat, q.x, q.y + 19, '#ff9a8a', 10, 'center', true);
-      const nw = s.news && s.news.port === p.id ? s.news : null; // 소문: 금빛 고리 + 품목↑
-      if (nw) {
-        const pu = (time % 1.2) / 1.2;
-        c.strokeStyle = `rgba(255,210,122,${1 - pu})`; c.lineWidth = 2; c.beginPath(); c.arc(q.x, q.y, 12 + pu * 14, 0, Math.PI * 2); c.stroke();
-        this.text(c, `📜${D.goodById[nw.good].icon}×${nw.mul}`, q.x, q.y + (sat ? 32 : 19), '#ffd27a', 11, 'center', true); // 이름 아래 (왼쪽 끝 항구에서 잘리지 않게)
-      }
-      const ct = s.contract && s.contract.port === p.id ? s.contract : null; // 받은 계약의 배달 항구: 오른쪽 위에 📜 남은 수량
-      if (ct) this.text(c, `📜${D.goodById[ct.good].icon}${ct.need - ct.got}`, q.x + 22, q.y - 8, '#ffe08a', 10, 'left', true);
-      if (view.edit) {
-        const idx = []; view.edit.forEach((id, i) => { if (id === p.id) idx.push(i + 1); });
-        if (idx.length) { c.fillStyle = '#ffd27a'; c.beginPath(); c.arc(q.x + 14, q.y + 12, 9, 0, Math.PI * 2); c.fill(); this.text(c, idx.join(','), q.x + 14, q.y + 12, '#000', 10, 'center', true); }
-      }
+      this.text(c, p.name, q.x, q.y - 21, '#fff', 13, 'center', true);
     }
 
-    { const se = G.Trade.season(), w = se.wind ? (se.wind < 0 ? ' ↑남풍' : ' ↓북풍') : ''; this.text(c, `${se.icon} ${se.name}${w}`, W - 10, 23, '#cfe6ff', 11, 'right', true); } // 계절
     // 배
     if (!view.edit) {
       const sp = G.Sim.shipPos(s), q = this.mapXY(sp);
@@ -1168,42 +1136,11 @@ G.Render = {
     }
     c.restore();
 
-    // HUD (화면 좌표)
-    const remain = Math.max(0, E.duration - X.t);
-    c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(8, 8, this.w - 16, 30);
-    c.fillStyle = '#331414'; c.fillRect(14, 14, 120, 10);
-    c.fillStyle = P.hp / P.maxHp > 0.3 ? '#5ad17a' : '#ff6b5a'; c.fillRect(14, 14, 120 * P.hp / P.maxHp, 10);
-    this.text(c, `내구도 ${Math.ceil(P.hp)}/${P.maxHp}`, 14, 31, '#fff', 10, 'left');
-    this.text(c, `⏱ ${Math.ceil(remain)}초 · 위험도 ${X.lv || 1}`, this.w / 2 + 10, 23, '#fff', 13, 'center', true);
-    // 기함 등장 전: 남은 조건(시간 또는 격침 수) / 등장 후: 기함 내구도 막대
-    const flag = X.enemies.find(e => e.kind === 'flagship');
-    if (!X.flagSpawned) this.text(c, `기함 출현까지 ${Math.ceil(Math.max(0, E.flagshipAt - X.t))}초 또는 격침 ${Math.max(0, E.flagshipKills - X.kills)}척`, this.w / 2, 50, 'rgba(255,220,180,.85)', 11, 'center', true);
-    else if (flag) {
-      c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(this.w / 2 - 80, 44, 160, 12);
-      c.fillStyle = '#d24a3a'; c.fillRect(this.w / 2 - 78, 46, 156 * flag.hp / flag.maxHp, 8);
-      this.text(c, '☠ 해적 기함', this.w / 2, 68, '#ffb3a6', 11, 'center', true);
-    }
-    this.text(c, `💰 +${X.loot.gold}  ☠ ${X.kills}`, this.w - 14, 23, '#ffd27a', 12, 'right', true);
-    // 풍향계: 화살표 = 바람이 불어 가는 방향, 아래 = 지금 속도 배율
-    const cx = this.w - 32, cy = 68;
-    c.fillStyle = 'rgba(0,0,0,.45)'; c.beginPath(); c.arc(cx, cy, 20, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 1; c.stroke();
-    this.text(c, '북', cx, cy - 26, 'rgba(255,255,255,.55)', 9);
-    c.save(); c.translate(cx, cy); c.rotate(Wd.ang);
-    c.fillStyle = '#bfe6ff'; c.beginPath(); c.moveTo(14, 0); c.lineTo(-6, -7); c.lineTo(-2, 0); c.lineTo(-6, 7); c.closePath(); c.fill();
-    c.restore();
-    this.text(c, this.windLabel(X), cx, cy + 30, '#bfe6ff', 10, 'center', true);
-    const best = G.Exp.bestMode(X), mode = P.sails ? 'sail' : 'oar';
-    this.text(c, `${P.sails ? '⛵ 돛' : '🚣 노'} ×${P.eff.toFixed(2)}`, cx, cy + 44, mode === best ? '#fff' : '#ffb36b', 11, 'center', true);
-    const se = G.Exp.sailEff(G.Exp.angDiff(P.ang, Wd.ang));
-    if (mode !== best && X.t > 1) this.text(c, P.sails ? '맞바람! 돛을 접고 노로 (노는 선회도 빨라요)' : `바람을 받을 수 있어요: 돛을 펴면 ×${se.toFixed(1)}`, this.w / 2, this.h - 46, '#ffb36b', 12, 'center', true);
     const ban = X.fx.find(fx => fx.type === 'banner');
     if (ban) { // 긴 안내는 화면 폭에 맞춰 글자를 줄임
       c.font = "700 18px system-ui, 'Malgun Gothic', sans-serif"; const bw = c.measureText(ban.text).width;
-      this.text(c, ban.text, this.w / 2, 70, ban.color || '#ff7a66', Math.max(11, Math.min(18, 18 * (this.w - 80) / bw)), 'center', true);
+      this.text(c, ban.text, this.w / 2, 48, ban.color || '#ff7a66', Math.max(11, Math.min(18, 18 * (this.w - 80) / bw)), 'center', true);
     }
-    if (X.t < 4) this.text(c, '드래그로 조타 · 적을 옆구리(현측)에 두면 포격 · 붉은 낙하 원을 피하기', this.w / 2, this.h - 24, '#fff', 11, 'center', true);
-
     this.bubble(c, view.say, 2.6); // 동료 한마디 (main.crewTalk)
 
     this.drawStick(c, view.joy);

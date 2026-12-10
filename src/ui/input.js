@@ -12,16 +12,21 @@ G.Input = {
     this.app = app;
     const pos = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     let down = null; const pts = new Map(); let pinch = 0; // 지도: 손가락들 (끌기·두 손가락 확대)
-    const mapActive = () => !app.s.exp && app.view.scene === 'map';
-    const deckActive = () => !app.s.exp && app.view.scene === 'deck';
+    const mapActive = () => !app.inputBlocked() && !app.s.exp && app.view.scene === 'map';
+    const deckActive = () => !app.inputBlocked() && !app.s.exp && app.view.scene === 'deck';
     const capture = id => {
       try { canvas.setPointerCapture(id); }
       catch (error) { if (error.name !== 'NotFoundError') throw error; }
     };
     this.deckJoy = null;
-    document.getElementById('scene-tabs').addEventListener('click', () => { down = null; this.deckJoy = null; pts.clear(); pinch = 0; });
+    this.clearPointers = () => {
+      down = null;
+      pts.clear();
+      pinch = 0;
+    };
 
     canvas.addEventListener('pointerdown', e => {
+      if (app.inputBlocked()) return;
       e.preventDefault();
       const p = pos(e);
       if (app.s.exp) {
@@ -41,6 +46,7 @@ G.Input = {
     });
     canvas.addEventListener('wheel', e => { if (!mapActive()) return; e.preventDefault(); const p = pos(e); G.Render.zoomAt(p.x, p.y, e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
     canvas.addEventListener('pointermove', e => {
+      if (app.inputBlocked()) { this.reset(); return; }
       if (this.joy && e.pointerId === this.joy.id) {
         const p = pos(e), R = 44;
         this.joy.moved = Math.max(this.joy.moved, Math.hypot(p.x - this.joy.ox, p.y - this.joy.oy));
@@ -87,9 +93,9 @@ G.Input = {
       if (this.joy && e.pointerId === this.joy.id) {
         const j = this.joy;
         this.joy = null;
-        if (e.type === 'pointerup' && app.s.exp === j.exp && e.timeStamp - j.started <= 250 && j.moved <= 12) {
+        if (!app.inputBlocked() && e.type === 'pointerup' && app.s.exp === j.exp && e.timeStamp - j.started <= 250 && j.moved <= 12) {
           const p = pos(e), { width, height } = canvas.getBoundingClientRect();
-          const buttonTop = height - 70; // 화면 하단 버튼 영역 (CSS px)
+          const buttonTop = height;
           if (p.x >= 0 && p.x < width && p.y >= 0 && p.y < buttonTop && j.oy < buttonTop && Math.hypot(p.x - j.ox, p.y - j.oy) <= 12) {
             this.once[p.x < width / 2 ? 'focusL' : 'focusR'] = true;
           }
@@ -111,6 +117,7 @@ G.Input = {
     canvas.addEventListener('contextmenu', e => e.preventDefault());
 
     window.addEventListener('keydown', e => {
+      if (app.inputBlocked() || e.target.closest?.('button, input, select, textarea, summary')) return;
       this.keys[e.code] = true;
       if (deckActive() && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
       if (!app.s.exp) return;
@@ -118,12 +125,19 @@ G.Input = {
       if (e.code === 'KeyE' || e.code === 'KeyQ') this.once.sail = true; // 돛/노 전환
     });
     window.addEventListener('keyup', e => { this.keys[e.code] = false; });
-    window.addEventListener('blur', () => { this.keys = {}; this.joy = null; this.deckJoy = null; });
+    window.addEventListener('blur', () => this.reset());
+  },
+
+  reset() {
+    this.keys = {};
+    this.joy = this.deckJoy = null;
+    for (const key of Object.keys(this.once)) this.once[key] = false;
+    this.clearPointers?.();
   },
 
   readDeck() {
     const app = this.app;
-    if (!app || app.s.exp || app.view.scene !== 'deck') return [0, 0];
+    if (!app || app.inputBlocked() || app.s.exp || app.view.scene !== 'deck') return [0, 0];
     const j = this.deckJoy;
     if (j && j.moved > 12 && Math.hypot(j.dx, j.dy) > 0.15) return [j.dx, j.dy];
     const k = this.keys;

@@ -13,12 +13,14 @@ G.Tavern = {
     let el = document.getElementById('tavern');
     if (!el) {
       el = document.createElement('div'); el.id = 'tavern';
-      el.innerHTML = '<canvas id="tavern-cv"></canvas><div id="tavern-cards"></div><div class="btns" id="tavern-bar"></div>';
+      el.innerHTML = '<header class="screen-header"><h2>주점</h2><button class="btn gray" data-act="tavern-close">뒤로</button></header><canvas id="tavern-cv"></canvas><div id="tavern-cards"></div><div class="btns" id="tavern-bar"></div>';
       document.getElementById('app').appendChild(el);
     }
     el.classList.add('on'); this.on = true; this.el = el; this.cv = el.querySelector('#tavern-cv');
     this.enter(); this.cards();
-    const loop = t => { if (!this.on) return; this.draw(t / 1000); requestAnimationFrame(loop); };
+    el.querySelector('header button').focus({ preventScroll: true });
+    const generation = this.generation = (this.generation || 0) + 1;
+    const loop = t => { if (!this.on || this.generation !== generation) return; this.draw(t / 1000); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   },
   close() { this.on = false; if (this.el) this.el.classList.remove('on'); },
@@ -35,16 +37,16 @@ G.Tavern = {
         <div class="muted">${O.posts.map(p => stat(o, p)).join(' ')} · <b>${bp.name}</b> 적임${cur ? ` (지금 ${cur.name} ${Math.floor(cur.st[bp.stat])})` : ''}</div>
         <div class="btns"><button class="btn gold" data-act="hire" data-arg="${i}" ${s.gold < fee || (s.roster || []).length >= O.rosterMax ? 'disabled' : ''}>고용 ${H.num(fee)}💰</button></div></div>`;
     });
-    this.el.querySelector('#tavern-cards').innerHTML = `<div class="muted" style="text-align:center">내 선원 ${(s.roster || []).length}/${O.rosterMax} · 고용한 선원은 [함대] 탭에서 원하는 직책에 배치해요</div>` + h;
+    H.update('tavern-cards', `<div class="muted" style="text-align:center">내 선원 ${(s.roster || []).length}/${O.rosterMax} · 고용한 선원은 [함대] 탭에서 원하는 직책에 배치해요</div>` + h);
     const left = Math.max(0, Math.ceil(s.tavernIn || 0));
-    this.el.querySelector('#tavern-bar').innerHTML = `<button class="btn gold" data-act="reroll" ${s.gold < cost ? 'disabled' : ''}>🎲 다시 둘러보기 ${H.num(cost)}💰</button><button class="btn gray" data-act="tavern-close">나가기</button>
-      <div class="muted" style="width:100%;text-align:center">${H.fmtTime(left)} 뒤 새 손님 (무료) · 명인 ★★★ 4% · 숙련 ★★ 24%</div>`;
+    H.update('tavern-bar', `<button class="btn gold" data-act="reroll" ${s.gold < cost ? 'disabled' : ''}>🎲 다시 둘러보기 ${H.num(cost)}💰</button>
+      <div class="muted" style="width:100%;text-align:center">${H.fmtTime(left)} 뒤 새 손님 (무료) · 명인 ★★★ 4% · 숙련 ★★ 24%</div>`);
   },
 
   // 주점 배경 + 손님들: 쿼터뷰(아이소메트릭) 방. 바닥 타일 N×N, 뒤 두 벽, 바 카운터·술통·탁자, 손님은 왼쪽 문으로 들어와 바 앞에 섬
   draw(t) {
     const cv = this.cv, W = cv.clientWidth, Hh = cv.clientHeight, PX = this.PX === 1 ? 1 / Math.min(2, window.devicePixelRatio || 1) : this.PX; // 도트 느낌: PX분의 1 해상도로 그려 크게 늘림 (CSS pixelated)
-    if (cv.width !== Math.round(W / PX)) { cv.width = Math.round(W / PX); cv.height = Math.round(Hh / PX); }
+    if (cv.width !== Math.round(W / PX) || cv.height !== Math.round(Hh / PX)) { cv.width = Math.round(W / PX); cv.height = Math.round(Hh / PX); }
     const c = cv.getContext('2d'); c.setTransform(1 / PX, 0, 0, 1 / PX, 0, 0); c.imageSmoothingEnabled = this.PX === 1;
     const N = 6, a = Math.min(W / (2 * N + 1), (Hh * 0.72) / (N + 2.4)), cx = W / 2, top = Hh - N * a - a * 0.4;
     const P = (i, j, z) => [cx + (i - j) * a, top + (i + j) * a / 2 - (z || 0) * a];

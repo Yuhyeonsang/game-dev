@@ -29,16 +29,16 @@ G.App = {
   s: null,
   view: {
     scene: 'sail', offline: null, tab: 'voyage', selected: null, edit: null, fx: [], joy: null, expLv: {},
-    get sheetOpen() { return G.App.s?.settings?.sheetOpen !== false; },
-    set sheetOpen(open) { G.App.s.settings.sheetOpen = open; },
+    panel: null, layers: [], market: null,
+    get sheetOpen() { return !!this.panel; },
+    get tab() { return this.panel; },
   },
 
   boot() {
     const now = Date.now();
     const main = G.Storage.load(), bak = G.Storage.loadBackup();
     this.s = (main && G.State.deserialize(main)) || (bak && G.State.deserialize(bak)) || G.State.create(now);
-    this.view.scene = this.s.settings.scene;
-    if (this.s.settings.manual && !main && !bak) this.view.sheetOpen = false;
+    this.view.scene = 'sail';
     if (G.Art) G.Art.load();
     G.Render.setup(document.getElementById('cv'));
     G.Input.init(document.getElementById('cv'), this);
@@ -49,6 +49,7 @@ G.App = {
     new ResizeObserver(() => G.Render.resize()).observe(document.getElementById('stage'));
 
     this.grantOffline(G.Sim.elapsed(this.s, now));
+    if (this.s.exp) this.act('pause');
     // 업데이트 소식: 전에 하던 저장에만 한 번 (새 게임은 첫 원정 안내가 있음)
     const N = G.DATA.notes;
     if ((this.s.notesSeen || 0) < N.ver) {
@@ -89,29 +90,112 @@ G.App = {
     const v = this.view, s = this.s;
     if (document.getElementById('modal').classList.contains('on')) { this.act('modal-close'); return true; }
     if (s.exp) { this.act('pause'); return true; }
-    if (v.market) { this.act('market-close'); return true; }
-    if (s.settings.manual && v.scene === 'map') { this.act('map-back'); return true; }
+    if (v.market?.good) { this.act('market-order-close'); return true; }
+    if (G.Tavern.on || v.market || v.panel) { this.closeLayer(); return true; }
     if (v.edit) { this.act('route-cancel'); return true; }
-    if (v.sheetOpen) { this.act('sheet-close'); return true; }
-    return false; // 닫을 게 없음
+    if (v.scene === 'map' && v.selected) { v.selected = null; G.Hud.slow(s, v); return true; }
+    if (v.scene !== 'sail') { this.act('scene', v.scene === 'map' ? v.mapFrom || 'sail' : 'sail'); return true; }
+    return false;
   },
 
-  retired(list) { if (list && list.length) G.Hud.toast(list.map(r => r.post ? `${G.Officer.post(r.post).icon} ${r.name}(${r.age}세)이(가) 은퇴했어요. 새 ${G.Officer.post(r.post).name}을(를) 배치하세요` : `${r.name}(${r.age}세)이(가) 은퇴했어요`).join(' / ')); },
+  inputBlocked() {
+    return !!(this.view.panel || this.view.market || this.view.paused || G.Tavern.on ||
+      G.Hud.$('modal').classList.contains('on'));
+  },
 
-  save(force) { this.s.savedAt = this.hiddenAt ?? Date.now(); G.Storage.save(G.State.serialize(this.s)); if (G.Cloud) G.Cloud.push(this.s, force); },
+  rememberLayer() {
+    const v = this.view;
+    v.layers.push({ panel: v.panel, focus: G.Hud.trigger || document.activeElement,
+      opener: v.opener, scroll: G.Hud.$('sheet-body').scrollTop });
+    v.panel = null;
+  },
 
-  // 클라우드 로그인될 때: 클라우드 저장이 이 기기보다 1분 넘게 최근이면 불러올지 묻고, 아니면 이 기기 저장을 올림
-  async onCloudUser() {
+  closeLayer() {
+    const v = this.view;
+    const opener = v.opener;
+    if (G.Tavern.on) G.Tavern.close();
+    v.market = null;
+    v.panel = null;
+    const previous = v.layers.pop();
+    if (previous) { v.panel = previous.panel; v.opener = previous.opener; }
+    G.Hud.slow(this.s, v);
+    if (previous) G.Hud.$('sheet-body').scrollTop = previous.scroll;
+    G.Hud.restoreFocus(previous?.focus || opener);
+  },
+
+  showPanel(panel) {
+    const v = this.view, H = G.Hud;
+    if (this.s.exp || !H.panelTitles[panel]) return;
+    if (v.panel === panel) { this.closeLayer(); return; }
+    if (H.fullPanels.has(panel)) this.rememberLayer();
+    const trigger = H.trigger || document.activeElement;
+    if (trigger && !H.$('sheet').contains(trigger)) v.opener = trigger;
+    v.panel = panel;
+    G.Input.reset();
+    if (panel === 'news') v.newsRead = this.s.news;
+    if (panel === 'alerts') {
+      v.offlineRead = v.offline;
+      v.fleetRead = v.fleetReport;
+      v.eventsRead = v.events?.length || 0;
+    }
+    H.slow(this.s, v);
+    H.$('sheet-body').scrollTop = 0;
+    H.$('sheet-close').focus({ preventScroll: true });
+  },
+
+  clearLayers() {
+    this.view.panel = this.view.market = null;
+    this.view.layers.length = 0;
+    if (G.Tavern.on) G.Tavern.close();
+  },
+
+  report(message) {
+    const v = this.view;
+    v.events ||= [];
+    v.events.push(message);
+    if (v.events.length > 8) { v.events.shift(); v.eventsRead = Math.max(0, (v.eventsRead || 0) - 1); }
+    G.Hud.toast(message);
+  },
+
+  retired(list) {
+    if (!list?.length) return;
+    const messages = list.map(r => r.post
+      ? `${r.name}(${r.age}세) 은퇴 · ${G.Officer.post(r.post).name} 직책이 비었어요`
+      : `${r.name}(${r.age}세) 은퇴`);
+    this.view.retirements = [...(this.view.retirements || []), ...messages].slice(-8);
+    for (const message of messages) this.report(message);
+  },
+
+  save(force) {
+    this.s.savedAt = this.hiddenAt ?? Date.now();
+    G.Storage.save(G.State.serialize(this.s));
+    if (G.Cloud && !this.view.cloudCandidate) G.Cloud.push(this.s, force);
+  },
+
+  async onCloudUser(review = false) {
+    const user = G.Cloud.user;
     const c = await G.Cloud.pull();
-    if (c && c.save && (c.savedAt || 0) > (this.s.savedAt || 0) + 60e3) {
-      const t = G.State.deserialize(c.save);
-      if (t) {
-        G.Hud.modal(`<h2>☁ 클라우드 저장</h2><p>다른 기기(또는 계정)에 더 최근 저장이 있어요.</p><p class="muted">클라우드: 금화 ${G.Hud.num(t.gold)} · ${new Date(c.savedAt).toLocaleString()}<br>이 기기: 금화 ${G.Hud.num(this.s.gold)} · ${new Date(this.s.savedAt).toLocaleString()}</p>
-          <div class="btns" style="justify-content:center"><button class="btn gold" data-act="cloud-load">클라우드 불러오기</button></div>`, '이 기기 유지');
+    if (user !== G.Cloud.user) return;
+    if (c?.save && (review || (c.savedAt || 0) > (this.s.savedAt || 0) + 60e3)) {
+      const state = G.State.deserialize(c.save);
+      if (state) {
+        this.view.cloudCandidate = { user, state, savedAt: c.savedAt, review };
+        this.offerCloudLoad();
         return;
       }
     }
-    G.Cloud.push(this.s, true);
+    if (review) G.Hud.toast('불러올 클라우드 저장이 없어요');
+    else G.Cloud.push(this.s, true);
+  },
+
+  offerCloudLoad() {
+    const H = G.Hud, candidate = this.view.cloudCandidate;
+    if (!candidate || this.s.exp || H.$('modal').classList.contains('on')) return;
+    if (candidate.user !== G.Cloud.user) { this.view.cloudCandidate = null; return; }
+    const { state, savedAt } = candidate;
+    H.modal(`<h2>클라우드 저장 불러오기</h2><p>이 기기의 진행 상황을 선택한 클라우드 저장으로 교체할까요?</p>
+      <p class="muted">클라우드: 금화 ${H.num(state.gold)} · ${new Date(savedAt).toLocaleString()}<br>이 기기: 금화 ${H.num(this.s.gold)} · ${new Date(this.s.savedAt).toLocaleString()}</p>
+      <button class="btn gold" data-act="cloud-load">클라우드 불러오기</button>`, '이 기기 유지');
   },
 
   grantOffline(sec) {
@@ -125,23 +209,13 @@ G.App = {
       if (r) this.save();
       return r;
     }
-    this.view.offline = r || null;
-    if (r && this.s.exp) this.view.reopenPause = true; // 원정 중이었으면 보상 창을 닫은 뒤 멈춤 창으로
-    if (r) G.Hud.modal(`<h2>⛵ 근해 방치 보상</h2><p>자리를 비운 ${G.Hud.fmtTime(r.sec)} 동안${r.capped ? ` (최대 ${G.BAL.offline.maxHours}시간)` : ''}</p>
-      <p style="font-size:18px">💰 +${r.gold.toLocaleString()} &nbsp; 📦 +${r.supplies}</p>
-      <p class="muted">${r.route.map(id => G.DATA.portById[id].name).join(' → ')} 항로를 약 ${r.loops.toLocaleString()}바퀴 돌며 ${this.offlineGoods(r.route)}을(를) 실어 날랐어요</p>
-      <p class="muted">오프라인 효율: 금화 ${Math.round(G.BAL.offline.efficiency * 100)}% · 물자 ${Math.round(G.BAL.offline.suppliesEff * 100)}% · 최대 ${G.BAL.offline.maxHours}시간</p>`);
+    if (r) {
+      this.view.offline = r;
+      this.save();
+    }
     return r;
   },
-  // 오프라인 요약용: 항로에서 실어 나르는 품목 이름들
-  offlineGoods(route) {
-    const set = [];
-    for (let i = 0; i < route.length; i++) {
-      const b = G.Trade.bestGood(route[i], route[(i + 1) % route.length]);
-      if (b && !set.includes(b.good)) set.push(b.good);
-    }
-    return set.map(id => G.DATA.goodById[id].icon + G.DATA.goodById[id].name).join('·') || '화물';
-  },
+
   resume(sec) {
     if (this.s.settings.manual || sec >= G.BAL.offline.minSec) this.grantOffline(sec);
     else if (sec > 0) {
@@ -195,7 +269,7 @@ G.App = {
     view.fx = view.fx.filter(f => f.t < f.life);
     if (view.fx.length > 12) view.fx.splice(0, view.fx.length - 12); // 화면 혼잡 방지: 떠오르는 글자는 최근 12개만 (예: 오프라인 복귀 직후)
 
-    if (s.exp && !view.paused) {
+    if (s.exp && !this.inputBlocked()) {
       let sdt = dt; if (s.exp.slowmo > 0) { s.exp.slowmo -= dt; sdt = dt * 0.3; } // 기함 격침 슬로모션
       G.Exp.step(s, sdt, G.Input.read());
       if (s.exp.hurt !== view.hurt) { // 피격 진동 (지원하는 폰만)
@@ -262,7 +336,7 @@ G.App = {
 
   onMapTap(x, y) {
     const v = this.view;
-    if (this.s.exp || v.scene !== 'map') return;
+    if (this.inputBlocked() || this.s.exp || v.scene !== 'map') return;
     if (v.flot && !v.edit) { // 떠다니는 화물 줍기
       const q = G.Render.mapXY(v.flot);
       if (Math.hypot(q.x - x, q.y - y) < 30) {
@@ -274,21 +348,15 @@ G.App = {
       }
     }
     const hit = G.Render.hitNode(x, y);
-    if (v.edit) {
-      if (hit && hit.kind === 'port' && !G.Routes.isOpen(hit.id)) { G.Hud.toast('아직 열리지 않은 항구예요'); return; }
-      if (hit && hit.kind === 'port' && v.edit[v.edit.length - 1] !== hit.id) v.edit.push(hit.id);
-      return;
-    }
-    if (!hit) { v.selected = null; return; }
+    if (!hit) { v.selected = null; G.Hud.slow(this.s, v); return; }
     v.selected = hit.id;
-    if (this.s.settings.manual && hit.kind === 'port') {
-      G.Hud.slow(this.s, v);
+    if (hit.kind !== 'port') {
+      if (!v.edit) this.showPanel('expedition');
       return;
     }
-    if (this.s.settings.manual) this.act('scene', 'sail');
-    v.tab = 'voyage'; v.sheetOpen = true;
+    if (v.edit && G.Routes.isOpen(hit.id) && v.edit.at(-1) !== hit.id) v.edit.push(hit.id);
     G.Hud.slow(this.s, v);
-    G.Hud.$('sheet-body').scrollTop = 0;
+    G.MarketUI.revealPort(v);
   },
 
   inspectionNotice(event) {
@@ -296,7 +364,7 @@ G.App = {
   },
 
   pirateNotice(event) {
-    G.Hud.toast(G.Hud.pirateText(event));
+    this.report(G.Hud.pirateText(event));
   },
 
   endExpedition(how) {
@@ -309,8 +377,8 @@ G.App = {
         G.Hud.toast(`☠ 해적 소탕 — 다음 ${G.BAL.pirate.clearDepartures}회 출항 위협도 감소`);
       } else this.pirateNotice(G.Sim.passPirate(s));
     }
-    this.view.hurt = null;
-    this.view.joy = G.Input.joy = null;
+    this.view.hurt = this.view.joy = null;
+    G.Input.reset();
     G.Sfx.play(r.result === 'clear' ? 'win' : r.result === 'fail' ? 'lose' : 'tap');
     const title = { clear: `🏆 위험도 ${r.lv} 원정 성공!`, escape: '⛵ 탈출', fail: '💥 침몰… 원정 실패', retreat: '⚓ 귀환' }[r.result];
     const note = { clear: '해적 기함 격침!', escape: '기함을 놓쳤지만 노획물은 모두 챙겼습니다. 기함을 격침해야 완료 보너스와 다음 위험도가 열려요', fail: `노획물의 ${Math.round(G.BAL.exp.failKeep * 100)}%만 건졌습니다. 전투력 ${G.State.power(this.s).toLocaleString()} / 권장 ${G.Exp.recPower(r.lv).toLocaleString()} — 대포·선체 강화나 주점에서 선원을 더 고용한 뒤 다시 도전하세요`, retreat: '노획물을 모두 가지고 돌아왔습니다' }[r.result];
@@ -322,6 +390,7 @@ G.App = {
     const nextLv = r.unlocked || r.lv;
     html += `<div class="btns" style="justify-content:center"><button class="btn red" data-act="exp-again" data-arg="${r.zone}:${nextLv}" style="min-width:150px">☠ 위험도 ${nextLv} ${r.unlocked ? '도전' : '다시'}</button></div>`;
     G.Hud.modal(html, '항구로');
+    this.view.battleReturned = true;
     this.save();
   },
 
@@ -352,65 +421,39 @@ G.App = {
       case 'map-back':
         this.act('scene', v.mapFrom || 'sail');
         return;
-      case 'tab':
-        if (s.exp) return;
-        if (v.tab === arg) v.sheetOpen = !v.sheetOpen; else { v.tab = arg; v.sheetOpen = true; }
-        this.save();
-        break;
-      case 'sheet-open':
-      case 'sheet-close': {
-        const open = a === 'sheet-open';
-        if (s.exp || v.sheetOpen === open) return;
-        const from = H.$(open ? 'sheet-open' : 'sheet-handle');
-        const to = H.$(open ? 'sheet-handle' : 'sheet-open');
-        const moveFocus = document.activeElement === from;
-        v.sheetOpen = open;
-        H.slow(s, v);
-        if (moveFocus) to.focus({ preventScroll: true });
-        this.save();
+      case 'panel':
+        if (arg === 'context' && ['port', 'info'].includes(v.panel)) this.closeLayer();
+        else this.showPanel(arg === 'context' ? s.settings.manual && s.voyage.docked ? 'port' : 'info' : arg);
         return;
-      }
+      case 'tab':
       case 'deck-tab':
-        if (s.exp || v.scene !== 'deck' || (arg !== 'crew' && arg !== 'ship')) return;
-        v.tab = arg; v.sheetOpen = true;
-        H.$('sheet-body').scrollTop = 0;
-        this.save();
-        break;
+        this.showPanel(arg === 'voyage' ? 'expedition' : arg);
+        return;
+      case 'sheet-open': this.showPanel('info'); return;
+      case 'sheet-close': this.closeLayer(); return;
       case 'scene':
         if (s.exp || (arg !== 'sail' && arg !== 'map' && arg !== 'deck')) return;
         if (arg === 'map' && v.scene !== 'map') v.mapFrom = v.scene;
-        if (arg === 'map' && !v.mapVisited) {
-          v.mapVisited = true;
-          v.zoomHintUntil = performance.now() + 1800;
-        }
-        v.market = null;
+        this.clearLayers();
+        G.Input.reset();
         if (arg === 'deck') {
-          if (v.scene !== 'deck') G.Deck.enter();
+          if (!G.Deck.player) G.Deck.enter();
           v.edit = null;
         } else {
           s.settings.scene = arg;
           this.save();
         }
         v.scene = arg;
+        if (arg === 'map') { H.slow(s, v); G.MarketUI.revealPort(v); }
         break;
-      case 'voyage-card': {
-        if (s.exp || (arg !== 'news' && arg !== 'pirate')) return;
-        if (s.settings.manual && v.scene === 'map') this.act('scene', 'sail');
-        v.tab = 'voyage'; v.sheetOpen = true;
-        H.slow(s, v);
-        const card = H.$(`voyage-${arg}`);
-        if (card) card.scrollIntoView({ block: 'start', inline: 'nearest' });
-        return;
-      }
+      case 'voyage-card': this.showPanel(arg); return;
       case 'route-edit':
-        if (s.settings.manual) { this.act('scene', 'map'); return; }
-        v.scene = 'map'; v.edit = []; v.selected = null;
-        v.tab = 'voyage'; v.sheetOpen = true;
-        H.$('sheet-body').scrollTop = 0;
+        this.act('scene', 'map');
+        if (!s.settings.manual) { v.edit = []; v.selected = null; }
         break;
-      case 'route-undo': v.edit.pop(); break;
+      case 'route-undo': if (v.edit) v.edit.pop(); break;
       case 'route-best': v.edit = G.Trade.bestRoute(s).slice(); H.toast('지금 함선·선원 기준 예상 수익이 가장 큰 항로예요'); break;
-      case 'route-cancel': v.edit = null; break;
+      case 'route-cancel': v.edit = null; v.selected = null; break;
       case 'route-news': {
         const n = s.news;
         if (n && n.left > 0 && G.Sim.setDetour(s, n.port)) {
@@ -425,22 +468,63 @@ G.App = {
       case 'hire': { const o = s.tavern[+arg]; const r = G.Officer.hire(s, +arg); res(r); if (r.ok) { G.Sfx.play('up'); H.toast(`${o.name}을(를) 고용했어요 (−${H.num(r.fee)}💰). [함대] 탭에서 직책에 배치하세요`); } break; }
       case 'assign': { const [i, post] = String(arg).split(':'); const o = s.roster[+i]; const r = G.Officer.assign(s, +i, post); res(r); if (r.ok) H.toast(`${G.Officer.post(post).icon} ${o.name}을(를) ${G.Officer.post(post).name}로 배치했어요`); break; }
       case 'unassign': res(G.Officer.unassign(s, arg)); break;
-      case 'dismiss': { const o = s.roster[+arg]; if (o && window.confirm(`${o.name}을(를) 내보낼까요? (되돌릴 수 없음)`)) { G.Officer.dismiss(s, +arg); H.toast(`${o.name}이(가) 배를 떠났어요`); this.save(); } break; }
+      case 'dismiss': {
+        const o = s.roster[+arg];
+        if (o) {
+          v.dismissTarget = o;
+          H.modal(`<h2>동료 해임</h2><p>${H.esc(o.name)}을(를) 해임할까요?</p>
+            <button class="btn red" data-act="dismiss-yes">해임</button>`, '취소');
+        }
+        break;
+      }
+      case 'dismiss-yes': {
+        const i = s.roster.indexOf(v.dismissTarget);
+        v.dismissTarget = null;
+        H.closeModal();
+        if (i >= 0) { G.Officer.dismiss(s, i); this.save(); H.toast('동료를 해임했어요'); }
+        break;
+      }
       case 'fire': res(G.Officer.unassign(s, arg)); break;
       case 'rank-open': H.rankModal(s, arg === 'battle' ? 'battle' : 'trade'); break;
-      case 'nick': { const v = window.prompt('랭킹에 보일 이름 (1~12자)', s.nick || G.Cloud.nick(s)); if (v != null) { const n = v.replace(/s+/g, ' ').trim().slice(0, 12); s.nick = n; this.save(true); H.toast(n ? `이름을 "${n}"(으)로 바꿨어요` : '기본 이름으로 돌렸어요'); } break; }
-      case 'tavern': G.Tavern.open(this); break;
-      case 'tavern-close': G.Tavern.close(); break;
+      case 'nick': { const v = window.prompt('랭킹에 보일 이름 (1~12자)', s.nick || G.Cloud.nick(s)); if (v != null) { const n = v.replace(/\s+/g, ' ').trim().slice(0, 12); s.nick = n; this.save(true); H.toast(n ? `이름을 "${n}"(으)로 바꿨어요` : '기본 이름으로 돌렸어요'); } break; }
+      case 'tavern':
+        if (s.quest >= G.BAL.officer.afterQuest && !s.exp) { this.rememberLayer(); G.Tavern.open(this); }
+        break;
+      case 'tavern-close': this.closeLayer(); return;
       case 'reroll': { const r = G.Officer.reroll(s); res(r); if (r.ok) { G.Sfx.play('up'); G.Tavern.enter(); } break; }
-      case 'cloud-load': { const c = G.Cloud.lastPull, t = c && G.State.deserialize(c.save); H.closeModal(); if (t) { this.s = t; v.fleetReport = null; v.scene = t.settings.scene; v.edit = null; v.market = null; G.Storage.save(G.State.serialize(t)); this.grantOffline(G.Sim.elapsed(t, Date.now())); H.toast('클라우드 저장을 불러왔어요'); } break; }
-      case 'cloud-push': G.Cloud.push(s, true).then(ok => H.toast(ok ? '클라우드에 저장했어요' : '클라우드 저장 실패: ' + (G.Cloud.err || '연결 안 됨'))); break;
+      case 'cloud-load': {
+        const candidate = v.cloudCandidate;
+        v.cloudCandidate = null;
+        H.closeModal();
+        if (candidate && candidate.user === G.Cloud.user) {
+          const modeChanged = this.s.settings.manual !== candidate.state.settings.manual;
+          this.s = candidate.state;
+          if (modeChanged) { this.clearLayers(); v.scene = 'sail'; v.edit = v.selected = null; }
+          v.fleetReport = null;
+          v.events = []; v.retirements = []; v.eventsRead = 0;
+          G.Sfx.on = this.s.settings.sound !== false;
+          this.grantOffline(G.Sim.elapsed(this.s, Date.now()));
+          this.save();
+          H.toast('클라우드 저장을 불러왔어요');
+        }
+        break;
+      }
+      case 'cloud-push': if (v.cloudCandidate) { this.offerCloudLoad(); break; } G.Cloud.push(s, true).then(ok => H.toast(ok ? '클라우드에 저장했어요' : '클라우드 저장 실패: ' + (G.Cloud.err || '연결 안 됨'))); break;
       case 'cloud-google': G.Cloud.linkGoogle().then(r => H.toast(r.ok ? (r.switched ? '그 구글 계정으로 들어갔어요' : '구글 계정을 연결했어요. 다른 기기에서도 이어서 할 수 있어요') : '연결 실패: ' + r.reason)); break;
-      case 'contract-take': { const r = G.Trade.contractTake(s, +arg); res(r); if (r.ok) { G.Sfx.play('up'); if (s.settings.manual) { this.act('contract-route'); break; } const R = G.Trade.contractRoute(s); if (R && R.join() !== s.voyage.route.join()) { v.scene = 'map'; v.edit = R; H.toast('계약을 이루는 항로를 편집란에 넣었어요. 저장하면 출항해요'); } else H.toast('지금 항로로 배달할 수 있어요'); this.save(); } break; }
-      case 'contract-route': { if (s.settings.manual && s.contract) { v.selected = s.contract.port; this.act('scene', 'map'); break; } const R = G.Trade.contractRoute(s); if (R) { v.scene = 'map'; v.edit = R; v.tab = 'voyage'; v.sheetOpen = true; } break; }
-      case 'contract-drop': G.Trade.contractDrop(s); H.toast('계약을 포기했어요'); this.save(); break;
+      case 'contract-take': {
+        const contract = s.contracts[+arg];
+        if (!contract || contract.left <= 0 || (H.trigger && H.trigger.dataset.offer !== H.contractKey(contract))) {
+          H.toast('계약 목록이 바뀌었어요. 게시판을 다시 확인하세요');
+          break;
+        }
+        const r = G.Trade.contractTake(s, +arg); res(r); if (r.ok) { G.Sfx.play('up'); if (s.settings.manual) { this.act('contract-route'); break; } const R = G.Trade.contractRoute(s); if (R && R.join() !== s.voyage.route.join()) { this.act('scene', 'map'); v.edit = R; H.toast('계약을 이루는 항로를 편집란에 넣었어요. 저장하면 출항해요'); } else H.toast('지금 항로로 배달할 수 있어요'); this.save(); } break; }
+      case 'contract-route': { if (s.settings.manual && s.contract) { v.selected = s.contract.port; this.act('scene', 'map'); break; } const R = G.Trade.contractRoute(s); if (R) { this.act('scene', 'map'); v.edit = R; } break; }
+      case 'contract-drop':
+        if (s.contract?.left > 0) { G.Trade.contractDrop(s); H.toast('계약을 포기했어요'); this.save(); }
+        break;
       case 'route-save':
         if (s.voyage.pirate || s.voyage.pirateDelay > 0) { H.toast('해적 조우 처리가 끝난 뒤 항로를 바꿀 수 있어요'); break; }
-        if (G.Sim.setRoute(s, v.edit)) { v.edit = null; H.toast('새 항로로 출항합니다'); this.save(); }
+        if (v.edit && G.Sim.setRoute(s, v.edit)) { v.edit = null; H.toast('새 항로로 출항합니다'); this.save(); }
         else H.toast('항구를 2곳 이상, 같은 항구가 연달아 오지 않게');
         break;
       case 'exp-lv': { // 위험도 고르기 (arg = 'zone:±1')
@@ -467,13 +551,14 @@ G.App = {
         if (s.settings.pirateMode === 'auto' && s.voyage.pirate && !s.voyage.pirate.fighting) this.pirateNotice(G.Sim.passPirate(s));
         this.save();
         break;
-      case 'exp-again': H.closeModal(); v.paused = false; this.act('exp-start', arg); return;
+      case 'exp-again': H.closeModal(); v.paused = false; v.battleReturned = false; this.act('exp-start', arg); return;
       case 'exp-start': {
         if (s.exp) break;
         const [z, lv] = arg.split(':');
-        v.edit = null; v.selected = null; G.Input.joy = null;
+        v.edit = null; G.Input.reset();
         const firstTime = !s.stats.expeditions;
         G.Exp.start(s, z, Number(lv));
+        if (s.exp) { this.clearLayers(); G.Input.reset(); this.save(); }
         if (firstTime && s.exp) { // 첫 원정: 멈춘 상태로 조작 안내 3가지
           v.paused = true;
           H.modal(`<h2>☠ 첫 원정 안내</h2>
@@ -487,7 +572,8 @@ G.App = {
       }
       case 'pause': // 원정 멈춤 창: 계속 / 귀환
         if (!s.exp || v.paused) break;
-        v.paused = true; G.Input.joy = null;
+        if (H.$('modal').classList.contains('on')) { v.paused = true; v.reopenPause = true; break; }
+        v.paused = true; G.Input.reset();
         H.modal(`<h2>⏸ 원정 멈춤</h2><p class="muted">귀환하면 지금까지의 노획물(💰 ${s.exp.loot.gold} · 📦 ${s.exp.loot.supplies})만 가지고 돌아갑니다. 완료 보너스·다음 위험도는 기함을 격침해야 얻어요.</p>
           <div class="btns" style="justify-content:center"><button class="btn red" data-act="retreat" style="min-width:110px">⚓ 귀환</button></div>`, '▶ 계속');
         break;
@@ -508,7 +594,7 @@ G.App = {
           <div class="btns" style="justify-content:center"><button class="btn red" data-act="reset-yes">지우고 새로 시작</button></div>`, '취소');
         break;
       case 'reset-yes':
-        H.closeModal(); this.s = G.State.create(Date.now()); v.scene = this.s.settings.scene; v.offline = null; v.fleetReport = null; v.edit = null; v.expLv = {}; v.tab = 'voyage'; v.sheetOpen = true;
+        H.closeModal(); this.s = G.State.create(Date.now()); v.scene = 'sail'; v.offline = null; v.fleetReport = null; v.edit = null; v.expLv = {}; this.clearLayers(); G.Render.cam = null; G.Deck.enter(); v.selected = null; v.events = []; v.retirements = []; v.eventsRead = 0; v.paused = false; G.Sfx.on = true;
         this.save(); H.toast('새 항해를 시작합니다');
         break;
       case 'sound': s.settings = s.settings || {}; s.settings.sound = s.settings.sound === false; G.Sfx.on = s.settings.sound; this.save(); break;
@@ -516,26 +602,47 @@ G.App = {
       case 'quiet': s.settings = s.settings || {}; s.settings.quiet = !s.settings.quiet; if (s.settings.quiet) v.flot = null; this.save(); break;
       case 'auto-sail': s.settings = s.settings || {}; s.settings.autoSail = !s.settings.autoSail; this.save(); break;
       case 'modal-close':
-        H.closeModal(); v.paused = false; this.last = performance.now();
-        if (v.queue && v.queue.length) { H.modal(v.queue.shift(), '좋아요'); break; } // 밀린 창 (예: 오프라인 보상 뒤 새 소식)
-        if (v.reopenPause) { v.reopenPause = false; this.act('pause'); }
-        break;
-      case 'goal': { // 다음 목표 줄: 달성했으면 보상, 아니면 해당 탭 열기
-        if (s.exp) return;
-        const c = G.Quest.current(s);
-        if (!c) break;
-        if (c.ready) { const r = G.Quest.claim(s); if (r.ok) { G.Sfx.play('up'); H.toast(`목표 달성 보상 +${r.reward.gold}💰 +${r.reward.supplies}📦`); this.save(); } }
-        else if (c.tab === 'map') this.act('scene', 'map');
-        else if (c.tab) {
-          if (s.settings.manual && v.scene === 'map') this.act('scene', 'sail');
-          v.tab = c.tab; v.sheetOpen = true; v.edit = null;
+        if (v.market) v.market.pending = null;
+        if (H.$('modal-box').querySelector('[data-act="cloud-load"]')) {
+          const candidate = v.cloudCandidate;
+          v.cloudCandidate = null;
+          if (candidate && !candidate.review) this.save(true);
         }
-        else { v.scene = 'map'; v.sheetOpen = false; v.edit = null; if (!v.flot) v.flotIn = Math.min(v.flotIn == null ? 3 : v.flotIn, 3); } // 지도 목표: 시트를 닫고 상자를 곧 띄움
+        H.closeModal();
+        if (v.battleReturned) {
+          v.battleReturned = false;
+          H.restoreFocus(H.$('tabs').querySelector('[data-arg="more"]'));
+        }
+        v.paused = !!v.reopenPause; this.last = performance.now();
+        if (v.queue && v.queue.length) { H.modal(v.queue.shift(), '좋아요'); break; } // 밀린 창 (예: 오프라인 보상 뒤 새 소식)
+        if (v.reopenPause) { v.reopenPause = false; v.paused = false; this.act('pause'); }
+        this.offerCloudLoad();
+        if (s.exp && !this.inputBlocked()) H.$('cv').focus({ preventScroll: true });
+        break;
+      case 'save-now':
+        this.save(true);
+        H.toast('이 기기에 저장했어요');
+        break;
+      case 'cloud-review':
+        this.onCloudUser(true);
+        break;
+      case 'goal': this.showPanel('goal'); return;
+      case 'goal-claim': {
+        const r = G.Quest.claim(s);
+        if (r.ok) { G.Sfx.play('up'); H.toast(`목표 보상 +${r.reward.gold}💰 +${r.reward.supplies}📦`); this.save(); }
+        break;
+      }
+      case 'goal-go': {
+        const c = G.Quest.current(s);
+        if (!c || c.ready) break;
+        if (G.Quest.list[c.i]?.id === 'route' && !s.settings.manual) { this.act('route-edit'); return; }
+        if (c.tab && c.tab !== 'map') { this.showPanel(c.tab === 'voyage' ? 'expedition' : c.tab); return; }
+        this.act('scene', 'map');
+        if (!c.tab && !v.flot) v.flotIn = Math.min(v.flotIn ?? 3, 3);
         break;
       }
     }
     H.slow(this.s, v);
-    if (G.Tavern && G.Tavern.on) G.Tavern.cards();
   },
 };
 

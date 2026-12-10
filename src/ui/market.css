@@ -1,6 +1,6 @@
 #app [hidden] { display: none; }
-#trade-panel, #trade-map, #trade-actions, #trade-guide { font-size: 13px; }
-#trade-panel button, #trade-map button, #trade-actions button, #trade-guide button {
+#trade-panel, #trade-map, #trade-guide { font-size: 13px; }
+#trade-panel button, #trade-map button, #trade-guide button {
   min-width: 44px;
   min-height: 44px;
   padding-inline: 10px;
@@ -14,7 +14,7 @@
   flex-direction: column;
   background: #0b2238;
 }
-#trade-header, #trade-tabs, .trade-controls, #trade-actions, #trade-guide {
+#trade-header, #trade-tabs, .trade-controls, #trade-guide {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -23,7 +23,7 @@
 #trade-header { background: #081a2b; }
 #trade-header div, #trade-guide span { flex: 1; }
 #trade-header h2 { margin: 0; font-size: 19px; }
-#trade-tabs button, .trade-confirm button, #trade-actions button { flex: 1; }
+#trade-tabs button, .trade-confirm button button { flex: 1; }
 #trade-list, .trade-map-detail, #trade-order-detail { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 #trade-list { flex: 1; min-height: 0; padding: 0 12px; }
 .trade-row {
@@ -55,7 +55,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 12px max(10px, env(safe-area-inset-bottom));
+  padding: 8px 12px;
   background: #143552;
   border-top: 1px solid #52718a;
 }
@@ -65,14 +65,11 @@
 .trade-qty output { min-width: 26px; text-align: center; font-weight: 700; }
 .trade-message:empty, .trade-totals:empty { display: none; }
 .trade-message { color: #ffe3a8; }
-#trade-panel .trade-confirm button, #trade-actions button { min-height: 48px; font-size: 15px; }
+#trade-panel .trade-confirm button button { min-height: 48px; font-size: 15px; }
 #trade-actions, #trade-map { padding: 8px 12px; background: #081a2b; }
 #trade-map { display: grid; gap: 8px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 .map-tools { justify-content: flex-end; }
 .trade-map-detail { max-height: 22vh; padding: 6px 8px; border-radius: 8px; background: #143552; }
-#app.trade-map-open #sheet, #app.trade-map-open #tabs, #app.trade-map-open #sheet-open { display: none; }
-#app.trade-map-open #voyage-status { order: 0; }
-#app.trade-map-open #trade-map { order: 1; }
 #trade-guide {
   margin: 5px 10px;
   padding: 4px 6px 4px 10px;
@@ -81,12 +78,7 @@
   background: #332717;
   color: #fff0ca;
 }
-#trade-order #trade-guide { flex: none; margin: 0; }
 .trade-next { outline: 2px solid #ffdf86; outline-offset: -3px; }
-.map-zoom-hint { animation: readyPulse 0.9s ease-in-out 2; }
-#scene-tabs { gap: 8px; }
-#scene-tabs button, #voyage-status button, #sheet-handle { min-height: 44px; font-size: 13px; }
-#voyage-status, #topbar .rate, #goal .g-rew, .muted, .tag, .log div { font-size: 13px; }
 
 .fleet-card .btn, .fleet-form .btn { min-height: 44px; }
 .fleet-card .btns { gap: 8px; }

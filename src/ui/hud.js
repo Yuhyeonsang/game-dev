@@ -1,23 +1,34 @@
-// DOM UI: 상단 바, 하단 탭 시트 3개, 원정 버튼, 모달·토스트. 상태를 읽고 명령은 app.act()로 보낸다.
+// DOM UI: 항해 상태, 탐색·관리 화면, 해전 조작, 모달·토스트. 상태를 읽고 명령은 app.act()로 보낸다.
 var G = globalThis.G = globalThis.G || {};
 
 G.Hud = {
   init(app) {
     this.app = app;
     this.$ = id => document.getElementById(id);
-    this.lastSheet = '';
-    // 탭·시트·모달 버튼: data-act / data-arg 위임
-    document.getElementById('app').addEventListener('click', e => {
+    this.$('app').addEventListener('click', e => {
       const b = e.target.closest('[data-act]');
-      if (b) G.Sfx.play('tap');
-      if (b && !b.disabled) app.act(b.dataset.act, b.dataset.arg);
+      if (!b || b.disabled || (this.$('modal').classList.contains('on') && !b.closest('#modal'))) return;
+      G.Sfx.play('tap');
+      this.trigger = b;
+      try { app.act(b.dataset.act, b.dataset.arg); }
+      finally { this.trigger = null; }
     });
-    // 원정 버튼은 누르는 즉시 반응 (pointerdown)
-    const press = (id, fn) => this.$(id).addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { if (app.back()) e.preventDefault(); return; }
+      const scope = this.activeLayer();
+      if (e.key !== 'Tab' || !scope) return;
+      const buttons = [...scope.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), summary, [href]')]
+        .filter(node => node.getClientRects().length && !node.closest('[inert]'));
+      const i = buttons.indexOf(document.activeElement);
+      if (i < 0 || (e.shiftKey ? i === 0 : i === buttons.length - 1)) {
+        e.preventDefault();
+        (e.shiftKey ? buttons.at(-1) : buttons[0])?.focus();
+      }
+    });
+    const press = (id, fn) => this.$(id).addEventListener('click', () => { if (!app.inputBlocked()) fn(); });
     press('b-dash', () => { G.Input.once.dash = true; });
     press('b-sail', () => { G.Input.once.sail = true; });
-    press('b-retreat', () => app.act('pause')); // 바로 귀환하지 않고 멈춤 창 (엄지 오조작 방지)
-    this.sceneButtons = this.$('scene-tabs').querySelectorAll('button');
+    press('b-retreat', () => app.act('pause'));
     const handle = this.$('sheet-handle');
     let drag = null;
     handle.addEventListener('pointerdown', e => {
@@ -55,71 +66,236 @@ G.Hud = {
   port(id) { return G.DATA.portById[id].name; },
   pirateText(e) { return `☠ 해적 조우 — 호위비 ${e.fee.toLocaleString(undefined, { maximumFractionDigits: 2 })}, ${e.delay}초 지연`; },
 
-  // 매 프레임 호출해도 가벼운 부분
+  panelTitles: {
+    port: '항구', info: '항해 정보', more: '더보기', goal: '목표', alerts: '항해 알림',
+    news: '소문', pirate: '해적 대기', resources: '자원', captain: '선장 정보', contracts: '계약',
+    crew: '함대', ship: '함선 강화', settings: '설정', storage: '저장/계정', expedition: '원정', trade: '교역 통계',
+  },
+  fullPanels: new Set(['crew', 'ship', 'settings', 'storage', 'trade']),
+
+  text(id, value) {
+    const el = this.$(id);
+    if (el.textContent !== value) el.textContent = value;
+  },
+
+  // 시뮬레이션 갱신 중에도 현재 요소와 키보드 초점을 유지한다.
+  update(id, html) {
+    const el = this.$(id);
+    if (el.renderedHTML === html) return;
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const patch = (parent, next) => {
+      const key = node => node.nodeType === 1 ? [node.tagName, node.id, node.dataset.act, node.dataset.arg, node.dataset.offer, node.getAttribute('name')].join('|') : node.nodeType;
+      let current = parent.firstChild;
+      for (const incoming of next.childNodes) {
+        let match = current;
+        while (match && key(match) !== key(incoming)) match = match.nextSibling;
+        if (!match) { parent.insertBefore(incoming.cloneNode(true), current); continue; }
+        while (current !== match) { const dead = current; current = current.nextSibling; dead.remove(); }
+        if (match.nodeType === 3) {
+          if (match.data !== incoming.data) match.data = incoming.data;
+        } else if (match.nodeType === 1) {
+          const input = match.matches('input, select, option');
+          for (const attr of [...match.attributes]) {
+            if (!incoming.hasAttribute(attr.name) && !(match.tagName === 'DETAILS' && attr.name === 'open')) match.removeAttribute(attr.name);
+          }
+          for (const attr of incoming.attributes) {
+            if (match.getAttribute(attr.name) !== attr.value && !(input && ['value', 'selected'].includes(attr.name))) match.setAttribute(attr.name, attr.value);
+          }
+          patch(match, incoming);
+        }
+        current = match.nextSibling;
+      }
+      while (current) { const dead = current; current = current.nextSibling; dead.remove(); }
+    };
+    patch(el, template.content);
+    el.renderedHTML = html;
+    return true;
+  },
+
+  activeLayer() {
+    const $ = this.$, v = this.app.view;
+    if ($('modal').classList.contains('on')) return $('modal');
+    if (G.Tavern.on) return $('tavern');
+    if (v.market && !$('trade-panel').hidden) return v.market.good ? $('trade-order') : $('trade-panel');
+    if (v.panel) return $('sheet');
+    return null;
+  },
+
+  restoreFocus(node) {
+    if (this.focusIfVisible(node)) return;
+    if (node?.dataset.act) {
+      const scope = this.activeLayer() || this.$('app');
+      const replacement = [...scope.querySelectorAll('[data-act]')].find(b =>
+        b.dataset.act === node.dataset.act && b.dataset.arg === node.dataset.arg && b.getClientRects().length && !b.closest('[inert]'));
+      if (this.focusIfVisible(replacement)) return;
+    }
+    this.focusIfVisible(this.activeLayer()?.querySelector('button:not(:disabled)'));
+  },
+
+  focusIfVisible(node) {
+    if (!node?.isConnected || node.disabled || !node.getClientRects().length || node.closest('[inert]')) return false;
+    node.focus({ preventScroll: true });
+    return true;
+  },
+
+  syncLayers() {
+    const $ = this.$, v = this.app.view;
+    const modal = $('modal').classList.contains('on');
+    const full = this.fullPanels.has(v.panel) || !!v.market || G.Tavern.on;
+    for (const id of ['topbar', 'stage', 'tabs', 'voyage-status', 'trade-map', 'actions']) {
+      $(id).inert = modal || full || (id === 'trade-map' && !!v.panel);
+    }
+    $('cv').inert = !!v.panel;
+    $('trade-map-tools').inert = !!v.panel;
+    $('sheet').inert = modal;
+    $('trade-panel').inert = modal;
+    if ($('tavern')) $('tavern').inert = modal;
+    $('app').classList.toggle('layer-open', !!this.activeLayer());
+  },
+
   frame(s, view) {
-    const $ = this.$;
-    $('t-gold').textContent = '💰 ' + this.num(s.gold);
-    $('t-sup').textContent = '📦 ' + s.supplies;
-    $('app').classList.toggle('exp', !!s.exp);
-    const p = s.voyage.pirate;
-    $('status-pirate').hidden = !p || p.fighting;
-    if (s.exp) {
-      const P = s.exp.p, E = G.BAL.exp;
-      $('b-dash').querySelector('.cd').style.setProperty('--cd', P.dashCd / E.dash.cd);
-      // 돛/노 전환 버튼: 지금 방향에서 더 빠른 쪽이 아니면 테두리로 전환 권유
-      const want = G.Exp.bestMode(s.exp) === 'sail';
-      $('b-sail').classList.toggle('oar', !P.sails);
-      $('b-sail').classList.toggle('ready', want !== P.sails);
-      // 지금 모드와 속도 배율, 그리고 바꾸는 게 나으면 '탭: 노/돛'
-      const rel = Math.abs(G.Exp.angDiff(P.ang, s.exp.wind.ang)) * 180 / Math.PI, wn = rel < 45 ? '순풍' : rel < 110 ? '옆바람' : '맞바람';
-      const lbl = (P.sails ? (P.sailK < 1 ? '⛵ 돛 펴는 중' : `⛵ 돛 ×${P.eff.toFixed(1)} ${wn}`) : (P.sailK > 0 ? '🚣 돛 접는 중' : `🚣 노 ×${P.eff.toFixed(1)}`))
-        + (want !== P.sails ? (P.sails ? ' · 탭: 노' : ' · 탭: 돛') : '');
-      if ($('sail-label').textContent !== lbl) $('sail-label').textContent = lbl;
-    }
+    const $ = this.$, X = s.exp;
+    this.text('t-gold', '💰 ' + this.num(s.gold));
+    this.text('t-sup', '📦 ' + this.num(s.supplies));
+    $('app').classList.toggle('exp', !!X);
+    for (const id of ['battle-header', 'battle-wind']) $(id).hidden = !X;
+    $('battle-help').hidden = !X || X.t >= 6;
+    if (!X) return;
+    const P = X.p, E = G.BAL.exp, want = G.Exp.bestMode(X) === 'sail';
+    const flag = X.enemies.find(e => e.kind === 'flagship');
+    this.text('battle-status', `내구도 ${Math.ceil(P.hp)}/${P.maxHp} · ${Math.ceil(Math.max(0, E.duration - X.t))}초 · 위험도 ${X.lv}`);
+    this.text('battle-flag', !X.flagSpawned
+      ? `기함 출현까지 ${Math.ceil(Math.max(0, E.flagshipAt - X.t))}초 또는 ${Math.max(0, E.flagshipKills - X.kills)}척 격침`
+      : flag ? `해적 기함 내구도 ${Math.ceil(flag.hp)}/${flag.maxHp}` : '해적 기함 격침');
+    this.text('battle-loot', `전리품 ${this.num(X.loot.gold)}G · 물자 ${X.loot.supplies} · 격침 ${X.kills}척`);
+    this.text('battle-wind', `${G.Render.windLabel(X)} · ${want ? '돛' : '노'} 권장 · 속도 ×${P.eff.toFixed(2)}`);
+    this.text('battle-help', '드래그로 조타 · 좌우 탭으로 집중 포격. 붉은 낙하 원은 회피하세요.');
+    $('b-dash').querySelector('.cd').style.setProperty('--cd', P.dashCd / E.dash.cd);
+    this.text('dash-label', P.dashCd > 0 ? `회피 ${Math.ceil(P.dashCd)}초` : '회피');
+    $('b-sail').classList.toggle('oar', !P.sails);
+    $('b-sail').classList.toggle('ready', want !== P.sails);
+    this.text('sail-label', `${P.sails ? '⛵ 돛' : '🚣 노'} · 자동 ${s.settings.autoSail ? '켬' : '끔'}`);
   },
 
-  voyageStatus(s, view) {
-    const V = s.voyage, leg = view.leg = G.Render.voyageLeg(s);
-    const text = (id, value) => { const el = this.$(id); if (el.textContent !== value) el.textContent = value; };
-    for (const b of this.sceneButtons) b.setAttribute('aria-pressed', String(b.dataset.arg === view.scene));
-    text('status-leg', V.sailing
-      ? `${s.settings.manual ? '' : this.port(leg.from) + ' → '}${this.port(leg.to)} · ${G.Render.legTime(leg.seconds)}`
-      : `⚓ ${this.port(leg.from)} 정박 중`);
-    const fleetStatus = this.$('status-fleet');
-    if (fleetStatus) {
-      fleetStatus.hidden = !view.fleetReport;
-      if (view.fleetReport) text('status-fleet', `위임 수익 ${G.FleetUI.signed(view.fleetReport.profit)} · ${view.fleetReport.count}회`);
-    }
-    this.$('status-offline').hidden = !view.offline;
-    if (view.offline) text('status-offline', `💰 지난 접속 +${view.offline.gold.toLocaleString()}`);
-    const n = s.news;
-    const relevant = n && n.left > 0 && G.Trade.newsQty(s, n.port, n.good, Infinity) > 0 && (s.settings.manual || V.route.includes(n.port) || leg.to === n.port || leg.from === n.port);
-    const via = s.settings.manual ? V.manualVia : V.detour;
-    const news = via ? `📜 ${this.port(via)} 경유` : relevant ? `📜 ${this.port(n.port)} ${G.DATA.goodById[n.good].icon}↑` : '';
-    this.$('status-news').hidden = !news;
-    if (news) text('status-news', news);
-  },
-
-  // 시트·상단 수익 표시 (0.25초마다). 내용이 바뀔 때만 DOM 교체 → 누르는 도중 버튼이 사라지지 않게
   slow(s, view) {
-    if (!s.exp) this.voyageStatus(s, view);
-    this.$('t-rate').textContent = s.settings.manual
-      ? `명성 ${this.num(s.fame || 0)}`
-      : `근해 수익 ≈ ${this.num(G.Trade.estimate(s).goldPerSec * 60)}/분`;
-    const dots = this.dots(s);
-    for (const b of document.querySelectorAll('#tabs button')) {
-      b.classList.toggle('on', b.dataset.arg === view.tab && view.sheetOpen);
-      b.classList.toggle('dot', !!dots[b.dataset.arg]);
+    const $ = this.$, V = s.voyage, leg = view.leg = G.Render.voyageLeg(s);
+    this.text('trip-port', this.port(V.sailing ? leg.to : leg.from));
+    this.text('trip-eta', V.sailing ? `도착까지 ${G.Render.legTime(leg.seconds)}` : '정박 중');
+    this.text('status-leg', V.pirate && !V.pirate.fighting ? '☠ 해적 대기'
+      : V.sailing || !s.settings.manual ? '자동 항해 중'
+        : `정박 중 · 교역 가능`);
+    const port = s.settings.manual && V.docked;
+    this.text('context-label', port ? '항구' : '정보');
+    const dots = this.dots(s), c = G.Quest.current(s);
+    const tc = G.Quest.titleCheck(s);
+    if (tc) { this.app.report(`🎖 새 칭호: ${tc.name} (+${this.num(tc.reward.gold)}💰 +${tc.reward.supplies}📦)`); G.Sfx.play('win'); }
+    const pirate = V.pirate && !V.pirate.fighting;
+    const news = s.news && s.news.left > 0;
+    const unread = Number(!!news && view.newsRead !== s.news) + Number(!!view.offline && view.offlineRead !== view.offline)
+      + Number(!!view.fleetReport && view.fleetRead !== view.fleetReport) + (view.events?.length || 0) - (view.eventsRead || 0);
+    $('alerts').hidden = !(pirate || news || view.offline || view.fleetReport || view.events?.length);
+    this.text('alerts', pirate ? '☠ 해적 대기' : '♧ 알림');
+    this.badge($('alerts'), unread, pirate ? '해적 대기' : '항해 알림');
+    $('goal').classList.toggle('hide', !c);
+    this.badge($('goal'), Number(!!c?.ready), c?.ready ? '목표 보상 수령 가능' : '목표');
+    for (const b of $('tabs').querySelectorAll('button')) {
+      const selected = b.dataset.act === 'scene' ? view.scene === b.dataset.arg
+        : b.dataset.arg === 'more' ? view.panel === 'more' : view.panel === (port ? 'port' : 'info');
+      b.classList.toggle('on', selected);
+      b.setAttribute('aria-pressed', String(selected));
+      if (b.dataset.arg === 'more') this.badge(b, Number(dots.ship) + Number(dots.crew) + Number(!!c?.ready),
+        `더보기${dots.ship ? ' · 강화 가능' : ''}${dots.crew ? ' · 고용 가능' : ''}${c?.ready ? ' · 목표 보상 수령 가능' : ''}`);
     }
-    this.goal(s);
-    const tc = G.Quest.titleCheck(s); // 새 칭호: 알림 + 보상
-    if (tc) { this.toast(`🎖 새 칭호: ${tc.name} (+${this.num(tc.reward.gold)}💰 +${tc.reward.supplies}📦)`); G.Sfx.play('win'); }
-    const sheet = this.$('sheet'), body = this.$('sheet-body');
-    sheet.classList.toggle('closed', !view.sheetOpen);
-    this.$('sheet-open').hidden = view.sheetOpen;
-    const html = view.sheetOpen ? this[view.tab](s, view) : '';
-    if (html !== this.lastSheet) { body.innerHTML = html; this.lastSheet = html; if (G.Tavern) G.Tavern.paint(body); }
+    const sheet = $('sheet'), full = this.fullPanels.has(view.panel);
+    sheet.classList.toggle('closed', !view.panel || !!s.exp);
+    sheet.classList.toggle('full', full);
+    $('panel-shade').hidden = !view.panel || full || !!s.exp;
+    this.text('sheet-title', this.panelTitles[view.panel] || '');
+    this.text('sheet-close', full ? '뒤로' : '닫기');
+    $('sheet-close').setAttribute('aria-label', full ? '뒤로' : '닫기');
+    sheet.setAttribute('role', full ? 'dialog' : 'region');
+    if (full) sheet.setAttribute('aria-modal', 'true');
+    else sheet.removeAttribute('aria-modal');
+    if (view.panel) {
+      const changed = this.renderedPanel !== view.panel;
+      if (changed) {
+        $('sheet-body').replaceChildren();
+        $('sheet-body').renderedHTML = null;
+        this.renderedPanel = view.panel;
+      }
+      const updated = this.update('sheet-body', this.panelContent(s, view, dots));
+      if (view.panel === 'crew' && updated) G.Tavern.paint($('sheet-body'));
+    }
     G.MarketUI.refresh(s, view);
+    if (G.Tavern.on) G.Tavern.cards();
+    this.syncLayers();
+  },
+
+  badge(button, count, label) {
+    button.dataset.badge = count > 1 ? (count > 9 ? '9+' : String(count)) : count ? '•' : '';
+    button.setAttribute('aria-label', label + (count > 1 ? ` · ${count}건` : ''));
+  },
+
+  panelContent(s, view, dots) {
+    const tile = (label, arg, action = 'panel', disabled = false) =>
+      `<button class="btn" data-act="${action}" data-arg="${arg}" ${disabled ? 'disabled' : ''}>${label}</button>`;
+    const buttons = (...items) => `<div class="menu-grid">${items.join('')}</div>`;
+    const goal = G.Quest.current(s), V = s.voyage, CL = G.Cloud;
+    const hired = s.quest >= G.BAL.officer.afterQuest;
+    switch (view.panel) {
+      case 'resources':
+        return `<div class="card">금화 ${s.gold.toLocaleString('ko-KR', { maximumFractionDigits: 8 })}G<br>물자 ${s.supplies.toLocaleString()}<br>${s.settings.manual
+          ? `명성 ${s.fame || 0}` : `예상 분당 수익 ${Math.round(G.Trade.estimate(s).goldPerSec * 60).toLocaleString()}G`}</div>`;
+      case 'port':
+      case 'info':
+        return buttons(
+          ...(s.settings.manual && V.docked ? [tile('교역소', '', 'market-open'), tile('내 화물', 'hold', 'market-open')] : []),
+          tile('계약', 'contracts'), tile('소문', 'news'), tile('목표', 'goal'), tile('항해 알림', 'alerts'),
+          ...(V.pirate && !V.pirate.fighting ? [tile('☠ 해적 대기', 'pirate')] : []),
+          ...(!s.settings.manual ? [tile('교역 통계', 'trade'), tile('항로 편집', '', 'route-edit')] : []))
+          + this.seasonCard() + this.reports(view);
+      case 'more':
+        return buttons(tile('갑판', 'deck', 'scene'), tile('원정', 'expedition'), tile('함대', 'crew'),
+          tile(dots.ship ? '함선 강화 · 가능' : '함선 강화', 'ship'),
+          tile(dots.crew ? '주점 · 고용 가능' : '주점', '', 'tavern', !hired),
+          tile(goal?.ready ? '목표 · 수령 가능' : '목표', 'goal'), tile('항해 알림', 'alerts'),
+          tile('선장 정보', 'captain'), tile('설정', 'settings'))
+          + (hired ? '' : '<p class="muted">첫 목표를 마치면 주점이 열려요.</p>');
+      case 'goal':
+        return goal ? `<div class="card"><h3>${goal.text}</h3>
+          ${goal.reward ? `<p>보상 ${goal.reward.gold}G · 물자 ${goal.reward.supplies}</p>` : ''}
+          ${buttons(goal.ready ? tile('보상 수령', '', 'goal-claim') : tile('이동', '', 'goal-go'))}</div>` : '<p>모든 목표를 완료했어요.</p>';
+      case 'alerts':
+        return this.pirateCard(s) + (s.news || V.manualVia || V.detour ? buttons(tile(s.news && view.newsRead !== s.news ? '소문 상세 · 새 소식' : '소문 상세', 'news')) : '')
+          + this.reports(view) + (view.events || []).slice().reverse().map(message => `<p class="card">${this.esc(message)}</p>`).join('')
+          + (!(V.pirate || s.news || view.offline || view.fleetReport || view.events?.length) ? '<p>현재 알림이 없어요.</p>' : '');
+      case 'pirate': return this.pirateCard(s) || '<p>해적 조우가 끝났어요.</p>';
+      case 'news': return this.news(s, view) || '<p>현재 소문이 없어요.</p>';
+      case 'contracts': return s.quest >= G.BAL.contract.afterQuest ? this.contracts(s) : '<p>목표를 진행하면 계약이 열려요.</p>';
+      case 'expedition': return this.expedition(s, view);
+      case 'crew': return buttons(tile('갑판 보기', 'deck', 'scene'), tile('동료 고용', '', 'tavern', !hired)) + this.crew(s)
+        + (view.retirements || []).slice().reverse().map(message => `<p class="card">${this.esc(message)}</p>`).join('');
+      case 'ship': return this.ship(s);
+      case 'trade': return this.routeStats(s) + this.tradeStats(s);
+      case 'captain': return `<p class="muted">${this.esc(CL.label())}</p>` + this.captain(s);
+      case 'settings': return this.settings(s) + buttons(tile('저장/계정', 'storage'), tile('첫 거래 안내 다시 보기', '', 'market-guide', !s.settings.manual));
+      case 'storage': return buttons(tile('지금 저장', '', 'save-now'), tile('클라우드 저장', '', 'cloud-push', !CL.ok()),
+        tile('클라우드 불러오기', '', 'cloud-review', !CL.ok())) + this.storage(s);
+    }
+  },
+
+  reports(view) {
+    const r = view.offline, f = view.fleetReport;
+    return (r ? `<div class="card"><h3>지난 접속 수익</h3>${this.fmtTime(r.sec)} · 금화 +${r.gold.toLocaleString()} · 물자 +${r.supplies}
+      <div class="muted">${r.route.map(id => this.port(id)).join(' → ')} · 약 ${r.loops.toLocaleString()}회${r.capped ? ` · 최대 ${G.BAL.offline.maxHours}시간 적용` : ''}</div></div>` : '')
+      + (f ? `<button class="btn" data-act="fleet-report">위임 수익 ${G.FleetUI.signed(f.profit)} · ${f.count}회</button>` : '');
+  },
+
+  pirateCard(s) {
+    const p = s.voyage.pirate;
+    return p && !p.fighting ? `<div class="card"><h3>☠ 해적 대기</h3><p>${this.pirateText(p)}</p>
+      <div class="btns"><button class="btn red" data-act="pirate-fight">싸우기</button><button class="btn gold" data-act="pirate-pass">통과</button></div></div>` : '';
   },
 
   // 탭 빨간 점: 지금 살 수 있는 강화·영입·승급이 있으면
@@ -129,18 +305,6 @@ G.Hud = {
     // 주점에 고용할 수 있는 손님이 있고 선원실에 자리가 있으면
     const crew = (s.quest || 0) >= G.BAL.officer.afterQuest && (s.roster || []).length < G.BAL.officer.rosterMax && (s.tavern || []).some(o => s.gold >= G.Officer.hireCost(s, o));
     return { ship, crew, voyage: false };
-  },
-
-  // 상단 "다음 목표" 줄
-  goal(s) {
-    const c = G.Quest.current(s), el = this.$('goal');
-    el.classList.toggle('hide', !c);
-    if (!c) return;
-    el.classList.toggle('ready', c.ready);
-    const txt = c.ready ? `✅ 탭해서 보상 받기: ${c.text}` : `🎯 ${c.i < c.n ? `목표 ${c.i + 1}/${c.n}: ` : '다음 목표: '}${c.text}`;
-    const rew = c.reward ? `+${c.reward.gold}💰 ${c.reward.supplies}📦` : '';
-    if (this.$('g-txt').textContent !== txt) this.$('g-txt').textContent = txt;
-    if (this.$('g-rew').textContent !== rew) this.$('g-rew').textContent = rew;
   },
 
   // 계절 카드: 지금 계절, 수확철 품목, 계절풍, 다음 계절까지
@@ -182,6 +346,8 @@ G.Hud = {
   },
 
   // 계약 게시판 카드 (SPEC 2.5)
+  contractKey(c) { return [c.from, c.port, c.good, c.need, c.gold, c.supplies, c.fame].join('-'); },
+
   contracts(s) {
     const K = s.contract, mins = x => Math.max(1, Math.ceil(x / 60));
     const line = c => `${this.good(c.good)} ${c.need}개 → ${this.port(c.port)} <span class="muted">(산지 ${this.port(c.from)})</span>`;
@@ -195,37 +361,15 @@ G.Hud = {
     } else if (!(s.contracts || []).length) {
       h += `<div class="muted">곧 의뢰가 붙어요</div>`;
     } else {
-      h += (s.contracts).map((c, i) => `<div class="row"><div class="grow">${c.risky ? '⚔️ <b>위험 항로</b> ' : ''}${line(c)}<div class="muted">기한 약 ${mins(c.left)}분 · ${pay(c)}</div></div><button class="btn ${c.risky ? 'gold' : ''}" data-act="contract-take" data-arg="${i}">받기</button></div>`).join('');
+      h += (s.contracts).map((c, i) => `<div class="row"><div class="grow">${c.risky ? '⚔️ <b>위험 항로</b> ' : ''}${line(c)}<div class="muted">기한 약 ${mins(c.left)}분 · ${pay(c)}</div></div><button class="btn ${c.risky ? 'gold' : ''}" data-act="contract-take" data-arg="${i}" data-offer="${this.contractKey(c)}">받기</button></div>`).join('');
       h += `<div class="muted">한 번에 하나만 받을 수 있어요. 기한은 앱을 켜 둔 동안만 흘러요. ${G.DATA.bestLv(s) >= G.BAL.contract.risky.minLv ? '' : `위험도 ${G.BAL.contract.risky.minLv}을 제압하면 보상이 큰 ⚔️ 위험 항로 계약이 열려요.`}</div>`;
     }
     return h + '</div>';
   },
 
-  // ── [항해/원정] ──
-  voyage(s, view) {
-    const V = s.voyage, d = G.State.derived(s);
-    const pirate = V.pirate;
-    let h = pirate && !pirate.fighting && !s.exp ? '<section class="card" id="voyage-pirate"><h3>☠ 해적 출현!</h3><div class="btns"><button class="btn red" data-act="pirate-fight">직접 교전</button><button class="btn gold" data-act="pirate-pass">자동 통과</button></div></section>' : '';
-    const selected = !s.settings.manual && view.scene === 'map' && !view.edit && G.DATA.portById[view.selected];
-    if (selected) {
-      const nat = G.DATA.nationById[selected.nation];
-      const name = `${nat ? nat.icon : ''}${selected.name}`;
-      const list = tag => G.DATA.goods.filter(g => G.Trade.tag(selected.id, g.id) === tag).map(g => `${g.icon}${g.name} ${G.Trade.price(selected.id, g.id)}`).join(' · ') || '없음';
-      const area = G.BAL.areas.find(a => a.id === selected.area);
-      const info = G.Routes.isOpen(selected.id) ? `싼 곳: ${list('cheap')} / 비쌈: ${list('dear')}` : `🔒 해적 해역 위험도 ${area.need}을(를) 제압하면 '${area.name}' 구역이 열려요`;
-      h += `<div class="card"><h3>${name}</h3><div class="muted">${info}</div></div>`;
-    }
-    if (!s.settings.manual && view.edit) {
-      const names = view.edit.map(id => this.port(id)).join(' → ') || '(지도에서 항구를 탭)';
-      const ok = G.Routes.validRoute(view.edit);
-      const cmp = ok ? `<div class="muted">예상 근해 수익 ≈ <b>${Math.round(G.Trade.estimate(s, view.edit).goldPerSec * 60)}/분</b> (지금 항로 ${Math.round(G.Trade.estimate(s).goldPerSec * 60)}/분)${s.news && view.edit.includes(s.news.port) ? ' · 📜 소문 값은 예상에 안 들어가요 (잠깐 동안 덤)' : ''}</div>` : '';
-      h += `<div class="card"><h3>항로 편집</h3><div>${names}${view.edit.length ? ' → (처음으로)' : ''}</div>${cmp}
-        <div class="muted">항구를 순서대로 탭하면 배가 그 순서대로 돌며 자동 매매합니다. 연결되지 않은 항구는 최단 항로로 경유. 한 항구에 같은 품목을 자주 팔면 값이 떨어지니(수요 포화), 적재량이 커지면 여러 항구를 도는 항로가 유리해요.</div>
-        <div class="btns"><button class="btn gold" data-act="route-save" ${ok ? '' : 'disabled'}>저장</button>
-        <button class="btn" data-act="route-best">추천 항로</button>
-        <button class="btn gray" data-act="route-undo" ${view.edit.length ? '' : 'disabled'}>되돌리기</button>
-        <button class="btn gray" data-act="route-cancel">취소</button></div></div>`;
-    }
+  news(s, view) {
+    const V = s.voyage;
+    let h = '';
     {
       const n = s.news;
       const preview = s.newsIn != null && s.newsIn <= 60 ? s.newsNext : null;
@@ -235,7 +379,8 @@ G.Hud = {
           const mins = Math.max(1, Math.ceil(n.left / 60));
           const cap = G.Trade.newsQty(s, n.port, n.good, Infinity);
           h += `<b>📜 소문</b> ${this.port(n.port)}에서 ${this.good(n.good)} 값이 뛰었어요 (판매가 ×${n.mul}) · 약 ${mins}분 남음
-            <div class="muted">남은 우대 수량 ${this.num(cap)}개</div>`;
+            <div class="muted">남은 우대 수량 ${this.num(cap)}개</div>
+            ${s.settings.manual && V.docked && s.hold[n.good] ? `<div>${this.manualNewsProfit(s, n)}</div>` : ''}`;
         }
         if (s.settings.manual) {
           if (V.manualVia) h += `<div>${this.port(V.manualVia)} 경유 예정</div>`;
@@ -251,7 +396,23 @@ G.Hud = {
         h += '</div>';
       }
     }
-    if (!view.edit && !s.settings.manual) {
+    return h;
+  },
+
+  manualNewsProfit(s, n) {
+    const M = G.Market, dock = G.Sim.dockPort(s);
+    if (dock === n.port) {
+      const held = s.hold[n.good], q = M.quote(s, dock, n.good, 'sell', held.qty);
+      return q.total == null ? '실제 매도 견적은 교역소에서 확인하세요.' : `매도 예상 손익 ${G.MarketUI.signed(G.Trade.netProfit(s, q.total, held.cost))}`;
+    }
+    const trip = M.estimateTrip(s, n.port);
+    return trip.sec == null ? '현재 출항할 수 없어요.' : `화물 예상 손익 ${G.MarketUI.signed(trip.profit)} · 관측가 기준`;
+  },
+
+  routeStats(s) {
+    const V = s.voyage, d = G.State.derived(s);
+    let h = '';
+    {
       const legs = V.route.map((id, i) => {
         const nx = V.route[(i + 1) % V.route.length], b = G.Trade.bestGood(id, nx, s);
         return `<div class="muted">${this.port(id)} → ${this.port(nx)} : ${b ? `${this.good(b.good)} (단위당 +${b.margin})` : '실을 품목 없음'}</div>`;
@@ -261,11 +422,13 @@ G.Hud = {
         <button class="btn" data-act="route-edit">항로 편집</button></div>${legs}
         <div class="muted" style="margin-top:6px">적재량 ${d.capacity} · 상인 보너스 +${Math.round(d.tradeBonus * 100)}% · 물자는 입항 ${G.BAL.voyage.suppliesEvery}번마다 +1 (원정이 주 공급원) · 앱을 꺼도 최대 ${G.BAL.offline.maxHours}시간 수익이 쌓여요 (금화 ${Math.round(G.BAL.offline.efficiency * 100)}%)</div></div>`;
     }
-    if (!view.edit) {
-      h += this.seasonCard();
-      if ((s.quest || 0) >= G.BAL.contract.afterQuest) h += this.contracts(s);
-    }
-    for (const z of G.DATA.zones) {
+    return h;
+  },
+
+  expedition(s, view) {
+    const d = G.State.derived(s);
+    let h = '';
+    for (const z of [...G.DATA.zones].sort((a, b) => Number(b.id === view.selected) - Number(a.id === view.selected))) {
       const sel = view.selected === z.id;
       const crew = G.DATA.crewById[z.firstClearCrew];
       const maxLv = G.Exp.maxLv(s, z.id), lv = Math.max(1, Math.min(maxLv, view.expLv[z.id] || maxLv)), mul = G.Exp.lvMul(lv);
@@ -280,8 +443,8 @@ G.Hud = {
           <button class="btn gray" data-act="exp-lv" data-arg="${z.id}:1" ${lv >= maxLv ? 'disabled' : ''}>▶</button></div>
         <div class="muted">내 함선: 내구도 ${d.maxHp} · 화력 ${d.fire} · 속도 ${d.speed} · 현당 포 ${d.guns}문 · 재장전 ${d.reload.toFixed(1)}초</div>
         ${s.daily !== G.State.dayKey() ? `<div style="color:#ffd27a">☀ 오늘의 첫 기함 격침: 금화 ×${1 + G.BAL.exp.daily.goldMul} + 물자 ${G.BAL.exp.daily.supplies}</div>` : ''}<div class="muted">보상: 격침 금화·물자 + 완료 보너스 ${G.Exp.clearGold(s, lv, lv > done)}💰 ${G.Exp.clearSupplies(lv, lv > done)}📦${lv > done ? ` (첫 제압 ×${G.BAL.exp.clear.firstMul})` : ''}${s.firstClear[z.id] ? '' : ` + <b>첫 돌파: 특수 동료 ${crew.name}</b>`}${lv > done ? ` + 근해 항로 안전도 +${Math.round(G.State.safetyGain(lv) * 100)}%` : ''}</div>
-        <div class="row" style="margin-top:4px"><div class="grow muted">⛵ 돛/노 자동 전환 (시험 설정)</div><button class="btn ${s.settings && s.settings.autoSail ? 'gold' : 'gray'}" data-act="auto-sail">${s.settings && s.settings.autoSail ? '자동' : '수동'}</button></div>
-        <div class="muted">제압한 위험도 ${done}/${G.BAL.exp.threat.max} · 항로 안전도 +${Math.round(d.safety * 100)}% (근해 교역 차익)</div>
+
+        <div class="muted">출항 비용 없음 · 제압한 위험도 ${done}/${G.BAL.exp.threat.max} · 항로 안전도 +${Math.round(d.safety * 100)}% (근해 교역 차익)</div>
         </div></div><div class="btns"><button class="btn red" data-act="exp-start" data-arg="${z.id}:${lv}" style="flex:1">위험도 ${lv} 원정 출발</button></div></div>`;
     }
     return h;
@@ -299,7 +462,7 @@ G.Hud = {
   },
 
   // ── [함선/교역] ──
-  ship(s, view) {
+  ship(s) {
     const d = G.State.derived(s), U = G.BAL.upgrade;
     const val = { hull: `내구도 ${d.maxHp}`, cannon: `화력 ${d.fire}`, sail: `속도 ${d.speed} · 항해 ×${(d.daysPerSec / G.BAL.voyage.daysPerSec).toFixed(1)}`, hold: `적재량 ${d.capacity}` };
     const T = G.DATA.shipTiers, ti = G.DATA.shipTier(s), sum = s.ship.hull + s.ship.cannon + s.ship.sail + s.ship.hold, nx = T[ti + 1];
@@ -311,6 +474,11 @@ G.Hud = {
     }
     h += '</div>';
     h = (G.FleetUI?.shipyard(s) || '') + h;
+    return h;
+  },
+
+  tradeStats(s) {
+    let h = '';
     if (!s.settings.manual) {
       const GS = G.DATA.goods.filter(g => G.Routes.openPorts().some(p => G.Trade.tag(p.id, g.id) !== 'normal')); // 열린 항구에서 산지·비싼 곳이 있는 품목만
       h += `<div class="card"><h3>특산품 시세</h3><div style="overflow-x:auto"><table><tr><th></th>${GS.map(g => `<th>${g.icon}${g.name}</th>`).join('')}</tr>`;
@@ -325,6 +493,11 @@ G.Hud = {
       h += `</table></div><div class="muted" style="margin-top:6px">같은 항구에 같은 품목을 팔수록 수요가 줄어 판매가가 떨어지고(최저 ${Math.round(G.BAL.market.floor * 100)}%), 시간이 지나면 회복됩니다. 🤝 우호도: 한 항구에 많이 팔수록 그 항구 판매가가 ★마다 +${Math.round(G.BAL.friend.per * 100)}% (영구).</div></div>`;
       h += this.tradeLog(s);
     }
+    return h;
+  },
+
+  captain(s) {
+    let h = '';
     // 주간 랭킹 (한국 시간 월요일 0시 초기화)
     if (G.Rank) {
       const R = G.Rank.scores(s, Date.now()), left = Math.max(0, G.Rank.weekEnds(R.k) - Date.now()) / 1000, CL = G.Cloud;
@@ -337,13 +510,24 @@ G.Hud = {
     h += `<div class="card"><h3>📜 항해 일지 · 🎖 ${G.DATA.titles[tl].name}</h3>${nt ? `<div class="muted">다음 칭호 <b>${nt.name}</b>: ${nt.hint}</div>` : ''}<div class="muted" style="line-height:1.7">
       교역 차익 <b>${this.num(st.tradeProfit)}</b>💰 · 근해 현상금 <b>${this.num(st.bounty)}</b>💰 · 입항 <b>${(s.docks || 0).toLocaleString()}</b>번 · 화물 줍기 <b>${st.flotsam || 0}</b>번 · 계약 <b>${st.contracts || 0}</b>건 (명성 ${s.fame || 0})<br>
       원정 <b>${st.expeditions}</b>번 · 기함 격침 <b>${st.clears}</b>번 · 해적선 격침 <b>${(st.sunk || 0).toLocaleString()}</b>척 · 최고 제압 위험도 <b>${best || '-'}</b><br>만난 해적: ${Object.keys(G.DATA.foes).map(k => (s.seen || {})[k] ? G.DATA.foes[k].name : '???').join(' · ')}</div></div>`;
-    const vib = !(s.settings && s.settings.vibrate === false), snd = !(s.settings && s.settings.sound === false);
+    return h;
+  },
+
+  storage(s) {
+    let h = '';
     const CL = G.Cloud, anon = !CL || !CL.user || CL.user.isAnonymous;
-    h += `<div class="card"><h3>☁ 계정·클라우드 저장</h3><div class="muted">${CL ? CL.label() : '사용 안 함'}</div>
+    h += `<div class="card"><h3>☁ 계정·클라우드 저장</h3><div class="muted">${CL ? this.esc(CL.label()) : '사용 안 함'}</div>
       <div class="muted">1분마다, 앱을 닫을 때 클라우드에 저장돼요. ${anon ? '구글 계정을 연결하면 폰을 바꿔도 이어서 할 수 있어요.' : ''}</div>
-      <div class="btns">${anon ? '<button class="btn gold" data-act="cloud-google">구글 계정 연결</button>' : ''}<button class="btn gray" data-act="cloud-push" ${CL && CL.ok() ? '' : 'disabled'}>지금 저장</button></div></div>`;
+      <div class="btns">${anon ? '<button class="btn gold" data-act="cloud-google">구글 계정 연결</button>' : ''}</div></div>`;
+    return h;
+  },
+
+  settings(s) {
+    let h = '';
+    const vib = !(s.settings && s.settings.vibrate === false), snd = !(s.settings && s.settings.sound === false);
     const autoPirate = s.settings && s.settings.pirateMode === 'auto';
-    h += `<div class="card"><h3>⚙ 설정</h3>
+    h += `<div class="card"><h3>환경 설정</h3>
+      <div class="row"><div class="grow muted">돛/노 자동 전환</div><button class="btn" data-act="auto-sail">${s.settings.autoSail ? '켬' : '끔'}</button></div>
       <div class="row"><div class="grow muted">🔊 효과음</div><button class="btn ${snd ? 'gold' : 'gray'}" data-act="sound">${snd ? '켬' : '끔'}</button></div>
       <div class="row" style="margin-top:6px"><div class="grow muted">☠ 해적 조우</div><button class="btn ${autoPirate ? 'gray' : 'gold'}" data-act="pirate-mode">${autoPirate ? '자동 통과' : '알림'}</button></div>
       <div class="row" style="margin-top:6px"><div class="grow muted">📳 원정 피격 진동</div><button class="btn ${vib ? 'gold' : 'gray'}" data-act="vibrate">${vib ? '켬' : '끔'}</button></div>
@@ -372,26 +556,49 @@ G.Hud = {
   async rankModal(s, type) {
     const k = G.Rank.weekKey(Date.now()), me = G.Cloud.user && G.Cloud.user.uid;
     const tabs = `<div class="btns" style="justify-content:center"><button class="btn ${type === 'trade' ? 'gold' : 'gray'}" data-act="rank-open" data-arg="trade">📜 무역</button><button class="btn ${type === 'battle' ? 'gold' : 'gray'}" data-act="rank-open" data-arg="battle">⚔ 전투</button></div>`;
-    this.modal(`<h2>🏆 이번 주 랭킹</h2>${tabs}<p class="muted">불러오는 중…</p>`, '닫기');
+    if (!this.modal(`<h2>🏆 이번 주 랭킹</h2>${tabs}<p class="muted">불러오는 중…</p>`, '닫기')) return;
+    const ticket = this.modalRevision;
     await G.Cloud.postRank(s);
     const L = await G.Cloud.top(type, k, 50);
+    if (ticket !== this.modalRevision) return;
     const fmt = v => type === 'trade' ? this.num(v) + '💰' : G.Rank.battleText(v);
     const rows = L == null ? `<p class="muted">불러오지 못했어요 (${this.esc(G.Cloud.err || '연결 안 됨')})</p>`
       : L.length ? `<div style="text-align:left;max-height:50vh;overflow:auto">${L.map((e, i) => `<div class="row" style="${e.uid === me ? 'font-weight:700;color:#b8860b' : ''}"><div style="width:2.2em">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</div><div class="grow">${this.esc(e.name)}</div><div>${fmt(e.score)}</div></div>`).join('')}</div>`
       : '<p class="muted">아직 기록이 없어요. 첫 번째가 되어 보세요!</p>';
     const note = type === 'trade' ? '이번 주 완료한 계약 보상 금화 합' : '이번 주 최고 제압 위험도, 같으면 제압 횟수';
-    this.modal(`<h2>🏆 이번 주 랭킹</h2>${tabs}<p class="muted">${note} · 상위 50명</p>${rows}`, '닫기');
+    this.setModal(`<h2>🏆 이번 주 랭킹</h2>${tabs}<p class="muted">${note} · 상위 50명</p>${rows}`, '닫기');
   },
 
   modal(html, okLabel) {
-    this.$('modal-box').innerHTML = html + `<div class="btns" style="justify-content:center"><button class="btn gold" data-act="modal-close" style="min-width:120px">${okLabel || '확인'}</button></div>`;
-    this.$('modal').classList.add('on');
+    const modal = this.$('modal');
+    const replacingRank = this.trigger?.dataset.act === 'rank-open' && !!this.trigger.closest('#modal');
+    if (modal.classList.contains('on') && !replacingRank) return false;
+    if (!replacingRank) this.modalOpener = this.trigger || document.activeElement;
+    this.setModal(html, okLabel);
+    return true;
   },
-  closeModal() { this.$('modal').classList.remove('on'); },
+
+  setModal(html, okLabel) {
+    this.modalRevision = (this.modalRevision || 0) + 1;
+    const box = this.$('modal-box');
+    box.innerHTML = html + `<div class="btns modal-close"><button class="btn gold" data-act="modal-close">${okLabel || '확인'}</button></div>`;
+    this.$('modal').classList.add('on');
+    G.Input.reset();
+    this.syncLayers();
+    box.querySelector('[data-act="modal-close"]').focus({ preventScroll: true });
+  },
+
+  closeModal() {
+    this.modalRevision = (this.modalRevision || 0) + 1;
+    this.$('modal').classList.remove('on');
+    this.syncLayers();
+    this.restoreFocus(this.modalOpener);
+    this.modalOpener = null;
+  },
 
   toast(msg) {
     const t = this.$('toast');
     t.textContent = msg; t.classList.add('on');
-    clearTimeout(this._tt); this._tt = setTimeout(() => t.classList.remove('on'), 1600);
+    clearTimeout(this._tt); this._tt = setTimeout(() => t.classList.remove('on'), 2500);
   },
 };

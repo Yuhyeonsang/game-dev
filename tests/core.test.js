@@ -189,14 +189,22 @@ test('전투력: 강화·전투원으로 오르고, 권장치는 위험도마다
   for (let lv = 2; lv <= 10; lv++) assert(G.Exp.recPower(lv) > G.Exp.recPower(lv - 1));
 });
 
-test('HUD 시트 HTML: 세 탭·항로 편집·원정 카드가 오류 없이 만들어짐', () => {
+test('새 화면 HTML: 원정·함대·강화와 지도 항로 편집', () => {
   require(path.join(__dirname, '..', 'src', 'ui', 'hud.js'));
+  require(path.join(__dirname, '..', 'src', 'ui', 'market.js'));
   const s = G.State.create(0), v = { expLv: {}, edit: null };
   s.zoneLv = { pirate_sea: 3 }; s.roster = [mkSailor({})];
-  const h = G.Hud.voyage(s, v) + G.Hud.crew(s) + G.Hud.ship(s, v);
-  assert(/위험도 4/.test(h) && /권장/.test(h) && /선단 전투력/.test(h) && !/undefined|NaN/.test(h), 'sheet');
+  const h = G.Hud.expedition(s, v) + G.Hud.crew(s) + G.Hud.ship(s);
+  assert(/위험도 4/.test(h) && /권장/.test(h) && /선단 전투력/.test(h) && !/undefined|NaN/.test(h), 'management screens');
+
+  s.settings.manual = false;
   v.edit = ['ningbo', 'nagasaki', 'quanzhou'];
-  assert(/예상 근해 수익/.test(G.Hud.voyage(s, v)));
+  const written = {};
+  const write = G.MarketUI.write;
+  G.MarketUI.write = (id, html) => { written[id] = html; };
+  try { G.MarketUI.map(s, v); } finally { G.MarketUI.write = write; }
+  assert(/예상 근해 수익/.test(written['trade-map-detail']));
+  assert(/data-act="route-save"/.test(written['trade-map-actions']));
 });
 
 test('돛 자동 전환(설정): 역풍으로 돌면 노로, 수동 기본은 그대로', () => {

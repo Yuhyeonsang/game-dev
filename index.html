@@ -72,12 +72,12 @@
   </section>
   <div id="toast" role="status" aria-live="polite"></div>
   <section id="trade-panel" hidden role="dialog" aria-modal="true" aria-labelledby="trade-title">
+    <button type="button" id="trade-grip" aria-label="상점 높이 조절. 아래로 끌어 닫기"></button>
     <header id="trade-header"></header>
     <div id="trade-inspection" class="trade-message" role="status"></div>
     <div id="market-guide-slot"></div>
     <div id="trade-tabs" role="group" aria-label="품목 분류"></div>
     <div id="trade-list">
-      <div class="trade-row trade-labels"><span>품목</span><span>내 매입가</span><span>내 판매가</span><span>보유량</span></div>
       <div id="trade-goods"></div>
       <details id="trade-history" class="log">
         <summary>최근 거래</summary>
@@ -85,7 +85,7 @@
       </details>
     </div>
     <section id="trade-order" hidden aria-labelledby="order-title">
-      <header><h2 id="order-title">주문 상세</h2><button class="btn gray" data-act="market-order-close">닫기</button></header>
+      <header><h2 id="order-title">주문 상세</h2><button class="btn gray" data-act="market-order-close">목록</button></header>
       <div id="order-guide"></div>
       <div id="trade-order-detail"></div>
       <div id="trade-order-actions" class="trade-controls trade-confirm"></div>

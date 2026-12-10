@@ -1006,7 +1006,7 @@ marketTest('위임 오프라인: 시각순 처리, 8시간 상한과 저장 후 
 marketTest('품목 확대: 신규 기준가·무게, 공급 유형, 희귀 지정 구매처 데이터', ({ M, create }) => {
   const s = create();
   const goods = G.DATA.goods.filter(g => g.expansion);
-  assert(G.DATA.goods.length >= 60 && G.DATA.goods.length <= 80);
+  assert(G.DATA.goods.length >= 120 && G.DATA.goods.length <= 150);
   assert(new Set(G.DATA.goods.map(g => g.id)).size === G.DATA.goods.length);
   const prices = { tea: 10, silk_robe: 30, lacquer: 26, kosode: 30, katana: 35, ramie: 12,
     ginseng: 42, sulfur: 10, ryukyu_lacquer: 28, sappanwood: 12, embroidered_cover: 29, beeswax: 10,
@@ -1020,7 +1020,7 @@ marketTest('품목 확대: 신규 기준가·무게, 공급 유형, 희귀 지�
   }
   for (const p of G.DATA.ports) {
     for (const [good, type] of Object.entries(p.supply)) {
-      assert(p.shops.some(shop => shop.id === G.DATA.goodById[good].shop) && ['origin', 'relay'].includes(type));
+      assert(p.shops.some(shop => shop.id === G.DATA.goodById[good].shop) && ['origin', 'relay', 'import'].includes(type));
     }
     for (const good of Object.keys(p.rareBuyers)) {
       assert(G.DATA.goodById[good].grade === 'rare' && !M.supply(p.id, good) && M.isRare(p.id, good));

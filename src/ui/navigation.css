@@ -293,17 +293,45 @@ td, th { padding: 5px; text-align: center; border-bottom: 1px solid var(--line);
 #trade-map-actions:empty { display: none; }
 #trade-map-actions button { min-height: 48px; }
 #trade-header { padding-block: 4px; flex-wrap: wrap; }
+#port-actions button, #tabs button, #trade-panel button, #modal button { touch-action: manipulation; }
 #trade-header > div { min-width: 90px; }
 #trade-tabs { min-height: 48px; padding-block: 2px; }
 #trade-panel button.trade-row { min-height: 52px; overflow-wrap: anywhere; }
+#trade-panel {
+  inset-block: auto var(--bottom);
+  height: clamp(min(300px, 50dvh), var(--trade-height, 48dvh), 50dvh);
+  border: 1px solid var(--line);
+  border-radius: 14px 14px 0 0;
+  overflow: hidden;
+}
+#trade-panel #trade-grip {
+  display: grid;
+  place-items: center;
+  min-height: 24px;
+  flex: 0 0 24px;
+  width: 100%;
+  border: 0;
+  background: var(--status);
+  cursor: ns-resize;
+  touch-action: none;
+}
+#trade-grip::before {
+  content: '';
+  width: 42px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--muted);
+}
+#trade-panel .trade-close { min-width: 62px; min-height: 48px; }
 #trade-panel #trade-order {
-  position: absolute;
-  inset: 0;
+  flex: 1;
+  min-height: 0;
   max-height: none;
   padding: 0;
   gap: 0;
   background: var(--panel);
 }
+#trade-order > header { min-height: 44px; }
 #trade-order-detail { flex: 1; align-content: start; padding: 12px; }
 #trade-order-actions { flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--line); }
 #trade-order-actions button { min-height: 48px; }
@@ -335,28 +363,6 @@ td, th { padding: 5px; text-align: center; border-bottom: 1px solid var(--line);
   #port-actions, #actions { bottom: var(--hud-bottom); }
   #battle-wind { max-width: none; }
   #trade-map { bottom: calc(var(--hud-bottom) + 52px); inset-inline: max(var(--left), 20%) max(var(--right), 20%); }
-  #trade-panel:not([hidden]) {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    grid-template-rows: auto auto auto auto minmax(0, 1fr);
-  }
-  #trade-header, #trade-inspection, #market-guide-slot { grid-column: 1 / -1; }
-  #trade-header { grid-row: 1; }
-  #trade-inspection { grid-row: 2; }
-  #market-guide-slot { grid-row: 3; }
-  #trade-tabs { grid-area: 4 / 1; }
-  #trade-list { grid-area: 5 / 1; }
-  #trade-panel #trade-order {
-    position: relative;
-    inset: auto;
-    grid-area: 4 / 2 / 6;
-    min-width: 0;
-    min-height: 0;
-    border-left: 1px solid var(--line);
-    border-top: 0;
-  }
-  #trade-order[data-empty] :is(header button, #trade-order-actions) { display: none; }
-  #trade-order > header { min-height: 44px; }
   #tavern.on {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
@@ -374,10 +380,20 @@ td, th { padding: 5px; text-align: center; border-bottom: 1px solid var(--line);
   .panel-column { min-height: 0; overflow: auto; padding: 12px; touch-action: pan-y; }
   .panel-column + .panel-column { border-left: 1px solid var(--line); }
 }
+@media (orientation: landscape) {
+  #trade-panel {
+    inset: var(--top) 0 var(--bottom) auto;
+    width: 40%;
+    height: auto;
+    padding-right: env(safe-area-inset-right);
+    border-radius: 12px 0 0 12px;
+  }
+  #trade-panel #trade-grip { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-#app:has(#trade-panel:not([hidden])) #toast { bottom: calc(var(--bottom) + 66px); }
+#app:has(#trade-panel:not([hidden])) #toast { bottom: auto; top: var(--hud-top); }
 #app:has(#tavern.on) #toast { bottom: calc(var(--bottom) + 78px); }
 #app:has(#sheet:not(.closed)) #toast { bottom: calc(var(--bottom) + 12px); }

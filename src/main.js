@@ -43,6 +43,7 @@ G.App = {
     G.Render.setup(document.getElementById('cv'));
     G.Input.init(document.getElementById('cv'), this);
     G.Hud.init(this);
+    G.MarketUI.bindSheet(this);
     G.Sfx.on = !(this.s.settings && this.s.settings.sound === false);
     // 브라우저는 사용자가 한 번 터치한 뒤에야 소리를 허용 → 터치할 때마다 깨움
     window.addEventListener('pointerdown', () => G.Sfx.unlock(), true);

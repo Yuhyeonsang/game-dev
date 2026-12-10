@@ -16,73 +16,150 @@ G.DATA = {
     { id: 'metal', name: '금속 공예품', icon: '⚒️', base: 20, w: 1, grade: 'fine' },
     { id: 'paper', name: '종이', icon: '📜', base: 9, w: 1, grade: 'common' },
     { id: 'dye', name: '염료', icon: '🎨', base: 14, w: 1, grade: 'common' },
-    { id: 'cotton', name: '면직물', icon: '👕', base: 7, w: 2, grade: 'common' },
+    { id: 'cotton', name: '면직물', icon: '☁️', base: 7, w: 2, grade: 'common' },
     { id: 'silver', name: '은', icon: '🪙', base: 50, w: 1, grade: 'rare' },
-    { id: 'incense', name: '향목', icon: '🪵', base: 22, w: 2, grade: 'fine' },
+    { id: 'incense', name: '향목', icon: '🪔', base: 22, w: 2, grade: 'fine' },
     { id: 'rice', name: '쌀', icon: '🍚', base: 4, w: 2, grade: 'common' },
     { id: 'resin', name: '수지', icon: '💧', base: 9, w: 1, grade: 'common' },
-    { id: 'clove', name: '정향', icon: '🌿', base: 44, w: 1, grade: 'rare' },
+    { id: 'clove', name: '정향', icon: '🪻', base: 44, w: 1, grade: 'rare' },
     { id: 'cinnamon', name: '계피', icon: '🟤', base: 18, w: 1, grade: 'fine' },
     { id: 'fish', name: '건어물', icon: '🐟', base: 6, w: 1, grade: 'common' },
     { id: 'tea', name: '차', icon: '🍵', base: 10, w: 1, grade: 'common', expansion: true },
-    { id: 'silk_robe', name: '비단 포', icon: '👘', base: 30, w: 1, grade: 'fine', expansion: true },
-    { id: 'lacquer', name: '칠기', icon: '🏺', base: 26, w: 1, grade: 'fine', expansion: true },
+    { id: 'silk_robe', name: '명 비단 장포', icon: '🐉', base: 30, w: 1, grade: 'fine', expansion: true },
+    { id: 'lacquer', name: '칠기', icon: '🥣', base: 26, w: 1, grade: 'fine', expansion: true },
     { id: 'kosode', name: '고소데', icon: '👘', base: 30, w: 1, grade: 'fine', expansion: true },
     { id: 'katana', name: '일본도', icon: '⚔️', base: 35, w: 1, grade: 'fine', expansion: true },
-    { id: 'ramie', name: '모시', icon: '🧵', base: 12, w: 1, grade: 'common', expansion: true },
-    { id: 'ginseng', name: '인삼', icon: '🌿', base: 42, w: 1, grade: 'rare', expansion: true },
-    { id: 'sulfur', name: '유황', icon: '🟡', base: 10, w: 1, grade: 'common', expansion: true },
-    { id: 'ryukyu_lacquer', name: '류큐 칠기', icon: '🏺', base: 28, w: 1, grade: 'fine', expansion: true },
-    { id: 'sappanwood', name: '소목', icon: '🪵', base: 12, w: 2, grade: 'common', expansion: true },
+    { id: 'ramie', name: '모시', icon: '🪴', base: 12, w: 1, grade: 'common', expansion: true },
+    { id: 'ginseng', name: '인삼', icon: '🥕', base: 42, w: 1, grade: 'rare', expansion: true },
+    { id: 'sulfur', name: '유황', icon: '🟨', base: 10, w: 1, grade: 'common', expansion: true },
+    { id: 'ryukyu_lacquer', name: '류큐 칠기', icon: '🖌️', base: 28, w: 1, grade: 'fine', expansion: true },
+    { id: 'sappanwood', name: '소목', icon: '🌳', base: 12, w: 2, grade: 'common', expansion: true },
     { id: 'embroidered_cover', name: '인도산 자수 덮개', icon: '🪡', base: 29, w: 1, grade: 'fine', expansion: true },
     { id: 'beeswax', name: '필리핀 밀랍', icon: '🐝', base: 10, w: 1, grade: 'common', expansion: true },
     { id: 'deerskin', name: '사슴가죽', icon: '🦌', base: 18, w: 2, grade: 'fine', expansion: true },
-    { id: 'camphor', name: '보르네오 장뇌', icon: '🌿', base: 36, w: 1, grade: 'rare', expansion: true },
-    { id: 'painted_cotton', name: '인도 채색 면포', icon: '🧵', base: 20, w: 1, grade: 'fine', expansion: true },
+    { id: 'camphor', name: '보르네오 장뇌', icon: '🌲', base: 36, w: 1, grade: 'rare', expansion: true },
+    { id: 'painted_cotton', name: '인도 채색 면포', icon: '🖼️', base: 20, w: 1, grade: 'fine', expansion: true },
     { id: 'nutmeg', name: '반다 육두구', icon: '🌰', base: 38, w: 1, grade: 'rare', expansion: true },
-    { id: 'benzoin', name: '수마트라 안식향', icon: '🌿', base: 22, w: 1, grade: 'fine', expansion: true },
+    { id: 'benzoin', name: '수마트라 안식향', icon: '🫧', base: 22, w: 1, grade: 'fine', expansion: true },
     { id: 'sapphire', name: '사파이어', icon: '💎', base: 68, w: 1, grade: 'rare', expansion: true },
-    { id: 'ming_jacket', name: '명주 적삼', icon: '👘', base: 25, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
-    { id: 'joseon_robe', name: '모시 도포', icon: '👘', base: 31, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
-    { id: 'indigo_kimono', name: '쪽빛 기모노', icon: '👘', base: 34, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
-    { id: 'batik', name: '바틱 옷감옷', icon: '👘', base: 28, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
-    { id: 'siam_sash', name: '시암 허리띠', icon: '👘', base: 17, w: 1, grade: 'common', shop: 'clothes', expansion: true },
-    { id: 'brocade', name: '금실 비단', icon: '🧵', base: 51, w: 1, grade: 'fine', shop: 'cloth', expansion: true },
-    { id: 'abaca', name: '아바카 섬유', icon: '🧵', base: 11, w: 2, grade: 'common', shop: 'cloth', expansion: true },
-    { id: 'chintz', name: '꽃무늬 면포', icon: '🧵', base: 24, w: 1, grade: 'fine', shop: 'cloth', expansion: true },
-    { id: 'indigo_cloth', name: '쪽빛 면포', icon: '🧵', base: 19, w: 1, grade: 'fine', shop: 'cloth', expansion: true },
-    { id: 'hoi_silk', name: '호이안 생사', icon: '🧵', base: 23, w: 1, grade: 'fine', shop: 'cloth', expansion: true },
-    { id: 'mace', name: '육두구 꽃껍질', icon: '🌶️', base: 35, w: 1, grade: 'rare', shop: 'spice', expansion: true },
-    { id: 'cardamom', name: '카다멈', icon: '🌶️', base: 29, w: 1, grade: 'fine', shop: 'spice', expansion: true },
-    { id: 'long_pepper', name: '긴후추', icon: '🌶️', base: 21, w: 1, grade: 'fine', shop: 'spice', expansion: true },
-    { id: 'star_anise', name: '팔각', icon: '🌶️', base: 17, w: 1, grade: 'common', shop: 'spice', expansion: true },
-    { id: 'ginger', name: '생강', icon: '🌶️', base: 11, w: 1, grade: 'common', shop: 'spice', expansion: true },
-    { id: 'celadon', name: '청자', icon: '🏺', base: 36, w: 2, grade: 'fine', shop: 'craft', expansion: true },
-    { id: 'blue_white', name: '청화백자', icon: '🏺', base: 39, w: 2, grade: 'fine', shop: 'craft', expansion: true },
-    { id: 'raku_bowl', name: '라쿠 찻사발', icon: '🏺', base: 26, w: 1, grade: 'fine', shop: 'craft', expansion: true },
-    { id: 'mother_pearl_box', name: '나전함', icon: '🏺', base: 43, w: 1, grade: 'fine', shop: 'craft', expansion: true },
-    { id: 'woven_basket', name: '등나무 바구니', icon: '🏺', base: 14, w: 2, grade: 'common', shop: 'craft', expansion: true },
-    { id: 'matcha', name: '말차', icon: '🍵', base: 22, w: 1, grade: 'fine', shop: 'food', expansion: true },
-    { id: 'oolong', name: '우롱차', icon: '🍵', base: 18, w: 1, grade: 'fine', shop: 'food', expansion: true },
-    { id: 'soy_paste', name: '된장', icon: '🍵', base: 10, w: 2, grade: 'common', shop: 'food', expansion: true },
-    { id: 'coconut_sugar', name: '야자당', icon: '🍵', base: 13, w: 2, grade: 'common', shop: 'food', expansion: true },
-    { id: 'jasmine_rice', name: '향미', icon: '🍵', base: 12, w: 2, grade: 'common', shop: 'food', expansion: true },
-    { id: 'salt', name: '천일염', icon: '🍵', base: 8, w: 2, grade: 'common', shop: 'food', expansion: true },
-    { id: 'licorice', name: '감초', icon: '🌿', base: 15, w: 1, grade: 'common', shop: 'medicine', expansion: true },
-    { id: 'angelica', name: '당귀', icon: '🌿', base: 19, w: 1, grade: 'common', shop: 'medicine', expansion: true },
-    { id: 'agarwood', name: '침향', icon: '🌿', base: 46, w: 1, grade: 'rare', shop: 'medicine', expansion: true },
-    { id: 'aloe', name: '노회', icon: '🌿', base: 17, w: 1, grade: 'common', shop: 'medicine', expansion: true },
-    { id: 'copper', name: '구리괴', icon: '⚒️', base: 23, w: 2, grade: 'common', shop: 'metal', expansion: true },
-    { id: 'iron_tools', name: '쇠 연장', icon: '⚒️', base: 16, w: 2, grade: 'common', shop: 'metal', expansion: true },
-    { id: 'brass_bowl', name: '놋대접', icon: '⚒️', base: 18, w: 2, grade: 'common', shop: 'metal', expansion: true },
-    { id: 'tin', name: '주석괴', icon: '⚒️', base: 21, w: 2, grade: 'common', shop: 'metal', expansion: true },
-    { id: 'pearls', name: '진주', icon: '💎', base: 61, w: 1, grade: 'rare', shop: 'luxury', expansion: true },
-    { id: 'jade', name: '옥 장식', icon: '💎', base: 57, w: 1, grade: 'rare', shop: 'luxury', expansion: true },
-    { id: 'garnet', name: '석류석', icon: '💎', base: 49, w: 1, grade: 'rare', shop: 'luxury', expansion: true },
-    { id: 'coral_beads', name: '산호 구슬', icon: '💎', base: 40, w: 1, grade: 'fine', shop: 'luxury', expansion: true },
-    { id: 'rope', name: '삼 밧줄', icon: '🧺', base: 12, w: 2, grade: 'common', shop: 'wares', expansion: true },
-    { id: 'cork', name: '코르크 마개', icon: '🧺', base: 10, w: 1, grade: 'common', shop: 'wares', expansion: true },
-    { id: 'rattan', name: '등나무 줄기', icon: '🧺', base: 9, w: 2, grade: 'common', shop: 'wares', expansion: true },
+    { id: 'ming_jacket', name: '명주 적삼', icon: '🦋', base: 25, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'joseon_robe', name: '모시 도포', icon: '🥋', base: 31, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'indigo_kimono', name: '쪽빛 기모노', icon: '🌊', base: 34, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'batik', name: '자바 바틱 사롱', icon: '🔳', base: 28, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'siam_sash', name: '시암 허리띠', icon: '🎗️', base: 17, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'brocade', name: '금실 비단', icon: '🏵️', base: 51, w: 1, grade: 'fine', shop: 'cloth', expansion: true },
+    { id: 'abaca', name: '아바카 섬유', icon: '🌾', base: 11, w: 2, grade: 'common', shop: 'cloth', expansion: true },
+    { id: 'chintz', name: '꽃무늬 면포', icon: '💮', base: 24, w: 1, grade: 'fine', shop: 'cloth', expansion: true },
+    { id: 'indigo_cloth', name: '쪽빛 면포', icon: '🟦', base: 19, w: 1, grade: 'fine', shop: 'cloth', expansion: true },
+    { id: 'hoi_silk', name: '호이안 생사', icon: '🐛', base: 23, w: 1, grade: 'fine', shop: 'cloth', expansion: true },
+    { id: 'mace', name: '육두구 꽃껍질', icon: '🔴', base: 35, w: 1, grade: 'rare', shop: 'spice', expansion: true },
+    { id: 'cardamom', name: '카다멈', icon: '🟢', base: 29, w: 1, grade: 'fine', shop: 'spice', expansion: true },
+    { id: 'long_pepper', name: '긴후추', icon: '🌱', base: 21, w: 1, grade: 'fine', shop: 'spice', expansion: true },
+    { id: 'star_anise', name: '팔각', icon: '⭐', base: 17, w: 1, grade: 'common', shop: 'spice', expansion: true },
+    { id: 'ginger', name: '생강', icon: '🫚', base: 11, w: 1, grade: 'common', shop: 'spice', expansion: true },
+    { id: 'celadon', name: '청자', icon: '🍐', base: 36, w: 2, grade: 'fine', shop: 'craft', expansion: true },
+    { id: 'blue_white', name: '청화백자', icon: '⚪', base: 39, w: 2, grade: 'fine', shop: 'craft', expansion: true },
+    { id: 'raku_bowl', name: '라쿠 찻사발', icon: '⚫', base: 26, w: 1, grade: 'fine', shop: 'craft', expansion: true },
+    { id: 'mother_pearl_box', name: '나전함', icon: '🗃️', base: 43, w: 1, grade: 'fine', shop: 'craft', expansion: true },
+    { id: 'woven_basket', name: '등나무 바구니', icon: '🧺', base: 14, w: 2, grade: 'common', shop: 'craft', expansion: true },
+    { id: 'matcha', name: '말차', icon: '🍃', base: 22, w: 1, grade: 'fine', shop: 'food', expansion: true },
+    { id: 'oolong', name: '우롱차', icon: '🫖', base: 18, w: 1, grade: 'fine', shop: 'food', expansion: true },
+    { id: 'soy_paste', name: '된장', icon: '🍲', base: 10, w: 2, grade: 'common', shop: 'food', expansion: true },
+    { id: 'coconut_sugar', name: '야자당', icon: '🥥', base: 13, w: 2, grade: 'common', shop: 'food', expansion: true },
+    { id: 'jasmine_rice', name: '향미', icon: '🍙', base: 12, w: 2, grade: 'common', shop: 'food', expansion: true },
+    { id: 'salt', name: '천일염', icon: '🧂', base: 8, w: 2, grade: 'common', shop: 'food', expansion: true },
+    { id: 'licorice', name: '감초', icon: '🪄', base: 15, w: 1, grade: 'common', shop: 'medicine', expansion: true },
+    { id: 'angelica', name: '당귀', icon: '🌷', base: 19, w: 1, grade: 'common', shop: 'medicine', expansion: true },
+    { id: 'agarwood', name: '침향', icon: '🔥', base: 46, w: 1, grade: 'rare', shop: 'medicine', expansion: true },
+    { id: 'aloe', name: '노회', icon: '🌵', base: 17, w: 1, grade: 'common', shop: 'medicine', expansion: true },
+    { id: 'copper', name: '구리괴', icon: '🟠', base: 23, w: 2, grade: 'common', shop: 'metal', expansion: true },
+    { id: 'iron_tools', name: '쇠 연장', icon: '🛠️', base: 16, w: 2, grade: 'common', shop: 'metal', expansion: true },
+    { id: 'brass_bowl', name: '놋대접', icon: '🥘', base: 18, w: 2, grade: 'common', shop: 'metal', expansion: true },
+    { id: 'tin', name: '주석괴', icon: '🧱', base: 21, w: 2, grade: 'common', shop: 'metal', expansion: true },
+    { id: 'pearls', name: '진주', icon: '🦪', base: 61, w: 1, grade: 'rare', shop: 'luxury', expansion: true },
+    { id: 'jade', name: '옥 장식', icon: '🍏', base: 57, w: 1, grade: 'rare', shop: 'luxury', expansion: true },
+    { id: 'garnet', name: '석류석', icon: '♦️', base: 49, w: 1, grade: 'rare', shop: 'luxury', expansion: true },
+    { id: 'coral_beads', name: '산호 구슬', icon: '🪸', base: 40, w: 1, grade: 'fine', shop: 'luxury', expansion: true },
+    { id: 'rope', name: '삼 밧줄', icon: '🪝', base: 12, w: 2, grade: 'common', shop: 'wares', expansion: true },
+    { id: 'cork', name: '코르크 마개', icon: '🍾', base: 10, w: 1, grade: 'common', shop: 'wares', expansion: true },
+    { id: 'rattan', name: '등나무 줄기', icon: '🎋', base: 9, w: 2, grade: 'common', shop: 'wares', expansion: true },
+    { id: 'hanbok_vest', name: '조선 배자', icon: '🪢', base: 24, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'ryukyu_robe', name: '류큐 쪽빛 겉옷', icon: '🌌', base: 26, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'sarong', name: '말레이 면 사롱', icon: '🔲', base: 19, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'ao_giao_linh', name: '교령 깃옷 (아오자이 원형)', icon: '🪶', base: 23, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'goa_shawl', name: '인도 서해안 면 숄', icon: '🔆', base: 18, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'hemp_cloth', name: '삼베', icon: '🕸️', base: 13, w: 2, grade: 'common', shop: 'cloth', expansion: true },
+    { id: 'pineapple_fiber', name: '피냐 섬유', icon: '🍍', base: 16, w: 1, grade: 'common', shop: 'cloth', expansion: true },
+    { id: 'turmeric', name: '강황', icon: '🟡', base: 12, w: 1, grade: 'common', shop: 'spice', expansion: true },
+    { id: 'galangal', name: '갈랑갈', icon: '🍂', base: 14, w: 1, grade: 'common', shop: 'spice', expansion: true },
+    { id: 'satsuma_cup', name: '사쓰마 찻잔', icon: '🍶', base: 24, w: 1, grade: 'fine', shop: 'craft', expansion: true },
+    { id: 'burnay_jar', name: '루손 옹기', icon: '🫙', base: 18, w: 2, grade: 'common', shop: 'craft', expansion: true },
+    { id: 'carved_ivory', name: '상아 조각', icon: '🗿', base: 38, w: 1, grade: 'fine', shop: 'craft', expansion: true },
+    { id: 'rice_cracker', name: '쌀과자', icon: '🍘', base: 9, w: 1, grade: 'common', shop: 'food', expansion: true },
+    { id: 'dried_longan', name: '말린 용안', icon: '🍇', base: 14, w: 1, grade: 'common', shop: 'food', expansion: true },
+    { id: 'tamarind', name: '타마린드', icon: '🥜', base: 13, w: 1, grade: 'common', shop: 'food', expansion: true },
+    { id: 'mugwort', name: '약쑥', icon: '☘️', base: 12, w: 1, grade: 'common', shop: 'medicine', expansion: true },
+    { id: 'dried_jujube', name: '말린 대추', icon: '🫘', base: 14, w: 1, grade: 'common', shop: 'medicine', expansion: true },
+    { id: 'myrobalan', name: '가자 열매', icon: '🫒', base: 19, w: 1, grade: 'common', shop: 'medicine', expansion: true },
+    { id: 'steel_ingot', name: '강철괴', icon: '🛡️', base: 30, w: 2, grade: 'fine', shop: 'metal', expansion: true },
+    { id: 'iron_nails', name: '철못', icon: '📌', base: 12, w: 2, grade: 'common', shop: 'metal', expansion: true },
+    { id: 'bronze_bell', name: '청동 종', icon: '🔔', base: 32, w: 2, grade: 'fine', shop: 'metal', expansion: true },
+    { id: 'rock_crystal', name: '수정 장식', icon: '🔹', base: 35, w: 1, grade: 'fine', shop: 'luxury', expansion: true },
+    { id: 'gold_filigree', name: '금세공 장식', icon: '👑', base: 62, w: 1, grade: 'fine', shop: 'luxury', expansion: true },
+    { id: 'amber_beads', name: '호박 구슬', icon: '🍯', base: 44, w: 1, grade: 'fine', shop: 'luxury', expansion: true },
+    { id: 'palm_mat', name: '야자잎 돗자리', icon: '🟫', base: 11, w: 2, grade: 'common', shop: 'wares', expansion: true },
+    { id: 'bamboo_case', name: '대나무 통', icon: '📦', base: 9, w: 1, grade: 'common', shop: 'wares', expansion: true },
+    { id: 'coir_brush', name: '야자섬유 솔', icon: '🧹', base: 9, w: 1, grade: 'common', shop: 'wares', expansion: true },
+    { id: 'jeogori', name: '한복 저고리', icon: '🎀', base: 20, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'gat', name: '말총 갓', icon: '🎩', base: 35, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'manggeon', name: '말총 망건', icon: '➰', base: 16, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'hakama', name: '하카마', icon: '👖', base: 22, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'haori', name: '하오리', icon: '🧥', base: 37, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'geta', name: '나무 게타', icon: '🩴', base: 15, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'ming_bijia', name: '비갑 덧옷', icon: '🦺', base: 28, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'ming_shoes', name: '명 자수 신발', icon: '🥿', base: 32, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'bingata_robe', name: '빈가타 염색옷', icon: '🌺', base: 49, w: 1, grade: 'rare', shop: 'clothes', expansion: true },
+    { id: 'basho_robe', name: '바쇼후 파초섬유 옷', icon: '🍌', base: 21, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'non_la', name: '논라 삿갓', icon: '🔺', base: 13, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'ao_vien_linh', name: '원령 비단 포', icon: '🟣', base: 36, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'pha_nung', name: '파 농 허리옷', icon: '🌅', base: 19, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'siam_sarong', name: '시암 실크 사롱', icon: '🦚', base: 40, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'songket_wrap', name: '송켓 금실 허리옷', icon: '✨', base: 47, w: 1, grade: 'rare', shop: 'clothes', expansion: true },
+    { id: 'kebaya', name: '케바야 앞여밈 저고리', icon: '👚', base: 32, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'aceh_headcloth', name: '아체 수놓은 머릿수건', icon: '🧿', base: 23, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'malay_silk_sarong', name: '말레이 비단 사롱', icon: '🟩', base: 35, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'javanese_headcloth', name: '자바 바틱 머릿수건', icon: '🟧', base: 18, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'dhoti', name: '무명 도티', icon: '⬜', base: 17, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'sari', name: '말라바르 사리', icon: '🪷', base: 35, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'chintz_shawl', name: '친츠 숄', icon: '🌸', base: 43, w: 1, grade: 'rare', shop: 'clothes', expansion: true },
+    { id: 'ceylon_sarong', name: '실론 면 사롱', icon: '🌐', base: 19, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'ceylon_jacket', name: '실론 짧은 상의', icon: '👕', base: 21, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'ceylon_wrap', name: '실론 어깨걸이', icon: '🧣', base: 25, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'velvet_doublet', name: '벨벳 더블릿', icon: '🔶', base: 59, w: 1, grade: 'rare', shop: 'clothes', expansion: true },
+    { id: 'lace_collar', name: '레이스 칼라', icon: '❄️', base: 38, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'felt_hat', name: '챙 넓은 펠트 모자', icon: '👒', base: 25, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'leather_boots', name: '가죽 장화', icon: '👢', base: 33, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'ternate_wrap', name: '테르나테 줄무늬 허리옷', icon: '🟥', base: 22, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'ternate_headcloth', name: '테르나테 머릿수건', icon: '🔷', base: 15, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'ternate_tunic', name: '테르나테 면 긴옷', icon: '🟪', base: 26, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'songket_cloth', name: '송켓 금실 직물', icon: '🧶', base: 42, w: 1, grade: 'fine', shop: 'cloth', expansion: true },
+    { id: 'ryukyu_silk_wrap', name: '류큐 줄무늬 비단 띠', icon: '🔵', base: 33, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'palm_vinegar', name: '야자 식초', icon: '🧴', base: 11, w: 2, grade: 'common', shop: 'food', expansion: true },
+    { id: 'daiviet_sash', name: '대월 생사 허리띠', icon: '🔸', base: 16, w: 1, grade: 'common', shop: 'clothes', expansion: true },
+    { id: 'siam_shoulder_cloth', name: '시암 어깨걸이 천', icon: '🌓', base: 27, w: 1, grade: 'fine', shop: 'clothes', expansion: true },
+    { id: 'cumin', name: '쿠민 씨앗', icon: '🍛', base: 15, w: 1, grade: 'common', shop: 'spice', expansion: true },
+    { id: 'rhubarb_root', name: '대황 뿌리', icon: '🥬', base: 20, w: 1, grade: 'fine', shop: 'medicine', expansion: true },
+    { id: 'ebony', name: '흑단 목재', icon: '🪵', base: 28, w: 3, grade: 'fine', shop: 'wares', expansion: true },
+    { id: 'raw_ivory', name: '상아 원재', icon: '🐘', base: 54, w: 2, grade: 'rare', shop: 'luxury', expansion: true },
+    { id: 'tortoiseshell', name: '대모 거북 등껍질', icon: '🐢', base: 48, w: 1, grade: 'rare', shop: 'luxury', expansion: true },
+    { id: 'inkstick', name: '송연 먹', icon: '⬛', base: 17, w: 1, grade: 'common', shop: 'wares', expansion: true },
+    { id: 'folding_fan', name: '접이식 부채', icon: '🪭', base: 21, w: 1, grade: 'fine', shop: 'craft', expansion: true },
+    { id: 'paper_umbrella', name: '기름종이 우산', icon: '☂️', base: 19, w: 2, grade: 'common', shop: 'wares', expansion: true },
+    { id: 'bronze_mirror', name: '청동 거울', icon: '🪞', base: 29, w: 2, grade: 'fine', shop: 'craft', expansion: true },
+    { id: 'spring_clock', name: '태엽 탁상시계', icon: '🕰️', base: 78, w: 2, grade: 'rare', shop: 'craft', expansion: true },
+    { id: 'glass_beads', name: '유리 구슬', icon: '🔮', base: 24, w: 1, grade: 'fine', shop: 'craft', expansion: true },
+    { id: 'iron_ingot', name: '철괴', icon: '🔩', base: 17, w: 3, grade: 'common', shop: 'metal', expansion: true },
+    { id: 'kris', name: '크리스 단검', icon: '🗡️', base: 36, w: 1, grade: 'fine', shop: 'metal', expansion: true },
   ],
 
   // ── 넓은 지도 (2026-12-10) ── 실제 지도(경도·위도). x, y(0~1)는 아래 색인에서 geo로 계산
@@ -91,25 +168,25 @@ G.DATA = {
   geo: { lon0: 68, lon1: 146, lat0: 42, lat1: -10 },
   // 산지·중계 공급과 지정 구매처는 항구별로 적용한다.
   commerce: {
-    ningbo: { origin: 'silk porcelain tea silk_robe ming_jacket licorice' },
-    quanzhou: { origin: 'silk porcelain tea silk_robe blue_white oolong' },
-    guangzhou: { origin: 'silk porcelain tea silk_robe brocade star_anise jade', rare: { silver: 1.65 }, restricted: ['katana'] },
-    nagasaki: { origin: 'fish metal lacquer kosode katana matcha copper' },
-    sakai: { origin: 'fish metal lacquer kosode katana indigo_kimono raku_bowl iron_tools' },
-    malacca: { origin: 'ginger tin rattan', relay: 'pepper clove cotton', rare: { sapphire: 1.55 } },
-    busan: { origin: 'paper fish ramie ginseng joseon_robe celadon soy_paste angelica', restricted: ['katana'] },
+    ningbo: { origin: 'silk porcelain tea licorice dried_jujube inkstick paper_umbrella bronze_mirror rhubarb_root' },
+    quanzhou: { origin: 'silk porcelain tea blue_white oolong paper_umbrella' },
+    guangzhou: { origin: 'silk porcelain tea brocade star_anise jade dried_longan', rare: { silver: 1.65 }, restricted: ['katana'] },
+    nagasaki: { origin: 'fish metal lacquer katana matcha copper satsuma_cup' },
+    sakai: { origin: 'fish metal lacquer katana indigo_kimono raku_bowl iron_tools rice_cracker iron_nails iron_ingot folding_fan' },
+    malacca: { origin: 'ginger tin rattan palm_mat songket_cloth', relay: 'pepper clove cotton', rare: { sapphire: 1.55 } },
+    busan: { origin: 'paper fish ramie ginseng celadon soy_paste angelica hemp_cloth mugwort', restricted: ['katana'] },
     naha: { origin: 'sulfur ryukyu_lacquer mother_pearl_box salt', relay: 'sappanwood dye' },
-    macau: { origin: 'coral_beads cork', relay: 'porcelain', rare: { ginseng: 1.55 } },
-    goa: { origin: 'cotton embroidered_cover indigo_cloth brass_bowl' },
-    manila: { origin: 'beeswax abaca pearls rope', relay: 'silver', rare: { camphor: 1.55, nutmeg: 1.55 } },
-    hoian: { origin: 'incense silk pepper hoi_silk agarwood' },
-    ayutthaya: { origin: 'rice sappanwood deerskin siam_sash jasmine_rice' },
-    brunei: { origin: 'resin camphor woven_basket agarwood rope' },
-    banten: { origin: 'pepper batik coconut_sugar', relay: 'painted_cotton' },
-    ternate: { origin: 'clove mace', relay: 'nutmeg' },
-    aceh: { origin: 'pepper long_pepper rattan', relay: 'benzoin' },
-    colombo: { origin: 'cinnamon sapphire aloe garnet' },
-    calicut: { origin: 'cotton pepper painted_cotton chintz cardamom' },
+    macau: { relay: 'porcelain coral_beads cork amber_beads spring_clock glass_beads', rare: { ginseng: 1.55 } },
+    goa: { origin: 'cotton embroidered_cover indigo_cloth brass_bowl goa_shawl carved_ivory', relay: 'spring_clock glass_beads' },
+    manila: { origin: 'beeswax abaca pearls rope pineapple_fiber burnay_jar tortoiseshell palm_vinegar', relay: 'silver glass_beads', rare: { camphor: 1.55, nutmeg: 1.55 } },
+    hoian: { origin: 'incense silk pepper hoi_silk agarwood bronze_bell bamboo_case' },
+    ayutthaya: { origin: 'rice sappanwood deerskin jasmine_rice galangal raw_ivory' },
+    brunei: { origin: 'resin camphor woven_basket agarwood rope gold_filigree songket_cloth tortoiseshell' },
+    banten: { origin: 'pepper coconut_sugar kris palm_vinegar', relay: 'painted_cotton' },
+    ternate: { origin: 'clove mace tortoiseshell', relay: 'nutmeg' },
+    aceh: { origin: 'pepper long_pepper rattan songket_cloth', relay: 'benzoin' },
+    colombo: { origin: 'cinnamon sapphire aloe garnet rock_crystal coir_brush ebony' },
+    calicut: { origin: 'cotton pepper painted_cotton chintz cardamom turmeric tamarind myrobalan steel_ingot', relay: 'cumin' },
   },
 
   ports: [
@@ -390,6 +467,24 @@ const originalShopGoods = {
   luxury: 'silver sapphire',
   wares: 'paper resin sappanwood beeswax deerskin',
 };
+const iberianClothes = 'velvet_doublet lace_collar felt_hat leather_boots';
+const nationalClothes = {
+  joseon: 'jeogori joseon_robe gat manggeon hanbok_vest',
+  japan: 'kosode hakama haori geta',
+  ming: 'silk_robe ming_jacket ming_bijia ming_shoes',
+  ryukyu: 'bingata_robe basho_robe ryukyu_robe ryukyu_silk_wrap',
+  daiviet: 'ao_giao_linh non_la ao_vien_linh daiviet_sash',
+  siam: 'pha_nung siam_sarong siam_sash siam_shoulder_cloth',
+  malay: 'sarong songket_wrap kebaya malay_silk_sarong',
+  banten: 'batik kebaya javanese_headcloth sarong',
+  aceh: 'sarong songket_wrap kebaya aceh_headcloth',
+  brunei: 'malay_silk_sarong songket_wrap kebaya sarong',
+  calicut: 'dhoti sari chintz_shawl goa_shawl',
+  kotte: 'ceylon_sarong ceylon_jacket ceylon_wrap dhoti',
+  portugal: iberianClothes,
+  spain: iberianClothes,
+  ternate: 'ternate_wrap ternate_headcloth ternate_tunic sarong',
+};
 G.DATA.goodById = {};
 for (const g of G.DATA.goods) G.DATA.goodById[g.id] = g;
 for (const [shop, ids] of Object.entries(originalShopGoods)) {
@@ -401,14 +496,52 @@ for (const port of G.DATA.ports) {
   for (const [kind, goods] of [['origin', origin], ['relay', relay]]) {
     for (const id of (goods || '').split(' ').filter(Boolean)) port.supply[id] = kind;
   }
+  const clothes = nationalClothes[port.nation];
+  port.nationalClothes = clothes.split(' ');
+  // 이베리아 복식은 마카오·고아·마닐라에서 본국 물품을 중계한다.
+  for (const id of port.nationalClothes) port.supply[id] = clothes === iberianClothes ? 'relay' : 'origin';
   port.rareBuyers = rare || {};
   port.restricted = restricted || [];
   port.shops = G.DATA.shops.filter(shop =>
     Object.keys(port.supply).some(id => G.DATA.goodById[id].shop === shop.id));
+}
+
+// 기존 업종에 가까운 산지의 물품을 들여온다. 금제와 희귀 매입 전용 품목은 제외한다.
+for (const port of G.DATA.ports) {
+  const sources = G.DATA.ports.filter(other => other !== port).sort((a, b) =>
+    Math.hypot(a.lon - port.lon, a.lat - port.lat) - Math.hypot(b.lon - port.lon, b.lat - port.lat));
+  for (const shop of port.shops) {
+    const available = id => !port.restricted.includes(id) && !Object.hasOwn(port.rareBuyers, id);
+    const local = Object.keys(port.supply).filter(id => G.DATA.goodById[id].shop === shop.id && available(id));
+    if (shop.id === 'clothes') {
+      const imports = new Set(sources.flatMap(source => source.nationalClothes
+        .filter(id => {
+          const good = G.DATA.goodById[id];
+          return !port.supply[id] && available(id) && good.base >= 30 && good.grade !== 'common';
+        })
+        .sort((a, b) => G.DATA.goodById[b].base - G.DATA.goodById[a].base)));
+      for (const id of [...imports].slice(0, 2)) port.supply[id] = 'import';
+      continue;
+    }
+    const target = Math.max(6, Math.min(8, local.length + 4));
+    const imports = new Set(sources.flatMap(source => Object.keys(source.supply)
+      .filter(id => source.supply[id] === 'origin' && G.DATA.goodById[id].shop === shop.id
+        && !port.supply[id] && available(id) && G.DATA.goodById[id].expansion)));
+    // 유럽산 시계나 유리처럼 지도 밖에서 들어오는 물품도 중계항을 통해 공급한다.
+    for (const source of sources) {
+      for (const id of Object.keys(source.supply)) {
+        if (source.supply[id] === 'relay' && G.DATA.goodById[id].shop === shop.id
+          && !port.supply[id] && available(id) && G.DATA.goodById[id].expansion) imports.add(id);
+      }
+    }
+    for (const id of [...imports].slice(0, Math.max(0, target - local.length))) port.supply[id] = 'import';
+  }
   for (const g of G.DATA.goods) {
     if (!g.expansion) continue;
+    const supply = port.supply[g.id];
+    const importPrice = g.shop === 'clothes' ? 1.2 : 0.93;
     port.price[g.id] = port.rareBuyers[g.id] ??
-      (port.supply[g.id] === 'origin' ? 0.6 : port.supply[g.id] === 'relay' ? 0.75 : 1);
+      (supply === 'origin' ? 0.6 : supply === 'relay' ? 0.75 : supply === 'import' ? importPrice : 1);
   }
 }
 

@@ -2,6 +2,32 @@
 var G = globalThis.G = globalThis.G || {};
 
 G.MarketUI = {
+  bindSheet(app) {
+    const grip = G.Hud.$('trade-grip'), panel = G.Hud.$('trade-panel');
+    let drag;
+    const setHeight = height => panel.style.setProperty('--trade-height', height + 'px');
+    grip.addEventListener('pointerdown', e => {
+      if (!e.isPrimary || e.button !== 0) return;
+      grip.setPointerCapture(e.pointerId);
+      drag = { id: e.pointerId, y: e.clientY, height: panel.clientHeight };
+    });
+    grip.addEventListener('pointermove', e => {
+      if (drag?.id === e.pointerId) setHeight(drag.height + drag.y - e.clientY);
+    });
+    grip.addEventListener('pointerup', e => {
+      if (drag?.id !== e.pointerId) return;
+      const dismiss = e.clientY - drag.y > Math.min(100, drag.height / 3);
+      grip.releasePointerCapture(e.pointerId);
+      if (dismiss) requestAnimationFrame(() => app.closeLayer());
+    });
+    grip.addEventListener('lostpointercapture', () => { drag = null; });
+    grip.addEventListener('keydown', e => {
+      if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      e.preventDefault();
+      setHeight(panel.clientHeight + (e.key === 'ArrowUp' ? 24 : -24));
+    });
+  },
+
   act(app, action, arg) {
     const { s, view } = app, V = s.voyage, M = G.Market, H = G.Hud;
     if (action === 'market-shop') {
@@ -18,6 +44,7 @@ G.MarketUI = {
       app.rememberLayer();
       G.Input.reset();
       view.market = { tab, port, shop, good: null, qty: 1, side: tab === 'hold' ? 'sell' : 'buy' };
+      H.$('trade-panel').style.removeProperty('--trade-height');
       H.$('trade-list').scrollTop = 0;
       H.$('trade-history').open = false;
       H.slow(s, view);
@@ -75,6 +102,7 @@ G.MarketUI = {
       ui.qty = 1;
       reset();
       H.slow(s, view);
+      H.$('trade-order-detail').scrollTop = 0;
       H.$('trade-order').querySelector('header button').focus({ preventScroll: true });
       return;
     }
@@ -134,7 +162,7 @@ G.MarketUI = {
           const K = result.entry.contract;
           app.report(`계약 완료 · 금화 +${K.gold} · 물자 +${K.supplies} · 명성 +${K.fame}`);
         }
-        if ((side === 'buy' && !s.tutorial.skip && s.tutorial.step === 1) ||
+        if ((!ui.shop && side === 'buy' && !s.tutorial.skip && s.tutorial.step === 1) ||
             (ui.tab === 'hold' && !s.hold[ui.good])) {
           ui.good = null;
           H.toast(ui.message);
@@ -207,32 +235,39 @@ G.MarketUI = {
 
   market(s, ui) {
     const B = this.button, M = G.Market, H = G.Hud;
-    H.$('trade-order').hidden = !ui.good && !H.wide.matches;
-    H.$('trade-order').toggleAttribute('data-empty', !ui.good);
-    for (const id of ['trade-header', 'trade-list', 'trade-tabs']) H.$(id).inert = !!ui.good && !H.wide.matches;
+    H.$('trade-order').hidden = !ui.good;
+    for (const id of ['trade-list', 'trade-tabs', 'trade-inspection']) H.$(id).hidden = !!ui.good;
     const merchant = M.merchant(s, ui.port, ui.shop);
     const byline = merchant ? `${merchant.person} · ${merchant.style} · 매입 ${merchant.discount}% 할인`
       : `${H.port(ui.port)} · 평판 ${s.rep[ui.port]}/100`;
     this.write('trade-header', `<div><h2 id="trade-title">${merchant ? merchant.icon + ' ' + merchant.name : '📦 중계상'}</h2><span>${byline} · ${this.gold(s.gold)}</span></div>`
       + (merchant ? '' : B('market-guide', '거래 안내', { cls: 'gray' }))
-      + B('market-map', '지도') + B('market-close', '뒤로', { cls: 'gray' }));
+      + B('market-map', '지도') + B('market-close', '닫기', { cls: 'gray trade-close' }));
     const inspection = s.voyage.inspection;
     this.write('trade-inspection', inspection?.port === ui.port
       ? inspection.caught ? `금제 단속 · 화물 몰수 · 원가 ${this.gold(inspection.cost)}` : '금제 단속 통과'
       : '');
-    const tabs = merchant ? [['all', '전문 품목'], ['local', '현지 공급'], ['hold', '내 화물']]
+    const tabs = merchant ? [['all', '전문 품목'], ['local', '공급 품목'], ['hold', '내 화물']]
       : [['local', '이 항구 특산'], ['hold', '내 화물'], ['all', '전체']];
     this.write('trade-tabs', tabs
       .map(([id, name]) => B('market-tab', name, { arg: id, pressed: ui.tab === id })).join(''));
-    const goods = G.DATA.goods.filter(g => (!merchant || g.shop === ui.shop) && (ui.tab === 'all'
-      || (ui.tab === 'hold' ? s.hold[g.id] : M.supply(ui.port, g.id))));
+    const goods = G.DATA.goods.filter(g => {
+      const supply = M.supply(ui.port, g.id);
+      if (merchant && (g.shop !== ui.shop || (!supply && !s.hold[g.id]))) return false;
+      return ui.tab === 'all' || (ui.tab === 'hold' ? s.hold[g.id] : supply);
+    });
+    const nationalClothes = ui.shop === 'clothes' ? G.DATA.portById[ui.port].nationalClothes : [];
+    if (nationalClothes.length) {
+      goods.sort((a, b) => Number(nationalClothes.includes(b.id)) - Number(nationalClothes.includes(a.id)));
+    }
     const grade = { common: '일반', fine: '고급', rare: '희귀' };
     this.write('trade-goods', goods.length ? goods.map(g => {
         const supply = M.supply(ui.port, g.id);
-        const detail = [M.isRestricted(ui.port, g.id) ? '금제' : grade[g.grade], supply === 'origin' ? '산지 공급' : supply === 'relay' ? '중계 공급' : '',
+        const detail = [M.isRestricted(ui.port, g.id) ? '금제' : grade[g.grade], supply === 'origin' ? '산지 공급' : supply === 'relay' ? '중계 공급' : supply === 'import' ? '수입 공급' : '',
+          nationalClothes.includes(g.id) ? '자국 복식' : '',
           M.isRare(ui.port, g.id) ? '희귀 시장' : ''].filter(Boolean).join(' · ');
         return `<button type="button" class="trade-row" data-act="market-good" data-arg="${g.id}" aria-pressed="false">
-          <span>${g.icon} ${g.name}<small>${detail}</small></span><span></span><span></span><span></span></button>`;
+          <span>${g.icon} ${g.name}<small>${detail}</small></span><span><small>매입</small><b></b></span><span><small>매도</small><b></b></span><span><small>보유</small><b></b></span></button>`;
       }).join('') : '<p>이 분류에 해당하는 품목이 없어요.</p>');
     // 시세 갱신 중에도 누르고 있는 버튼을 유지해 클릭 위임이 끊기지 않게 한다.
     for (const row of H.$('trade-goods').querySelectorAll('[data-act="market-good"]')) {
@@ -241,7 +276,7 @@ G.MarketUI = {
       row.setAttribute('aria-pressed', ui.good === good);
       const values = [buy.stock ? this.gold(buy.total ?? buy.unit) : '—', this.gold(sell.total ?? sell.unit), String(s.hold[good]?.qty || 0)];
       values.forEach((value, i) => {
-        const cell = row.children[i + 1];
+        const cell = row.children[i + 1].lastElementChild;
         if (cell.textContent !== value) cell.textContent = value;
       });
     }
@@ -393,9 +428,9 @@ G.MarketUI = {
     const panel = view.panel;
     const next = $(open ? (view.market.good ? 'order-guide' : 'market-guide-slot') : 'sheet-guide');
     if (guide.parentElement !== next) next.appendChild(guide);
-    guide.hidden = !active || (!open && panel !== 'port' && panel !== 'info');
+    guide.hidden = !active || (open && !!view.market.shop) || (!open && panel !== 'port' && panel !== 'info');
     let selector = '';
-    if (active) {
+    if (active && !(open && view.market.shop)) {
       const ui = view.market, docked = s.voyage.docked;
       const step = docked ? t.step : Math.max(2, t.step);
       const instructions = ['특산품의 관측가를 비교하고 매입하세요.',

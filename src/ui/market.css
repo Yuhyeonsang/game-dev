@@ -8,7 +8,6 @@
 }
 #trade-panel {
   position: absolute;
-  inset: env(safe-area-inset-top) 0 0;
   z-index: 4;
   display: flex;
   flex-direction: column;
@@ -35,8 +34,9 @@
   gap: 6px;
   align-items: center;
   padding: 7px 8px;
-  border: 0;
-  border-bottom: 1px solid #284661;
+  margin-block: 5px;
+  border: 1px solid #36516a;
+  border-radius: 8px;
   color: inherit;
   background: #10283e;
   text-align: left;
@@ -45,7 +45,6 @@
 #trade-panel button.trade-row { padding-inline: 8px; cursor: pointer; }
 .trade-row > span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .trade-row small { display: block; font-size: 13px; color: #afc5d5; }
-.trade-labels { position: sticky; top: 0; z-index: 1; color: #bcd1e2; background: #081a2b; }
 #trade-panel [aria-pressed="true"] { box-shadow: inset 0 0 0 2px #ffd27a; }
 #trade-panel .trade-row[aria-pressed="true"] { background: #234766; }
 #trade-history summary { min-height: 44px; padding: 12px 8px; cursor: pointer; }

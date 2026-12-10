@@ -123,7 +123,7 @@ G.Market = (() => {
     }
     const m = market(s, port, good, now);
     const buy = side === 'buy';
-    const stock = canStock(port, good) ? Math.max(0, Math.floor(STOCK - m.stockUsed + 1e-9)) : 0;
+    const stock = canStock(port, good) && (!seller || (api.supply(port, good) && !api.isRestricted(port, good))) ? Math.max(0, Math.floor(STOCK - m.stockUsed + 1e-9)) : 0;
     const limit = buy ? Math.min(stock, Math.floor(api.holdFree(s) / weight(good))) : (s.hold?.[good]?.qty || 0);
     const discount = buy ? seller?.discount || 0 : 0;
     const totalAt = buy ? n => {

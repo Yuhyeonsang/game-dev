@@ -112,7 +112,7 @@ G.Hud = {
     const $ = this.$, v = this.app.view;
     if ($('modal').classList.contains('on')) return $('modal');
     if (G.Tavern.on) return $('tavern');
-    if (v.market && !$('trade-panel').hidden) return v.market.good && !this.wide.matches ? $('trade-order') : $('trade-panel');
+    if (v.market && !$('trade-panel').hidden) return $('trade-panel');
     if (v.panel) return $('sheet');
     return null;
   },

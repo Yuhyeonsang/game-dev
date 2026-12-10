@@ -85,7 +85,12 @@ G.Town = {
     const port = G.DATA.portById[this.port];
     const [roof, flag, eave, rise, depth] = this.palettes[port.nation] || this.palettes.malay;
     const scale = Math.min(1.7, Math.max(w / 510, h / 540, .8));
-    const sw = w / scale, sh = h / scale;
+    const panel = G.Hud.$('trade-panel');
+    const visible = panel.hidden ? null : panel.getBoundingClientRect();
+    const scene = visible && G.Render.cv.getBoundingClientRect();
+    const beside = visible && visible.left > scene.left + w / 2;
+    const sw = (beside ? visible.left - scene.left : w) / scale;
+    const sh = (visible && !beside ? visible.top - scene.top : h) / scale;
     const cam = this.camera.cam || this.camera.p;
     const fit = (position, span, min, max) => span >= max - min ? (min + max) / 2
       : Math.max(min + span / 2, Math.min(max - span / 2, position));

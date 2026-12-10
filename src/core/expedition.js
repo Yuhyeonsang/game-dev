@@ -28,8 +28,13 @@ G.Exp = {
     if (!Z || s.exp) return null;
     lv = Math.max(1, Math.min(this.maxLv(s, zoneId), Math.floor(lv) || this.maxLv(s, zoneId)));
     const A = Z.arena, w0 = A.wind ? A.wind.ang : -Math.PI / 2;
-    const kx = E.arenaW / (E.viewW || E.arenaW), ky = E.arenaH / (E.viewH || E.arenaH), kr = 1 + (Math.min(kx, ky) - 1) * 0.3; // 지형을 넓힌 전장에 맞춰 늘림 (크기는 조금만)
-    const sc = o => Object.assign({}, o, { x: o.x * kx, y: o.y * ky }, o.r != null ? { r: o.r * kr } : {}, o.w != null ? { w: o.w * kx, h: o.h * ky } : {});
+    // 넓은 전장: 360×520 기준 지형을 칸마다 이어 깔기 (홀수 칸은 좌우 반전, 아래 칸은 위아래 반전)
+    const vw = E.viewW || E.arenaW, vh = E.viewH || E.arenaH, nx = Math.ceil(E.arenaW / vw), ny = Math.ceil(E.arenaH / vh);
+    const tile = list => { const out = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) for (const o of list || []) {
+      const fx = i % 2 === 1, fy = (j + ny) % 2 === 0 && ny > 1, w = o.w || 0, h = o.h || 0;
+      const x = i * vw + (fx ? vw - o.x - w : o.x), y = j * vh + (fy ? vh - o.y - h : o.y);
+      out.push(Object.assign({}, o, { x, y })); // 해류 방향은 그대로 (뒤집으면 가운데서 맞부딪혀 어색함)
+    } return out; };
     s.exp = {
       zone: zoneId, lv, mul: this.lvMul(lv), autoSail: !!(s.settings && s.settings.autoSail), t: 0, W: E.arenaW, H: E.arenaH,
       p: {
@@ -43,9 +48,9 @@ G.Exp = {
       },
       wind: { ang: w0, from: w0, to: w0, bt: E.wind.blend, next: E.wind.every[0] },
       enemies: [], balls: [], fx: [],
-      reefs: A.reefs.map(sc).concat((A.lands || []).map(r => Object.assign({ land: true }, sc(r)))),
-      currents: A.currents.map(sc),
-      swells: (A.swells || []).map(sc),
+      reefs: tile(A.reefs).concat(tile(A.lands).map(r => Object.assign({ land: true }, r))),
+      currents: tile(A.currents),
+      swells: tile(A.swells),
       nextWave: 2, flagSpawned: false, flagDown: false, nextId: 1,
       loot: { gold: 0, supplies: 0 }, kills: 0, done: null, hurt: 0, shake: 0,
       barrels: [], nextBarrel: E.barrel.every[0],

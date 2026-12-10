@@ -12,7 +12,9 @@ G.Input = {
     const pos = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     let down = null; const pts = new Map(); let pinch = 0; // 지도: 손가락들 (끌기·두 손가락 확대)
     const mapActive = () => !app.s.exp && app.view.scene === 'map';
-    document.getElementById('scene-tabs').addEventListener('click', () => { down = null; pts.clear(); pinch = 0; });
+    const deckActive = () => !app.s.exp && app.view.scene === 'deck';
+    let deckDown = null;
+    document.getElementById('scene-tabs').addEventListener('click', () => { down = null; deckDown = null; pts.clear(); pinch = 0; });
 
     canvas.addEventListener('pointerdown', e => {
       e.preventDefault();
@@ -20,6 +22,10 @@ G.Input = {
       if (app.s.exp) {
         if (this.joy) return; // 첫 손가락만 조타
         this.joy = { id: e.pointerId, ox: p.x, oy: p.y, dx: 0, dy: 0, started: e.timeStamp, moved: 0, exp: app.s.exp };
+        canvas.setPointerCapture(e.pointerId);
+      } else if (deckActive()) {
+        if (e.button !== 0 || !e.isPrimary) return;
+        deckDown = { id: e.pointerId, x: p.x, y: p.y, moved: 0 };
         canvas.setPointerCapture(e.pointerId);
       } else if (mapActive()) {
         pts.set(e.pointerId, p); try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
@@ -38,6 +44,11 @@ G.Input = {
         this.joy.dx = dx; this.joy.dy = dy;
         return;
       }
+      if (deckDown && e.pointerId === deckDown.id) {
+        const p = pos(e);
+        deckDown.moved = Math.max(deckDown.moved, Math.hypot(p.x - deckDown.x, p.y - deckDown.y));
+        return;
+      }
       if (!mapActive() || !pts.has(e.pointerId)) return;
       const p = pos(e), o = pts.get(e.pointerId); pts.set(e.pointerId, p);
       if (pts.size >= 2) { // 두 손가락: 가운데 기준 확대·이동 (먼저 댄 두 손가락만)
@@ -51,6 +62,12 @@ G.Input = {
       }
     });
     const up = e => {
+      if (deckDown && e.pointerId === deckDown.id) {
+        const start = deckDown, p = pos(e);
+        deckDown = null;
+        if (deckActive() && e.type === 'pointerup' && start.moved < 12 && Math.hypot(p.x - start.x, p.y - start.y) < 12) G.Deck.tap(p.x, p.y);
+        return;
+      }
       if (this.joy && e.pointerId === this.joy.id) {
         const j = this.joy;
         this.joy = null;

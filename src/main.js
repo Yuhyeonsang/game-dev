@@ -27,7 +27,11 @@ G.Storage = {
 
 G.App = {
   s: null,
-  view: { scene: 'sail', offline: null, tab: 'voyage', sheetOpen: true, selected: null, edit: null, fx: [], joy: null, expLv: {} },
+  view: {
+    scene: 'sail', offline: null, tab: 'voyage', selected: null, edit: null, fx: [], joy: null, expLv: {},
+    get sheetOpen() { return G.App.s?.settings?.sheetOpen !== false; },
+    set sheetOpen(open) { G.App.s.settings.sheetOpen = open; },
+  },
 
   boot() {
     const now = Date.now();
@@ -84,7 +88,7 @@ G.App = {
     if (document.getElementById('modal').classList.contains('on')) { this.act('modal-close'); return true; }
     if (s.exp) { this.act('pause'); return true; }
     if (v.edit) { this.act('route-cancel'); return true; }
-    if (v.sheetOpen) { v.sheetOpen = false; G.Hud.slow(s, v); return true; }
+    if (v.sheetOpen) { this.act('sheet-close'); return true; }
     return false; // 닫을 게 없음
   },
 
@@ -189,6 +193,7 @@ G.App = {
     }
 
     G.Sfx.amb(dt, !!s.exp);
+    if (!s.exp && view.scene === 'deck') G.Deck.step(dt);
     G.Render.draw(s, view, t / 1000);
     G.Hud.frame(s, view);
     this.slowT -= dt;
@@ -261,7 +266,7 @@ G.App = {
     v.selected = hit.id;
     v.tab = 'voyage'; v.sheetOpen = true;
     G.Hud.slow(this.s, v);
-    G.Hud.$('sheet').scrollTop = 0;
+    G.Hud.$('sheet-body').scrollTop = 0;
   },
 
   pirateNotice(event) {
@@ -301,11 +306,37 @@ G.App = {
       case 'tab':
         if (s.exp) return;
         if (v.tab === arg) v.sheetOpen = !v.sheetOpen; else { v.tab = arg; v.sheetOpen = true; }
+        this.save();
+        break;
+      case 'sheet-open':
+      case 'sheet-close': {
+        const open = a === 'sheet-open';
+        if (s.exp || v.sheetOpen === open) return;
+        const from = H.$(open ? 'sheet-open' : 'sheet-handle');
+        const to = H.$(open ? 'sheet-handle' : 'sheet-open');
+        const moveFocus = document.activeElement === from;
+        v.sheetOpen = open;
+        H.slow(s, v);
+        if (moveFocus) to.focus({ preventScroll: true });
+        this.save();
+        return;
+      }
+      case 'deck-tab':
+        if (s.exp || v.scene !== 'deck' || (arg !== 'crew' && arg !== 'ship')) return;
+        v.tab = arg; v.sheetOpen = true;
+        H.$('sheet-body').scrollTop = 0;
+        this.save();
         break;
       case 'scene':
-        if (s.exp || (arg !== 'sail' && arg !== 'map')) return;
-        v.scene = s.settings.scene = arg;
-        this.save();
+        if (s.exp || (arg !== 'sail' && arg !== 'map' && arg !== 'deck')) return;
+        if (arg === 'deck') {
+          if (v.scene !== 'deck') G.Deck.enter();
+          v.edit = null;
+        } else {
+          s.settings.scene = arg;
+          this.save();
+        }
+        v.scene = arg;
         break;
       case 'voyage-card': {
         if (s.exp || (arg !== 'news' && arg !== 'pirate')) return;
@@ -315,7 +346,11 @@ G.App = {
         if (card) card.scrollIntoView({ block: 'start', inline: 'nearest' });
         return;
       }
-      case 'route-edit': v.scene = 'map'; v.edit = []; v.selected = null; break;
+      case 'route-edit':
+        v.scene = 'map'; v.edit = []; v.selected = null;
+        v.tab = 'voyage'; v.sheetOpen = true;
+        H.$('sheet-body').scrollTop = 0;
+        break;
       case 'route-undo': v.edit.pop(); break;
       case 'route-best': v.edit = G.Trade.bestRoute(s).slice(); H.toast('지금 함선·선원 기준 예상 수익이 가장 큰 항로예요'); break;
       case 'route-cancel': v.edit = null; break;

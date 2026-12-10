@@ -18,6 +18,25 @@ G.Hud = {
     press('b-sail', () => { G.Input.once.sail = true; });
     press('b-retreat', () => app.act('pause')); // 바로 귀환하지 않고 멈춤 창 (엄지 오조작 방지)
     this.sceneButtons = this.$('scene-tabs').querySelectorAll('button');
+    const handle = this.$('sheet-handle');
+    let drag = null;
+    handle.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || drag) return;
+      drag = { id: e.pointerId, y: e.clientY, distance: 0 };
+      handle.setPointerCapture(e.pointerId);
+    });
+    handle.addEventListener('pointermove', e => {
+      if (drag && drag.id === e.pointerId) drag.distance = Math.max(drag.distance, e.clientY - drag.y);
+    });
+    handle.addEventListener('pointerup', e => {
+      if (!drag || drag.id !== e.pointerId) return;
+      const distance = Math.max(drag.distance, e.clientY - drag.y);
+      drag = null;
+      if (distance >= 30) app.act('sheet-close');
+    });
+    handle.addEventListener('lostpointercapture', e => {
+      if (drag && drag.id === e.pointerId) drag = null;
+    });
   },
 
   fmtTime(sec) {
@@ -86,10 +105,11 @@ G.Hud = {
     this.goal(s);
     const tc = G.Quest.titleCheck(s); // 새 칭호: 알림 + 보상
     if (tc) { this.toast(`🎖 새 칭호: ${tc.name} (+${this.num(tc.reward.gold)}💰 +${tc.reward.supplies}📦)`); G.Sfx.play('win'); }
-    const sheet = this.$('sheet');
+    const sheet = this.$('sheet'), body = this.$('sheet-body');
     sheet.classList.toggle('closed', !view.sheetOpen);
+    this.$('sheet-open').hidden = view.sheetOpen;
     const html = view.sheetOpen ? this[view.tab](s, view) : '';
-    if (html !== this.lastSheet) { sheet.innerHTML = html; this.lastSheet = html; if (G.Tavern) G.Tavern.paint(sheet); }
+    if (html !== this.lastSheet) { body.innerHTML = html; this.lastSheet = html; if (G.Tavern) G.Tavern.paint(body); }
   },
 
   // 탭 빨간 점: 지금 살 수 있는 강화·영입·승급이 있으면

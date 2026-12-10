@@ -80,6 +80,7 @@ G.Render = {
     this.pruneTrails(time);
     if (s.exp) this.drawExp(c, s, view, time);
     else if (view.scene === 'map') this.drawMap(c, s, view, time);
+    else if (view.scene === 'deck') G.Deck.draw(c, s, this.w, this.h, time);
     else this.drawSail(c, s, view, time);
   },
 

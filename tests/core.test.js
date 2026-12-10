@@ -743,5 +743,17 @@ test('settings.scene 저장과 이전 저장 호환', () => {
   }
 });
 
+test('정보 창 설정은 불리언만 유지하고 기본값은 true', () => {
+  const s = G.State.create(Date.now());
+  assert(s.settings.sheetOpen === true);
+  for (const [value, expected] of [[false, false], [true, true], ['false', true], [0, true], [null, true], [undefined, true], [{}, true]]) {
+    s.settings.sheetOpen = value;
+    const saved = G.State.serialize(s);
+    assert(JSON.parse(saved).settings.sheetOpen === expected);
+    assert(G.State.deserialize(saved).settings.sheetOpen === expected);
+    assert(G.State.deserialize(JSON.stringify(s)).settings.sheetOpen === expected);
+  }
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

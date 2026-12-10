@@ -39,8 +39,9 @@
   #scene-tabs { position: absolute; top: 8px; left: 10px; display: flex; gap: 4px; }
   #scene-tabs button { padding: 0 10px; min-height: 32px; border: 1px solid #52718a; border-radius: 6px; background: #10283e; color: #e8e2cf; font: inherit; font-size: 12px; }
   #scene-tabs button[aria-pressed="true"] { border-color: #ffd27a; color: #ffd27a; }
-  #voyage-status { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; padding: 5px 10px; border-top: 1px solid #1d3a55; background: #081a2b; color: #cfe6ff; font-size: 12px; white-space: nowrap; overflow-x: auto; touch-action: pan-x; }
-  #voyage-status > * { flex: none; }
+  #voyage-status { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; padding: 5px 10px; border-top: 1px solid #1d3a55; background: #081a2b; color: #cfe6ff; font-size: 12px; white-space: nowrap; }
+  #status-items { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; gap: 8px; overflow-x: auto; touch-action: pan-x; }
+  #status-items > *, #sheet-open { flex: none; }
   #voyage-status button { padding: 2px 5px; border: 1px solid #52718a; border-radius: 5px; color: #ffd27a; background: #143552; font: inherit; }
   #app.exp #scene-tabs, #app.exp #voyage-status { display: none; }
 
@@ -58,8 +59,11 @@
   @keyframes readyPulse { 50% { box-shadow: 0 0 0 3px #ffd27a inset, 0 0 12px #ffd27a; } }
 
   /* 탭 시트 */
-  #sheet { flex: 0 1 auto; min-height: 0; max-height: 42vh; overflow-y: auto; overscroll-behavior-y: contain; touch-action: pan-y; background: #0f2a42; border-top: 1px solid #1d3a55; padding: 10px 12px 14px; }
+  #sheet { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 36px; max-height: 42vh; background: #0f2a42; border-top: 1px solid #1d3a55; }
   #sheet.closed, #app.exp #sheet { display: none; }
+  #sheet-handle { display: flex; flex: none; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 35px; padding: 4px 12px; border: 0; border-bottom: 1px solid #1d3a55; background: #10283e; color: #cfe6ff; font: inherit; font-size: 12px; cursor: pointer; touch-action: none; }
+  #sheet-handle::before { content: ''; width: 32px; height: 4px; border-radius: 4px; background: #8795a1; }
+  #sheet-body { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; touch-action: pan-y; padding: 10px 12px 14px; }
   #tabs { display: flex; background: #081a2b; border-top: 1px solid #1d3a55; padding-bottom: env(safe-area-inset-bottom); }
   #tabs button { flex: 1; min-height: 56px; border: 0; background: none; color: #9fb4c6; font: inherit; font-weight: 600; }
   #tabs button.on { color: #ffd27a; box-shadow: 0 3px 0 #ffd27a inset; }
@@ -115,12 +119,16 @@
     <div id="scene-tabs" role="group" aria-label="근해 화면">
       <button type="button" data-act="scene" data-arg="sail" aria-pressed="true">항해</button>
       <button type="button" data-act="scene" data-arg="map" aria-pressed="false">지도</button>
+      <button type="button" data-act="scene" data-arg="deck" aria-pressed="false">갑판</button>
     </div>
   </div>
   <div id="voyage-status" aria-label="항해 상태">
-    <span id="status-leg"></span><span id="status-offline" hidden></span>
-    <button type="button" id="status-news" data-act="voyage-card" data-arg="news" hidden></button>
-    <button type="button" id="status-pirate" data-act="voyage-card" data-arg="pirate" hidden>☠ 해적 대기</button>
+    <div id="status-items">
+      <span id="status-leg"></span><span id="status-offline" hidden></span>
+      <button type="button" id="status-news" data-act="voyage-card" data-arg="news" hidden></button>
+      <button type="button" id="status-pirate" data-act="voyage-card" data-arg="pirate" hidden>☠ 해적 대기</button>
+    </div>
+    <button type="button" id="sheet-open" data-act="sheet-open" aria-controls="sheet" aria-expanded="false" hidden>▲ 정보</button>
   </div>
   <div id="actions">
     <button class="abtn" id="b-retreat"><span>⏸<br>멈춤</span></button>
@@ -128,7 +136,10 @@
     <button class="abtn" id="b-sail"><span id="sail-label">⛵ 돛 펴짐</span></button>
   </div>
   <div id="toast"></div>
-  <div id="sheet"></div>
+  <div id="sheet">
+    <button type="button" id="sheet-handle" data-act="sheet-close" aria-controls="sheet-body" aria-expanded="true">▼ 접기</button>
+    <div id="sheet-body"></div>
+  </div>
   <nav id="tabs">
     <button data-act="tab" data-arg="voyage">⛵ 항해/원정</button>
     <button data-act="tab" data-arg="crew">👥 함대/동료</button>
@@ -153,6 +164,7 @@
 <script src="src/data/atlas.js"></script>
 <script src="src/ui/art.js"></script>
 <script src="src/ui/tavern.js"></script>
+<script src="src/ui/shipdeck.js"></script>
 <script type="module" src="src/ui/crew3d.mjs"></script>
 <script type="module" src="src/ui/ship3d.mjs"></script>
 <script src="src/ui/hud.js"></script>

@@ -80,7 +80,10 @@ G.Render = {
     this.pruneTrails(time);
     if (s.exp) this.drawExp(c, s, view, time);
     else if (view.scene === 'map') this.drawMap(c, s, view, time);
-    else if (view.scene === 'deck') G.Deck.draw(c, s, this.w, this.h, time);
+    else if (view.scene === 'deck') {
+      G.Deck.draw(c, s, this.w, this.h, time);
+      this.drawStick(c, G.Input && G.Input.deckJoy);
+    }
     else this.drawSail(c, s, view, time);
   },
 
@@ -1191,12 +1194,13 @@ G.Render = {
 
     this.bubble(c, view.say, 2.6); // 동료 한마디 (main.crewTalk)
 
-    // 가상 스틱 (드래그 시작점)
-    if (view.joy) {
-      const j = view.joy;
-      c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.beginPath(); c.arc(j.ox, j.oy, 44, 0, Math.PI * 2); c.stroke();
-      c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(j.ox + j.dx * 44, j.oy + j.dy * 44, 18, 0, Math.PI * 2); c.fill();
-    }
+    this.drawStick(c, view.joy);
+  },
+  // 가상 스틱 (드래그 시작점)
+  drawStick(c, j) {
+    if (!j) return;
+    c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.beginPath(); c.arc(j.ox, j.oy, 44, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(j.ox + j.dx * 44, j.oy + j.dy * 44, 18, 0, Math.PI * 2); c.fill();
   },
   // 동료 말풍선 (원정·근해 공용): 화면 왼쪽 아래
   bubble(c, sy, life, top) { // top: 화면 위쪽에 (근해 지도는 아래쪽에 말라카가 있어서)

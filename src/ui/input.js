@@ -5,6 +5,7 @@ var G = globalThis.G = globalThis.G || {};
 G.Input = {
   keys: {},
   joy: null,        // { id, ox, oy, dx, dy } (dx,dy: -1~1)
+  deckJoy: null,
   once: { dash: false, sail: false, focusL: false, focusR: false },
 
   init(canvas, app) {
@@ -13,8 +14,8 @@ G.Input = {
     let down = null; const pts = new Map(); let pinch = 0; // 지도: 손가락들 (끌기·두 손가락 확대)
     const mapActive = () => !app.s.exp && app.view.scene === 'map';
     const deckActive = () => !app.s.exp && app.view.scene === 'deck';
-    let deckDown = null;
-    document.getElementById('scene-tabs').addEventListener('click', () => { down = null; deckDown = null; pts.clear(); pinch = 0; });
+    this.deckJoy = null;
+    document.getElementById('scene-tabs').addEventListener('click', () => { down = null; this.deckJoy = null; pts.clear(); pinch = 0; });
 
     canvas.addEventListener('pointerdown', e => {
       e.preventDefault();
@@ -24,8 +25,8 @@ G.Input = {
         this.joy = { id: e.pointerId, ox: p.x, oy: p.y, dx: 0, dy: 0, started: e.timeStamp, moved: 0, exp: app.s.exp };
         canvas.setPointerCapture(e.pointerId);
       } else if (deckActive()) {
-        if (e.button !== 0 || !e.isPrimary) return;
-        deckDown = { id: e.pointerId, x: p.x, y: p.y, moved: 0 };
+        if (e.button !== 0 || !e.isPrimary || this.deckJoy) return;
+        this.deckJoy = { id: e.pointerId, ox: p.x, oy: p.y, dx: 0, dy: 0, started: e.timeStamp, moved: 0 };
         canvas.setPointerCapture(e.pointerId);
       } else if (mapActive()) {
         pts.set(e.pointerId, p); try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
@@ -44,9 +45,16 @@ G.Input = {
         this.joy.dx = dx; this.joy.dy = dy;
         return;
       }
-      if (deckDown && e.pointerId === deckDown.id) {
+      const deckStick = this.deckJoy;
+      if (deckStick && e.pointerId === deckStick.id) {
+        if (!deckActive()) { this.deckJoy = null; return; }
         const p = pos(e);
-        deckDown.moved = Math.max(deckDown.moved, Math.hypot(p.x - deckDown.x, p.y - deckDown.y));
+        const x = p.x - deckStick.ox, y = p.y - deckStick.oy;
+        const distance = Math.hypot(x, y);
+        deckStick.moved = Math.max(deckStick.moved, distance);
+        const radius = Math.max(44, distance);
+        deckStick.dx = x / radius;
+        deckStick.dy = y / radius;
         return;
       }
       if (!mapActive() || !pts.has(e.pointerId)) return;
@@ -62,10 +70,13 @@ G.Input = {
       }
     });
     const up = e => {
-      if (deckDown && e.pointerId === deckDown.id) {
-        const start = deckDown, p = pos(e);
-        deckDown = null;
-        if (deckActive() && e.type === 'pointerup' && start.moved < 12 && Math.hypot(p.x - start.x, p.y - start.y) < 12) G.Deck.tap(p.x, p.y);
+      const deckStick = this.deckJoy;
+      if (deckStick && e.pointerId === deckStick.id) {
+        this.deckJoy = null;
+        if (deckActive() && e.type === 'pointerup' && e.timeStamp - deckStick.started <= 250 && deckStick.moved <= 12) {
+          const p = pos(e);
+          if (Math.hypot(p.x - deckStick.ox, p.y - deckStick.oy) <= 12) G.Deck.tap(p.x, p.y);
+        }
         return;
       }
       if (this.joy && e.pointerId === this.joy.id) {
@@ -89,16 +100,32 @@ G.Input = {
     };
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('lostpointercapture', e => {
+      if (this.deckJoy && e.pointerId === this.deckJoy.id) this.deckJoy = null;
+    });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
 
     window.addEventListener('keydown', e => {
       this.keys[e.code] = true;
+      if (deckActive() && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
       if (!app.s.exp) return;
       if (e.code === 'Space') { this.once.dash = true; e.preventDefault(); }
       if (e.code === 'KeyE' || e.code === 'KeyQ') this.once.sail = true; // 돛/노 전환
     });
     window.addEventListener('keyup', e => { this.keys[e.code] = false; });
-    window.addEventListener('blur', () => { this.keys = {}; this.joy = null; });
+    window.addEventListener('blur', () => { this.keys = {}; this.joy = null; this.deckJoy = null; });
+  },
+
+  readDeck() {
+    const app = this.app;
+    if (!app || app.s.exp || app.view.scene !== 'deck') return [0, 0];
+    const j = this.deckJoy;
+    if (j && j.moved > 12 && Math.hypot(j.dx, j.dy) > 0.15) return [j.dx, j.dy];
+    const k = this.keys;
+    const x = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+    const y = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0);
+    const magnitude = Math.max(1, Math.hypot(x, y));
+    return [x / magnitude, y / magnitude];
   },
 
   // 원정 한 스텝 입력 (누름 입력은 한 번만 소비)

@@ -9,32 +9,38 @@ G.Deck = {
   ],
 
   enter() {
-    this.player = { x: 148, y: 84, yaw: Math.PI / 4, walkTime: 0 };
-    this.target = null;
+    this.player = { x: 148, y: 84, yaw: Math.PI / 4, walkTime: 0, walking: false };
     this.selected = null;
     this.layout = null;
+    this.bubble = null;
+    this.openButton = null;
+    if (G.Input) G.Input.deckJoy = null;
   },
 
   step(dt) {
-    if (!this.target || !this.layout) return;
+    if (!this.layout || !G.Input) return;
     const p = this.player;
-    const dx = this.target.x - p.x, dy = this.target.y - p.y;
-    const distance = Math.hypot(dx + dy * 0.36, dy * 0.68);
-    const advance = 95 * dt / this.layout.scale;
-    if (distance <= advance) {
-      p.x = this.target.x;
-      p.y = this.target.y;
-      this.target = null;
-      return;
+    const [dx, dy] = G.Input.readDeck();
+    const wasWalking = p.walking;
+    p.walking = false;
+    if (!dx && !dy) return;
+
+    const { project, unproject } = this.layout;
+    const [sx, sy] = project(p.x, p.y);
+    const [x, y] = unproject(sx + dx * 95 * dt, sy + dy * 95 * dt);
+    p.x = Math.max(8, Math.min(280, x));
+    p.y = Math.max(8, Math.min(108, y));
+    const [nextX, nextY] = project(p.x, p.y);
+    const moveX = nextX - sx, moveY = nextY - sy;
+    p.walking = Math.hypot(moveX, moveY) > 1e-6;
+    if (p.walking) {
+      p.yaw = Math.atan2(moveX + moveY, moveY - moveX);
+      p.walkTime = (wasWalking ? p.walkTime : 0) + dt;
     }
-    p.yaw = Math.atan2(dx + dy * 1.04, dy * 0.32 - dx);
-    p.x += dx * advance / distance;
-    p.y += dy * advance / distance;
-    p.walkTime += dt;
   },
 
   near(station) {
-    if (!station || this.target) return false;
+    if (!station || !this.layout) return false;
     const [x, y] = this.layout.project(this.player.x, this.player.y);
     const [sx, sy] = this.layout.project(station.x, station.y);
     return Math.hypot(x - sx, y - sy) <= 28;
@@ -42,39 +48,39 @@ G.Deck = {
 
   tap(x, y) {
     if (!this.layout) return;
-    const { project, unproject, scale } = this.layout;
-    const bubble = this.bubble;
-    let station = null, best = 22;
-    for (const point of this.stations) {
-      const [sx, sy] = project(point.x, point.y);
-      const distance = Math.hypot(x - sx, y - Math.max(sy - point.height * scale, Math.min(sy, y)));
-      if (distance < best) { best = distance; station = point; }
+    const { project, scale } = this.layout;
+    const hits = rect => rect && x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+    let station = null;
+    if (this.near(this.selected) && (hits(this.openButton) || hits(this.bubble))) {
+      station = this.selected;
+    } else {
+      let best = 22;
+      for (const point of this.stations) {
+        if (!this.near(point)) continue;
+        const [sx, sy] = project(point.x, point.y);
+        const distance = Math.hypot(x - sx, y - Math.max(sy - point.height * scale, Math.min(sy, y)));
+        if (distance < best) { best = distance; station = point; }
+      }
     }
-    if (this.near(this.selected) && bubble && x >= bubble.x && x <= bubble.x + bubble.w && y >= bubble.y && y <= bubble.y + 24) station = this.selected;
-    if (station && station === this.selected && this.near(station)) {
-      G.Sfx.play('tap');
-      G.App.act(station.action, station.arg);
-      return;
-    }
-    const [u, v] = unproject(x, y);
-    if (!station && (u < 0 || u > 288 || v < 0 || v > 116)) return;
-    this.selected = station;
-    this.player.walkTime = 0;
-    this.target = station || { x: Math.max(8, Math.min(280, u)), y: Math.max(8, Math.min(108, v)) };
+    if (!station) return;
+    G.Sfx.play('tap');
+    G.App.act(station.action, station.arg);
   },
 
   draw(c, s, w, h, t) {
     if (w <= 0 || h <= 0) return;
     if (!this.player) this.enter();
-    const scale = Math.min(w / 364, Math.max(1, h - 50) / 148);
-    const ox = (w - 330 * scale) / 2, oy = 44 + (Math.max(1, h - 44) - 76 * scale) / 2;
-    const project = (x, y, z = 0) => [ox + (x + y * 0.36) * scale, oy + (y * 0.68 - z) * scale];
+    const yScale = 0.9;
+    const scale = Math.min(w / 364, Math.max(1, h - 60) / 148);
+    const ox = (w - 330 * scale) / 2, oy = (h - 96 * scale) / 2;
+    const project = (x, y, z = 0) => [ox + (x + y * 0.36) * scale, oy + (y * yScale - z) * scale];
     const unproject = (x, y) => {
-      const v = (y - oy) / (0.68 * scale);
+      const v = (y - oy) / (yScale * scale);
       return [(x - ox) / scale - v * 0.36, v];
     };
     this.layout = { project, unproject, scale };
     this.bubble = null;
+    this.openButton = null;
 
     const polygon = (points, fill, stroke) => {
       c.beginPath();
@@ -182,14 +188,14 @@ G.Deck = {
       const [x, y] = spots[i];
       add(y, () => character(o, x, y, Math.PI / 4 + (i - 1) * 0.5, false, Math.floor((t + i * 0.7) * 1.5), '#a9c8aa'));
     });
-    const p = this.player, walking = !!this.target;
+    const p = this.player, walking = p.walking;
     add(p.y, () => character(this.navigator, p.x, p.y, p.yaw, walking, Math.floor(walking ? p.walkTime * 8 : t * 1.5), '#f4cb76'));
     items.sort((a, b) => a.y - b.y).forEach(it => it.paint());
     rail([288, 0], [288, 116]);
     rail([0, 116], [288, 116]);
 
     const [px, py] = project(p.x, p.y);
-    if (!this.target && !this.near(this.selected)) {
+    if (!this.near(this.selected)) {
       this.selected = this.stations.find(station => this.near(station)) || null;
     }
     if (this.near(this.selected)) {
@@ -197,11 +203,18 @@ G.Deck = {
       c.font = '700 12px system-ui, sans-serif';
       const width = c.measureText(label).width + 16;
       const x = Math.max(2, Math.min(w - width - 2, px - width / 2)), y = Math.max(43, py - 51 * scale - 24);
-      this.bubble = { x, y, w: width };
+      this.bubble = { x, y, w: width, h: 24 };
       const tail = Math.max(x + 7, Math.min(x + width - 7, px));
       polygon([[tail - 5, y + 23], [tail + 5, y + 23], [tail, y + 29]], '#112b3d');
       c.fillStyle = '#112b3d'; c.fillRect(x, y, width, 24);
       G.Render.text(c, label, x + width / 2, y + 12, '#fff1cf', 12, 'center', true);
+
+      const buttonWidth = Math.min(240, w * 0.9), buttonHeight = Math.min(48, h * 0.8);
+      const buttonX = (w - buttonWidth) / 2, buttonY = Math.max(0, h - buttonHeight - 12);
+      this.openButton = { x: buttonX, y: buttonY, w: buttonWidth, h: buttonHeight };
+      c.fillStyle = '#112b3d'; c.fillRect(buttonX, buttonY, buttonWidth, buttonHeight);
+      c.strokeStyle = '#dfae61'; c.lineWidth = 2; c.strokeRect(buttonX, buttonY, buttonWidth, buttonHeight);
+      G.Render.text(c, '열기', w / 2, buttonY + buttonHeight / 2, '#fff1cf', 20, 'center', true);
     }
     c.restore();
   },

@@ -593,6 +593,14 @@ G.Render = {
   voyageLeg(s) {
     const V = s.voyage;
     if (!V.sailing) return { from: G.Sim.dockPort(s), to: null, progress: 0, seconds: 0 };
+    if (V.riskFish) {
+      const near = V.riskFish.phase === 'near';
+      const returning = near || V.riskFish.phase === 'mainland';
+      const fraction = V.prog / V.path.days;
+      return { from: G.RiskFish.near, to: G.Sim.nextStop(s),
+        progress: returning ? near ? 1 - fraction : fraction : 0,
+        seconds: G.RiskFish.seconds(s, G.RiskFish.target(s)) };
+    }
     if (s.settings.manual) {
       const seconds = (V.path.days - V.prog) / (G.State.derived(s).daysPerSec * (V.wind || 1)) + (V.pirateDelay || 0);
       return { from: V.path.nodes[0], to: G.Sim.nextStop(s), progress: V.prog / V.path.days, seconds: Math.max(0, seconds) };
@@ -781,6 +789,23 @@ G.Render = {
       this.text(c, p.name, q.x, q.y - 21, '#fff', 13, 'center', true);
     }
 
+    if (s.voyage.riskFish) {
+      const F = G.RiskFish, V = s.voyage;
+      const crossing = G.Sim.shipPos(s, V.path.days * F.strait);
+      const patrol = F.patrolAt(V.riskFish.patrol);
+      const side = V.riskFish.phase === 'near' ? -1 : 1;
+      const q = this.mapXY({ x: crossing.x - side * Math.sin(crossing.ang) * patrol.offset * 0.015,
+        y: crossing.y + side * Math.cos(crossing.ang) * patrol.offset * 0.015 });
+      this.text(c, patrol.heading === '북상' ? '▲ 순찰' : '▼ 순찰', q.x, q.y, '#ffae8a', 12, 'center', true);
+      for (const [spot, fraction] of Object.entries(G.RiskFish.spots)) {
+        const q = this.mapXY(G.Sim.shipPos(s, s.voyage.path.days * fraction));
+        const outer = spot === 'outward';
+        c.fillStyle = '#ffd27a';
+        c.beginPath(); c.arc(q.x, q.y, 4, 0, Math.PI * 2); c.fill();
+        this.text(c, outer ? '바깥' : '안쪽', q.x, q.y + (outer ? -12 : 17), '#ffd27a', 11, 'center', true);
+      }
+    }
+
     // 배
     if (!view.edit) {
       const sp = G.Sim.shipPos(s), q = this.mapXY(sp);
@@ -930,6 +955,11 @@ G.Render = {
       c.fillStyle = `rgba(255,60,40,${0.1 + 0.2 * k})`; c.beginPath(); c.arc(b.tx, b.ty, b.r, 0, Math.PI * 2); c.fill();
       c.fillStyle = `rgba(255,70,50,${0.25 + 0.35 * k})`; c.beginPath(); c.arc(b.tx, b.ty, b.r * k, 0, Math.PI * 2); c.fill();
       c.strokeStyle = `rgba(255,90,60,${0.6 + 0.4 * k})`; c.lineWidth = 2; c.beginPath(); c.arc(b.tx, b.ty, b.r, 0, Math.PI * 2); c.stroke();
+      if (b.opening) {
+        c.setLineDash([5, 4]); c.strokeStyle = '#fff0d4';
+        c.beginPath(); c.arc(b.tx, b.ty, b.r + E.shipR, 0, Math.PI * 2); c.stroke();
+        c.setLineDash([]);
+      }
     }
 
     // 배들: 화면 위쪽(먼 쪽)부터 그려 겹침 순서를 맞춤
@@ -1010,6 +1040,12 @@ G.Render = {
         c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(e.x - bw / 2, top, bw, 4);
         c.fillStyle = '#ff6b5a'; c.fillRect(e.x - bw / 2, top, bw * Math.max(0, e.hp / e.maxHp), 4);
       }
+    }
+
+    if (X.practice || X.t < 12 || X.balls.some(b => b.opening)) {
+      this.text(c, '내 배', P.x, P.y + 25, '#eefaff', 12, 'center', true);
+      const enemy = X.enemies.find(e => e.id === (X.openingShot || 1));
+      if (enemy) this.text(c, '해적선', enemy.x, enemy.y + 22, '#ffe3d9', 12, 'center', true);
     }
 
     // 돌격선이 현재 뱃머리 방향으로 돌진할 경로를 강조.
@@ -1164,11 +1200,6 @@ G.Render = {
     }
     c.restore();
 
-    const ban = X.fx.find(fx => fx.type === 'banner');
-    if (ban) { // 긴 안내는 화면 폭에 맞춰 글자를 줄임
-      c.font = "700 18px system-ui, 'Malgun Gothic', sans-serif"; const bw = c.measureText(ban.text).width;
-      this.text(c, ban.text, this.w / 2, 48, ban.color || '#ff7a66', Math.max(11, Math.min(18, 18 * (this.w - 80) / bw)), 'center', true);
-    }
     this.bubble(c, view.say, 2.6); // 동료 한마디 (main.crewTalk)
 
   },

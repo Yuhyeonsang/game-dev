@@ -159,20 +159,36 @@ G.Trade = {
     return best;
   },
 
-  netProfit(s, revenue, cost, entry) {
-    let profit = revenue - cost;
+  saleMath(s, total, cost) {
+    const margin = total - cost;
+    let profit = margin;
     if (profit > 0) profit = Math.round(profit * (1 + G.State.derived(s).tradeBonus) * (G.BAL.voyage.profitMul || 1));
     const wage = G.Officer ? G.Officer.wage(s, profit) : 0;
+    const bonus = profit - margin, revenue = Math.round(cost + (profit - wage));
+    return { total, cost, bonus, wage, revenue, net: revenue - cost, profit: profit - wage };
+  },
+
+  netProfit(s, revenue, cost, entry) {
+    const { profit, wage } = this.saleMath(s, revenue, cost);
     if (wage && entry) {
       s.stats.wages = (s.stats.wages || 0) + wage;
       entry.wage = wage;
     }
-    return profit - wage;
+    return profit;
   },
 
-  contractDeliver(s, port, good, qty) {
+  contractQuantity(s, port, good, qty, lots = []) {
     const K = s.contract;
-    if (!K || K.port !== port || K.good !== good) return null;
+    if (!K || K.left <= 0 || K.port !== port || K.good !== good) return 0;
+    if (!K.trial) return qty;
+    const shipped = lots.reduce((n, lot) => n + (lot.port === K.from ? lot.qty : 0), 0);
+    return shipped >= K.need ? K.need : 0;
+  },
+
+  contractDeliver(s, port, good, qty, lots) {
+    qty = this.contractQuantity(s, port, good, qty, lots);
+    if (!qty) return null;
+    const K = s.contract;
     K.got = Math.min(K.need, K.got + qty);
     return K.got >= K.need ? this.contractDone(s) : null;
   },
@@ -282,6 +298,14 @@ G.Trade = {
     { fame: 25, need: 12, rate: 1.30 }, { fame: 45, need: 15, rate: 1.35 },
     { fame: 70, need: 18, rate: 1.40 },
   ],
+  earlyOrder: { trial: true, from: 'ningbo', port: 'nagasaki', good: 'silk', need: 6,
+    gold: 15, supplies: 0, fame: 0, left: 240 },
+
+  addEarlyOrder(s) {
+    if (s.settings.manual && !s.earlyOrderUsed && !s.contracts.some(c => c.trial)) {
+      s.contracts.push({ ...this.earlyOrder });
+    }
+  },
 
   contractOptions(s, need = 0) {
     const opts = [], capacity = need ? G.State.derived(s).capacity : 0;
@@ -297,6 +321,7 @@ G.Trade = {
   },
 
   deliveryEligible(s, c) {
+    if (c.trial) return s.settings.manual && G.State.derived(s).capacity >= c.need;
     return !c.tier || (s.fame >= c.tier && G.State.derived(s).capacity >= c.need * (G.DATA.goodById[c.good].w || 1));
   },
 
@@ -342,7 +367,7 @@ G.Trade = {
     const K = s.contract;
     if (K && (K.left -= dt) <= 0) {
       s.contract = null;
-      G.Fame.change(s, -2, '계약 기한 초과');
+      if (!K.trial) G.Fame.change(s, -2, '계약 기한 초과');
       ev = { failed: K };
     }
     if (boardOpen && (s.contractIn -= dt) <= 0) {
@@ -352,9 +377,10 @@ G.Trade = {
       if (!ev) ev = { fresh: true };
     }
     for (let i = s.contracts.length - 1; i >= 0; i--) {
-      if (!this.deliveryEligible(s, s.contracts[i])) s.contracts.splice(i, 1);
+      if (!s.contracts[i].trial && !this.deliveryEligible(s, s.contracts[i])) s.contracts.splice(i, 1);
     }
     this.addDeliveryOffers(s);
+    this.addEarlyOrder(s);
     return ev;
   },
   contractTake(s, i) {
@@ -362,13 +388,14 @@ G.Trade = {
     if (!c) return { ok: false, reason: '없는 계약' };
     if (s.contract) return { ok: false, reason: '이미 받은 계약이 있어요' };
     if (!this.deliveryEligible(s, c)) return { ok: false, reason: '이 계약에 필요한 명성 또는 적재량이 부족해요' };
+    if (c.trial) s.earlyOrderUsed = true;
     s.contracts.splice(i, 1); s.contract = Object.assign({ got: 0 }, c);
     return { ok: true };
   },
   contractDrop(s) {
     if (!s.contract) return;
+    if (!s.contract.trial) G.Fame.change(s, -1, '계약 포기');
     s.contract = null;
-    G.Fame.change(s, -1, '계약 포기');
   },
   contractDone(s) {
     const K = s.contract; s.contract = null;

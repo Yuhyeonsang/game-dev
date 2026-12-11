@@ -201,14 +201,21 @@ G.State = {
         && G.DATA.goods.some(g => g.id === c.good) && Number.isSafeInteger(c.need) && c.need > 0
         && num(c.gold, -1) >= 0 && num(c.left, 0) > 0 && num(c.supplies, -1) >= 0 && num(c.fame, -1) >= 0
         && (c.tier == null || G.Trade.deliveryTiers.some(t => t.fame === c.tier && t.need === c.need));
-      const cleanContract = c => ({ ...c, fame: Math.min(3, Math.floor(c.fame)) });
+      const cleanContract = ({ trial, ...c }) => trial === true
+        ? { ...G.Trade.earlyOrder, left: Math.min(c.left, G.Trade.earlyOrder.left) }
+        : { ...c, fame: Math.min(3, Math.floor(c.fame)) };
       const offers = Array.isArray(o.contracts) ? o.contracts.filter(okC).map(cleanContract) : [];
-      s.contracts = offers.filter(c => c.tier == null).slice(0, G.BAL.contract.offers);
+      s.contracts = offers.filter(c => !c.trial && c.tier == null).slice(0, G.BAL.contract.offers);
       for (const { fame } of G.Trade.deliveryTiers) {
         const offer = offers.find(c => c.tier === fame);
         if (offer) s.contracts.push(offer);
       }
       s.contract = okC(o.contract) ? { ...cleanContract(o.contract), got: Math.min(o.contract.need, Math.floor(num(o.contract.got, 0))) } : null;
+      if (s.contract?.trial) {
+        if (!s.settings.manual) s.contract = null;
+        else s.contract.got = 0;
+      }
+      s.earlyOrderUsed = o.earlyOrderUsed === true || s.contract?.trial === true;
       s.contractIn = o.contractIn == null ? null : num(o.contractIn, null); s.fame = G.Fame.clean(o.fame);
       const w = o.week; s.week = w && typeof w === 'object' ? { k: Math.floor(num(w.k, 0)), trade: Math.max(0, Math.floor(num(w.trade, 0))), best: Math.max(0, Math.floor(num(w.best, 0))), clears: Math.max(0, Math.floor(num(w.clears, 0))) } : null;
       s.nick = typeof o.nick === 'string' ? o.nick.slice(0, 12) : '';
@@ -238,6 +245,7 @@ G.State = {
       s.seen = Object.fromEntries(Object.keys(G.DATA.foes)
         .filter(id => o.seen?.[id] === true).map(id => [id, true]));
       G.Market.clean(s);
+      G.RiskFish.clean(s);
       s.craft = G.Craft.clean(o.craft, area, s.savedAt);
       s.party = (o.party || []).filter(id => s.crew[id] && G.DATA.crewById[id]);
       s.office = (o.office || []).filter(id => s.crew[id] && G.DATA.crewById[id] && !s.party.includes(id));
@@ -247,6 +255,7 @@ G.State = {
         }
       }
       s.contracts = s.contracts.filter(c => G.Trade.deliveryEligible(s, c));
+      G.Trade.addEarlyOrder(s);
       return s;
     } catch (e) { return null; }
   },

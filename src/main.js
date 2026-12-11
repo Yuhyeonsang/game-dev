@@ -38,7 +38,7 @@ G.App = {
     const now = Date.now();
     const main = G.Storage.load(), bak = G.Storage.loadBackup();
     this.s = (main && G.State.deserialize(main)) || (bak && G.State.deserialize(bak)) || G.State.create(now);
-    this.view.scene = 'sail';
+    this.view.scene = this.s.voyage.riskFish ? 'map' : 'sail';
     if (G.Art) G.Art.load();
     G.Render.setup(document.getElementById('cv'));
     G.Input.init(document.getElementById('cv'), this);
@@ -222,6 +222,7 @@ G.App = {
       this.view.offline = null;
       if (r?.fleet) this.view.fleetReport = r.fleet;
       if (r?.inspection?.caught) this.inspectionNotice(r.inspection);
+      if (r?.fished) this.fishNotice();
       if (wasSailing && this.s.voyage.docked) G.Hud.toast(`⚓ ${G.Hud.port(G.Sim.dockPort(this.s))} 입항 · 교역소에서 거래하세요`);
       if (r) this.save();
       return r;
@@ -234,10 +235,12 @@ G.App = {
   },
 
   resume(sec) {
+    if (this.s.exp?.practice) return;
     if (this.s.settings.manual || sec >= G.BAL.offline.minSec) this.grantOffline(sec);
     else if (sec > 0) {
       for (const e of G.Sim.tick(this.s, sec, true, 'offline')) {
         if (e.type === 'pirate' && e.fee !== undefined) this.pirateNotice(e);
+        if (e.type === 'fish') this.fishNotice();
       }
     }
     if (sec > 0) this.retired(G.Officer.tick(this.s, Math.min(sec, G.BAL.offline.maxHours * 3600))); // 간부도 일한 만큼 성장
@@ -254,7 +257,7 @@ G.App = {
 
     // 근해 방치는 원정 중에도 계속 진행
     let news = null;
-    for (const e of G.Sim.tick(s, dt, true)) {
+    for (const e of s.exp?.practice ? [] : G.Sim.tick(s, dt, true)) {
       if (e.type === 'trade') {
         const p = G.DATA.portById[e.port], sold = e.entry.sold;
         if (sold && sold.profit > 0 && !s.exp) G.Sfx.play('coin');
@@ -263,6 +266,13 @@ G.App = {
         if (e.entry.friendUp) { view.fx.push({ x: p.x, y: p.y, dy: 32, text: `🤝 우호도 ${'★'.repeat(e.entry.friendUp)} (판매가 +${Math.round(e.entry.friendUp * G.BAL.friend.per * 100)}%)`, color: '#9fe8c0', t: -0.7, life: 2.6 }); if (!s.exp) G.Sfx.play('up'); }
         if (e.entry.contract) { const K = e.entry.contract; view.fx.push({ x: p.x, y: p.y, dy: 48, text: `📜 계약 완료! +${G.Hud.num(K.gold)}💰 +${K.supplies}📦 명성+${K.fame}`, color: '#ffe08a', t: -0.5, life: 3.2 }); G.Sfx.play('up'); G.Hud.toast(`📜 ${G.DATA.portById[K.port].name} 계약 완료! 금화 ${G.Hud.num(K.gold)} · 물자 ${K.supplies} · 상회 명성 +${K.fame}`); this.save(); }
         if (e.entry.supplies) view.fx.push({ x: p.x, y: p.y, dy: 16, text: `+${e.entry.supplies}📦`, color: '#bfe6ff', t: -0.35, life: 1.8 }); // 금화 뒤에 살짝 늦게
+      } else if (e.type === 'fish') {
+        this.fishNotice();
+        this.save();
+      } else if (e.type === 'risk-fish') {
+        G.Hud.toast(e.sunk ? '침몰 · 배와 금화는 유지, 선적 화물은 유실 · 나가사키에서 구조'
+          : `⚓ ${G.Hud.port(e.port)} 입항 · 어획 ${e.count}마리 판매 +${e.gold}G`);
+        this.save();
       } else if (e.type === 'pirate') {
         if (e.fee !== undefined) { this.pirateNotice(e); this.save(); }
         else view.fx.push({ x: e.pos.x, y: e.pos.y, text: `해적 격퇴 +${e.gold}`, color: '#8fe0a0', t: 0, life: 1.8 });
@@ -273,10 +283,13 @@ G.App = {
         news = e.news;
       }
     }
-    this.flotsam(s, view, dt);
-    this.retired(G.Officer.tick(s, dt));
-    const ce = G.Trade.contractTick(s, dt);
-    if (ce && ce.failed) G.Hud.toast(`📜 ${G.DATA.portById[ce.failed.port].name} 계약 기한이 지났어요 (벌금은 없어요)`);
+    if (!s.exp?.practice) {
+      this.flotsam(s, view, dt);
+      this.retired(G.Officer.tick(s, dt));
+      const ce = G.Trade.contractTick(s, dt);
+      if (ce && ce.failed) G.Hud.toast(ce.failed.trial ? '📜 첫 납품 기한 종료 · 화물은 일반 판매할 수 있어요'
+        : `📜 ${G.DATA.portById[ce.failed.port].name} 계약 기한이 지났어요 (벌금은 없어요)`);
+    }
     G.Hud.fameNotice(G.Fame.drain(s));
     if (news && news === s.news && !s.exp && !(s.settings && s.settings.quiet)) {
       view.say = { name: "📜 소문", text: `${G.DATA.portById[news.port].name}에서 ${G.DATA.goodById[news.good].icon}${G.DATA.goodById[news.good].name} 값이 ×${news.mul}로 뛰었대요!`, t: 0 };
@@ -385,9 +398,21 @@ G.App = {
     this.report(G.Hud.pirateText(event));
   },
 
+  fishNotice() {
+    this.report('🎣 작은 물고기를 낚아 바다로 돌려보냈어요.');
+  },
+
   endExpedition(how) {
     const s = this.s, p = s.voyage.pirate;
     const r = G.Exp.finish(s, how, G.State.dayKey());
+    if (r.practice) {
+      this.view.hurt = null;
+      G.Input.reset();
+      this.showPanel('expedition');
+      const note = r.result === 'counter' ? '포격을 피하고 현측 반격을 맞혔어요.' : '훈련을 마쳤어요. 언제든 다시 연습할 수 있어요.';
+      G.Hud.modal(`<h2>회피·반격 훈련</h2><p>${note}</p>`, '원정 선택으로');
+      return;
+    }
     if (p && p.fighting) {
       if (r.result === 'clear') {
         s.clear[p.lane] = G.BAL.pirate.clearDepartures;
@@ -426,6 +451,11 @@ G.App = {
       return;
     }
     switch (a) {
+      case 'risk-fish':
+        if (v.scene !== 'map' || this.inputBlocked()) return;
+        if (arg === 'start') v.edit = null;
+        res(arg === 'start' ? G.RiskFish.start(s) : G.RiskFish.action(s, arg));
+        break;
       case 'guide-next': G.Guide.next(this); return;
       case 'guide-tip-close': G.Guide.tip = null; break;
       case 'map-zoom':
@@ -456,6 +486,15 @@ G.App = {
       case 'sheet-open': this.showPanel('info'); return;
       case 'sheet-close': this.closeLayer(); return;
       case 'walk-open': this.walkScene()?.open(); return;
+      case 'deck-fish': {
+        if (this.walkScene() !== G.Deck || this.inputBlocked() ||
+            !G.Deck.near(G.Deck.stations.find(station => station.action === a))) return;
+        const result = G.Sim.fish(s);
+        if (!result.ok) { H.toast(result.reason); return; }
+        H.toast('낚싯줄을 던졌어요. 입질을 기다리는 중…');
+        this.save();
+        break;
+      }
       case 'scene':
         if (s.exp || !['sail', 'map', 'deck', 'town'].includes(arg)) return;
         if (arg === 'town' && !G.Town.canEnter(s)) {
@@ -477,7 +516,11 @@ G.App = {
           this.save();
         }
         v.scene = arg;
-        if (arg === 'town' || arg === 'deck') H.$('cv').focus({ preventScroll: true });
+        if (arg === 'town' || arg === 'deck') {
+          H.slow(s, v);
+          H.restoreFocus(H.$('cv'));
+          return;
+        }
         break;
       case 'voyage-card': this.showPanel(arg); return;
       case 'route-edit':
@@ -520,13 +563,10 @@ G.App = {
       case 'fire': res(G.Officer.unassign(s, arg)); break;
       case 'rank-open': H.rankModal(s, arg === 'battle' ? 'battle' : 'trade'); break;
       case 'fame-rank': H.fameModal(s); break;
-      case 'guide-craft':
-        if (v.scene !== 'town' || this.inputBlocked()) this.act('scene', 'town');
-        // 지금 할 일에서 같은 항구 공방으로 바로 이동한다.
       case 'craft-open': {
         if (v.scene !== 'town' || this.inputBlocked() || !G.Town.canEnter(s) || G.Sim.dockPort(s) !== G.Town.port) return;
         const station = G.Town.stations.find(p => p.action === 'craft-open' && p.arg === arg);
-        if (!station || (a === 'craft-open' && !G.Town.near(station))) return;
+        if (!G.Town.near(station)) return;
         v.craft = { port: G.Town.port, type: arg };
         this.showPanel('craft');
         return;
@@ -620,6 +660,12 @@ G.App = {
         this.save();
         break;
       case 'exp-again': H.closeModal(); v.paused = false; v.battleReturned = false; this.act('exp-start', arg); return;
+      case 'exp-practice':
+        if (G.Exp.startPractice(s)) {
+          this.clearLayers();
+          G.Input.reset();
+        }
+        break;
       case 'exp-start': {
         if (s.exp) break;
         const [z, lv] = arg.split(':');
@@ -632,6 +678,10 @@ G.App = {
         if (!s.exp || v.paused) break;
         if (H.$('modal').classList.contains('on')) { v.paused = true; v.reopenPause = true; break; }
         v.paused = true; G.Input.reset();
+        if (s.exp.practice) {
+          H.modal('<h2>훈련 일시 정지</h2><div class="btns"><button class="btn gray" data-act="retreat">훈련 종료</button></div>', '계속');
+          break;
+        }
         H.modal(`<h2>⏸ 원정 멈춤</h2><p class="muted">귀환하면 지금까지의 노획물(💰 ${s.exp.loot.gold} · 📦 ${s.exp.loot.supplies})만 가지고 돌아갑니다. 완료 보너스·다음 위험도는 기함을 격침해야 얻어요.</p>
           <div class="btns" style="justify-content:center"><button class="btn red" data-act="retreat" style="min-width:110px">⚓ 귀환</button></div>`, '▶ 계속');
         break;

@@ -3,10 +3,10 @@ var G = globalThis.G = globalThis.G || {};
 G.Deck = {
   navigator: { name: '항해사', age: 28, look: { hair: 2, body: 5, hat: 1 } },
   stations: [
-    { x: 45, y: 62, height: 24, label: '🧭 지도', action: 'scene', arg: 'map' },
+    { x: 45, y: 62, height: 24, label: '⛵ 조타륜 · 배 밖', action: 'scene', arg: 'sail' },
     { x: 104, y: 31, height: 23, label: '🚪 함대/동료', action: 'deck-tab', arg: 'crew' },
-    { x: 175, y: 62, height: 14, label: '⚒ 함선 강화', action: 'deck-tab', arg: 'ship' },
-    { x: 241, y: 89, height: 12, label: '📦 중계상', action: 'market-open' },
+    { x: 175, y: 62, height: 14, label: '📦 화물칸', action: 'deck-tab', arg: 'cargo' },
+    { x: 241, y: 105, height: 12, label: '🎣 낚시', action: 'deck-fish' },
   ],
 
   start: [148, 84],
@@ -182,7 +182,7 @@ G.Deck = {
 
     const items = [];
     const add = (y, paint) => items.push({ y, paint });
-    const [wheel, cabin, cargo] = this.stations;
+    const [wheel, cabin, cargo, fishing] = this.stations;
     add(wheel.y, () => {
       const [x, y] = project(wheel.x, wheel.y, wheel.height), r = 12 * scale;
       c.fillStyle = '#714521'; c.fillRect(x - 3 * scale, y, 6 * scale, wheel.height * scale);
@@ -230,6 +230,7 @@ G.Deck = {
     items.sort((a, b) => a.y - b.y).forEach(it => it.paint());
     rail([288, 0], [288, 116]);
     rail([0, 116], [288, 116]);
+    G.Render.text(c, fishing.label, ...project(fishing.x, fishing.y, fishing.height), '#fff1cf', 13, 'center', true);
 
     this.drawInteraction(c, s, w);
     c.restore();

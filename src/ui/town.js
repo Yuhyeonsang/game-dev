@@ -24,7 +24,7 @@ G.Town = {
     calicut: ['#744336', '#91bfd6', 11, 22, 22],
   },
   services: [
-    { x: 350, y: 555, height: 56, building: true, label: '📦 중계상', action: 'market-open' },
+    { x: 350, y: 555, height: 56, building: true, label: '📦 교역소 중계상', action: 'market-open' },
     { x: 555, y: 437, height: 56, building: true, label: '🍺 주점', action: 'town-tavern' },
     { x: 508, y: 607, height: 56, building: true, label: '⚒ 조선소', action: 'panel', arg: 'ship' },
     { x: 275, y: 437, height: 56, building: true, label: '📜 계약소', action: 'panel', arg: 'contracts' },

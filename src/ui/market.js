@@ -4,7 +4,8 @@ var G = globalThis.G = globalThis.G || {};
 G.MarketUI = {
   bindSheet(app) {
     const B = this.button;
-    this.write('trade-map-tools', B('map-zoom', '−', { arg: 'out', cls: 'hud-icon' }) + B('map-zoom', '+', { arg: 'in', cls: 'hud-icon' }));
+    this.write('trade-map-tools', B('map-zoom', '−', { arg: 'out', cls: 'hud-icon' }) + B('map-zoom', '+', { arg: 'in', cls: 'hud-icon' })
+      + B('map-ship', '내 배', { cls: 'hud-icon' }));
     new ResizeObserver(() => this.syncMapInset(app.view)).observe(G.Hud.$('trade-map'));
     const grip = G.Hud.$('trade-grip'), panel = G.Hud.$('trade-panel');
     new ResizeObserver(() => {
@@ -36,17 +37,20 @@ G.MarketUI = {
 
   act(app, action, arg) {
     const { s, view } = app, V = s.voyage, M = G.Market, H = G.Hud;
-    if (action === 'market-shop') {
+    if (action === 'market-open' || action === 'market-shop') {
       const town = G.Town;
-      if (view.scene !== 'town' || !town.near(town.stations.find(x => x.action === action && x.arg === arg))) return;
-      if (!s.settings.manual) { H.toast('전문점 거래는 수동 항해에서 열려요'); return; }
+      if (view.scene !== 'town' || app.inputBlocked() || town.port !== G.Sim.dockPort(s) ||
+          !town.near(town.stations.find(x => x.action === action && x.arg === arg))) return;
+      if (!s.settings.manual && action === 'market-shop') { H.toast('전문점 거래는 수동 항해에서 열려요'); return; }
     }
     if (!s.settings.manual || s.exp) return;
     if (action === 'market-open' || action === 'market-shop') {
       if (!V.docked) { H.toast('정박한 뒤 교역할 수 있어요'); return; }
       const shop = action === 'market-shop' ? arg : null, port = G.Sim.dockPort(s);
       if (shop && !M.merchant(s, port, shop)) return;
-      const tab = shop ? 'all' : arg === 'hold' ? 'hold' : s.tutorial.step >= 2 && Object.keys(s.hold).length ? 'hold' : 'local';
+      const arrived = V.lastTrip?.port === port &&
+        Object.keys(s.hold).some(good => V.lastTrip.remaining?.[good] > 0);
+      const tab = shop ? 'all' : arrived ? 'hold' : 'local';
       app.rememberLayer();
       G.Input.reset();
       view.market = { tab, port, shop, good: null, qty: 1, side: tab === 'hold' ? 'sell' : 'buy' };
@@ -62,9 +66,8 @@ G.MarketUI = {
         const ui = view.market;
         if (ui?.good && ui.side === 'buy') {
           view.saleComparison = { port: ui.port, good: ui.good, qty: ui.qty, shop: ui.shop };
-          const [first] = M.saleDestinations(s, ui.good, ui.qty, ui.shop);
-          if (first) view.selected = first.port;
         }
+        view.selected = null;
         app.act('scene', 'map');
       }
       else app.closeLayer();
@@ -79,14 +82,42 @@ G.MarketUI = {
       }
       app.save();
       if (action === 'market-guide' && view.panel === 'settings') app.act('scene', 'sail');
+      if (action === 'market-guide') H.modal('<h2>첫 항차</h2><p>상륙한 뒤 교역소 중계상 앞에서 열기를 누르세요. 특산품을 고르면 판매처 두 곳을 비교할 수 있어요.</p>'
+        + '<p>매입을 확정한 뒤 지도에서 목적지를 고르고 출항하세요. 입항하면 마을 교역소 중계상에게 화물을 팔 수 있어요.</p>', '닫기');
       return;
     }
     if (action === 'market-sail') {
+      if (view.scene !== 'map' || view.selected !== arg || app.inputBlocked()) return;
+      const cargo = Object.entries(s.hold);
+      const estimate = cargo.length === 1 ? M.estimateTrip(s, arg) : null;
       const result = M.sail(s, arg);
       if (!result.ok) { H.toast('이 항구로 출항할 수 없어요'); return; }
+      view.departureQuote = estimate?.profit != null ? {
+        state: s, tripId: V.tripId, good: cargo[0][0], qty: cargo[0][1].qty,
+        cost: cargo[0][1].cost, profit: estimate.profit, fees: estimate.fees,
+      } : null;
       view.market = null;
       if (result.encounter) app.pirateNotice(result.encounter);
       app.act('scene', 'sail');
+      return;
+    }
+    if (action === 'market-upgrades' || action === 'market-contracts') {
+      H.closeModal();
+      app.showPanel(action === 'market-upgrades' ? 'ship' : 'contracts');
+      return;
+    }
+    if (action === 'market-return') {
+      if (!V.docked || V.lastTrip?.from !== arg || !this.safeReturn(s, arg)) return;
+      H.closeModal();
+      view.selected = arg;
+      app.act('scene', 'map');
+      return;
+    }
+    if (action === 'market-destination') {
+      if (view.scene !== 'map' || !V.docked || !G.DATA.portById[arg]) return;
+      view.selected = arg;
+      H.slow(s, view);
+      H.restoreFocus(H.$('trade-map-actions').querySelector('button:enabled'));
       return;
     }
     const ui = view.market;
@@ -148,32 +179,46 @@ G.MarketUI = {
       if (action === 'market-confirm' && !offer) return;
       const side = offer ? offer.side : arg;
       const before = ui.displayed?.[side], after = quotes[side];
-      if ((!offer && !this.sameQuote(before, after)) || (offer && M.now() >= offer.expiresAt)) {
+      if ((!offer && !M.sameQuote(before, after)) || (offer && M.now() >= offer.expiresAt)) {
         ui.message = '견적이 바뀌었어요. 새 합계와 가능 수량을 확인하세요.';
         return;
       }
-      const quote = offer || after;
+      let quote = after;
+      if (offer) {
+        const reviewed = M.reviewOffer(s, after, offer);
+        if (!reviewed.ok) {
+          ui.offer = reviewed.reason === 'requote' ? reviewed.quote : null;
+          ui.message = ui.offer ? '흥정 견적이 바뀌었어요. 새 합계를 확인하세요.' : '흥정이 끝났어요. 기본 견적으로 거래할 수 있어요.';
+          app.save();
+          return;
+        }
+        quote = reviewed.quote;
+      }
       if (quote.total == null || (!offer && quote.qty > quote.maxQty)) return;
-      ui.pending = { offer, side, quote: { ...after }, good: ui.good, qty: ui.qty, used: M.holdUsed(s),
+      const sale = side === 'sell' ? M.saleDetails(s, quote) : null;
+      if (side === 'sell' && !sale) return;
+      ui.pending = { offer, side, sale, quote: { ...after }, good: ui.good, qty: ui.qty, used: M.holdUsed(s),
         capacity: G.State.derived(s).capacity };
       H.modal(`<h2>거래 확인</h2><p>${H.good(ui.good)} ${ui.qty}개 · ${side === 'buy' ? '매입' : '매도'}</p>
-        <p>총액 ${this.gold(quote.total)}</p>${this.button('market-execute', '거래 확정', { cls: 'gold' })}`, '취소');
+        ${sale ? this.saleBreakdown(sale, offer?.baseTotal ?? after.total, V.lastTrip?.port === ui.port ? V.lastTrip : null) : `<p>총액 ${this.gold(quote.total)}</p>`}${this.button('market-execute', '거래 확정', { cls: 'gold' })}`, '취소');
     } else if (action === 'market-execute') {
       const pending = ui.pending;
       ui.pending = null;
       H.closeModal();
       if (!pending) return;
       const { offer, side } = pending;
-      if (pending.good !== ui.good || pending.qty !== ui.qty || !this.sameQuote(pending.quote, quotes[side]) ||
+      if (pending.good !== ui.good || pending.qty !== ui.qty || !M.sameQuote(pending.quote, quotes[side]) ||
           pending.used !== M.holdUsed(s) || pending.capacity !== G.State.derived(s).capacity ||
           (offer && (ui.offer !== offer || M.now() >= offer.expiresAt))) {
         ui.message = '견적이 바뀌었어요. 새 합계와 가능 수량을 다시 확인하세요.';
         return;
       }
-      const result = M[side](s, ui.port, ui.good, ui.qty, offer || 0, ui.shop);
+      const transported = V.lastTrip?.remaining?.[ui.good];
+      const result = M[side](s, ui.port, ui.good, ui.qty, offer || 0, ui.shop, pending);
       reset();
       if (result.ok) {
         ui.lastTrade = side;
+        if (side === 'buy') view.saleComparison = { port: ui.port, good: ui.good, qty: ui.qty, shop: ui.shop };
         ui.message = side === 'buy' ? `매입 완료 · ${this.gold(result.total)}`
           : `매도 완료 · 거래 손익 ${this.signed(result.profit)}`;
         if (result.entry.voyageFame) ui.message += ` · 상인 명성 +${result.entry.voyageFame}`;
@@ -195,6 +240,12 @@ G.MarketUI = {
           H.slow(s, view);
           H.$('trade-header').querySelector('[data-act="market-map"]').focus({ preventScroll: true });
         }
+        if (side === 'sell') {
+          H.modal(this.receipt(s, view, result, transported), '닫기');
+          H.modalOpener = H.$('trade-header').querySelector('[data-act="market-map"]');
+        }
+      } else if (result.reason === 'quote-changed') {
+        ui.message = '정산 금액이 바뀌었어요. 새 견적을 확인하세요.';
       } else if (result.reason === 'requote') {
         ui.offer = result.quote;
         ui.message = '흥정 견적이 바뀌었어요. 새 합계를 확인한 뒤 다시 체결하세요.';
@@ -211,12 +262,71 @@ G.MarketUI = {
 
   write(id, html) { G.Hud.update(id, html); },
 
-  sameQuote(before, after) {
-    return !!before && ['version', 'total', 'unit', 'maxQty', 'qty'].every(key => before[key] === after[key]);
-  },
-
   gold(n) {
     return n == null ? '—' : (Math.round(n) || 0).toLocaleString('ko-KR') + 'G';
+  },
+
+  preciseGold(n) { return n.toLocaleString('ko-KR', { maximumFractionDigits: 2 }) + 'G'; },
+
+  saleBreakdown(sale, marketTotal = sale.total, trip = null) {
+    const money = n => this.preciseGold(n);
+    const signed = n => (n > 0 ? '+' : '') + money(n);
+    return `<p>기본 매도액 ${money(marketTotal)}
+      ${marketTotal !== sale.total ? ` · 흥정 ${signed(sale.total - marketTotal)}` : ''}
+      ${sale.bonus ? ` · 항차 보너스 ${signed(sale.bonus)}` : ''}
+      ${sale.wage ? `<br>급료 전 합계 ${money(sale.total + sale.bonus)} · 급료 −${money(sale.wage)}` : ''}<br>
+      장부 원가 ${money(sale.cost)}<br>
+      받는 금화 <b>${money(sale.revenue)}</b> · 거래 순익 <b>${signed(sale.net)}</b>
+      ${trip?.cost > 0 ? `<br>이미 낸 호위비 ${money(trip.cost)} · 항차 장부에 별도 반영` : ''}
+      ${sale.contractGold ? `<br>별도 계약 보상 +${money(sale.contractGold)}` : ''}</p>`;
+  },
+
+  safeReturn(s, port) {
+    const route = G.Market.estimateTrip(s, port);
+    return route.risk === 0 && !route.inspection;
+  },
+
+  holdPlan(s) {
+    if (s.ship.hold) return '';
+    const cost = G.State.upgradeCost(0);
+    const gold = Math.max(0, cost.gold - s.gold), supplies = Math.max(0, cost.supplies - s.supplies);
+    return `적재 5→7 · ${this.gold(cost.gold)} + 물자 ${cost.supplies} · ${gold || supplies
+      ? [gold && `${this.gold(gold)} 부족`, supplies && `물자 ${supplies} 부족`].filter(Boolean).join(' · ') : '지금 강화 가능'}`;
+  },
+
+  cargoPlan(q) {
+    return `${G.Hud.good(q.good)} ${q.qty}개 · 매입 ${this.gold(q.cost)} · 편도 순익 추정 ${this.signed(q.profit)} · 약 ${G.Hud.fmtTime(Math.ceil(q.sec))}`;
+  },
+
+  earlyOrderPlan(s) {
+    const c = G.Trade.earlyOrder;
+    const quote = G.Market.cargoPreview(s, c.from, c.port, { good: c.good, qty: c.need, free: c.need });
+    return quote ? `매입 ${this.gold(quote.cost)} · 일반 판매 순익 추정 ${this.signed(quote.profit)}
+      / 계약 완료 시 ${this.signed(quote.profit + c.gold)}` : `완료 시 일반 판매에 +${c.gold}G · 매입·판매 시세 확인 필요`;
+  },
+
+  receipt(s, view, { entry, sale, marketTotal }, transported) {
+    const H = G.Hud, V = s.voyage, trip = V.lastTrip?.port === entry.port ? V.lastTrip : null, sold = entry.sold;
+    const quote = view.departureQuote;
+    const matches = quote?.state === s && quote.tripId === V.tripId && trip?.port === entry.port &&
+      quote.good === sold.good && quote.qty === sold.qty && quote.cost === sold.cost && transported === sold.qty;
+    const profit = n => (n > 0 ? '+' : '') + this.preciseGold(n);
+    const actual = sold.revenue - sold.cost;
+    const safeReturn = trip?.from && this.safeReturn(s, trip.from);
+    const hold = this.holdPlan(s);
+    const returned = safeReturn && G.Market.cargoPreview(s, entry.port, trip.from);
+    const nextAction = (hold && G.State.canPay(s, G.State.upgradeCost(0))
+      ? this.button('market-upgrades', '적재 강화 보기') : '')
+      + (safeReturn ? this.button('market-return', '귀항 항로 보기', { arg: trip.from }) : '')
+      + (!s.earlyOrderUsed ? this.button('market-contracts', '6칸 납품 보기') : '');
+    return `<h2>매도 정산</h2><p>${H.good(sold.good)} ${sold.qty}개</p>
+      ${this.saleBreakdown(sale, marketTotal)}
+      ${trip?.port === entry.port ? `<p>이번 항차 장부 손익 ${profit(trip.profit)} · 실제 호위비 ${this.preciseGold(trip.cost)}</p>` : ''}
+      ${matches ? `<p>출항 전 시세 추정 ${profit(quote.profit)} · 실제와 차이 ${profit(actual - trip.cost - quote.profit)}<br>
+        추정에 반영된 평균 호위비 ${this.preciseGold(quote.fees)}</p>` : ''}
+      ${hold ? `<p>${hold}</p>` : ''}
+      ${returned ? `<p>귀항 화물 · ${this.cargoPlan(returned)}</p>` : ''}
+      ${nextAction ? `<div class="btns">${nextAction}</div>` : ''}`;
   },
 
   signed(n) { return n == null ? '미확인' : (Math.round(n) > 0 ? '+' : '') + this.gold(n); },
@@ -227,16 +337,28 @@ G.MarketUI = {
     return `관측 ${t} · ${info.stale ? '오래됨 · ' : ''}${G.Hud.fmtTime(info.ageSec)} 전`;
   },
 
-  saleComparison(good, rows) {
+  saleComparison(good, rows, choose = false, s) {
     if (!rows.length) return '';
+    const duration = row => row.returnSec == null ? Infinity : row.sec + row.returnSec;
     const signedRate = n => new Intl.NumberFormat('ko-KR', {
       maximumFractionDigits: 1, signDisplay: 'exceptZero',
     }).format(n);
     return `<section class="trade-comparison">
       <b>판매처 비교 · ${G.Hud.good(good)} ${rows[0].qty}개</b>
-      ${rows.map(({ port, sec, profit, perMinute, info }) => `<div>${G.Hud.port(port)} · ${G.Hud.fmtTime(Math.ceil(sec))}
-        ${profit == null ? '' : ` · 예상 순익 ${this.signed(profit)} · ${signedRate(perMinute)}G/분
-          <small>${this.observed(info)}</small>`}</div>`).join('')}
+      ${rows.map((row, i) => {
+        const { port, sec, returnSec, risk, returnRisk, profit, roundPerMinute, delivery, info } = row;
+        const quicker = returnSec != null && rows.length === 2 && duration(row) < duration(rows[1 - i]);
+        return `<div>${choose
+        ? this.button('market-destination', G.Hud.port(port), { arg: port }) : G.Hud.port(port)} · 약 ${G.Hud.fmtTime(Math.ceil(sec))}
+        ${profit == null ? ' · 차익 미확인' : ` · 편도 순익 추정 ${this.signed(profit)}`}
+        <small>${profit == null ? '이 품목 시세 미확인' : this.observed(info)}
+          ${returnSec == null ? '' : ` · 왕복 약 ${G.Hud.fmtTime(Math.ceil(sec + returnSec))}${roundPerMinute == null ? '' : ` · 빈 배 귀항 기준 ${signedRate(roundPerMinute)}G/분`}`}
+          · 해적 조우 출항 ${Math.round(risk * 100)}%${returnRisk == null ? '' : ` / 귀항 ${Math.round(returnRisk * 100)}%`}
+          ${delivery ? ' · 기한 내 계약 납품 가능' : quicker ? ' · 더 짧은 왕복' : ''}
+          ${row.returned ? `<br>귀항 화물 · ${this.cargoPlan(row.returned)}` : ''}</small></div>`;
+      }).join('')}
+      ${s && this.holdPlan(s) ? `<div><small>${this.holdPlan(s)}</small></div>` : ''}
+      ${s && !s.earlyOrderUsed ? this.button('market-contracts', '6칸 납품 보기') : ''}
     </section>`;
   },
 
@@ -244,6 +366,17 @@ G.MarketUI = {
     const M = G.Market, id = ui.good;
     const buy = M.quote(s, ui.port, id, 'buy', ui.qty, ui.shop), sell = M.quote(s, ui.port, id, 'sell', ui.qty, ui.shop);
     return { buy, sell };
+  },
+
+  dockComparison(s, view) {
+    const M = G.Market, port = G.Sim.dockPort(s);
+    const recent = view.saleComparison;
+    const eligible = good => ['origin', 'relay'].includes(M.supply(port, good));
+    const held = recent?.port === port && eligible(recent.good) && s.hold[recent.good]
+      ? recent.good : Object.keys(s.hold).find(eligible);
+    if (held) return { good: held, qty: s.hold[held].qty, cost: s.hold[held].cost };
+    if (recent?.port === port) return recent;
+    return null;
   },
 
   refresh(s, view) {
@@ -254,7 +387,9 @@ G.MarketUI = {
     if ($('trade-panel').hidden === open) $('trade-panel').hidden = !open;
     if ($('trade-map-tools').hidden === map) $('trade-map-tools').hidden = !map;
     const detail = $('trade-map');
-    const hidden = !map || !(view.edit || G.DATA.portById[view.selected]);
+    const fishingDock = G.RiskFish.canStart(s) || (V.docked && V.fishReport?.port === G.Sim.dockPort(s));
+    const hidden = !map || !(V.sailing || view.edit || G.DATA.portById[view.selected] || fishingDock ||
+      (manual && V.docked && this.dockComparison(s, view)));
     if (detail.hidden !== hidden) detail.hidden = hidden;
     if (open) this.market(s, ui);
     if (map && !hidden) this.map(s, view);
@@ -313,7 +448,7 @@ G.MarketUI = {
           nationalClothes.includes(g.id) ? '자국 복식' : '',
           M.isRare(ui.port, g.id) ? '희귀 시장' : ''].filter(Boolean).join(' · ');
         return `<button type="button" class="trade-row" data-act="market-good" data-arg="${g.id}" aria-pressed="false">
-          <span>${g.icon} ${g.name}<small>${detail}</small></span><span><small>매입</small><b></b></span><span><small>매도</small><b></b></span><span><small>보유</small><b></b></span></button>`;
+          <span>${g.icon} ${g.name}<small>${detail}</small></span><span><small>매입</small><b></b></span><span><small>기본 매도</small><b></b></span><span><small>보유</small><b></b></span></button>`;
       }).join('') : '<p>이 분류에 해당하는 품목이 없어요.</p>');
     // 시세 갱신 중에도 누르고 있는 버튼을 유지해 클릭 위임이 끊기지 않게 한다.
     for (const row of H.$('trade-goods').querySelectorAll('[data-act="market-good"]')) {
@@ -353,35 +488,38 @@ G.MarketUI = {
     }
     const offer = ui.offer;
     const held = s.hold[ui.good];
-    const profit = allowed(sell) ? G.Trade.netProfit(s, sell.total, held.cost * sell.qty / held.qty) : null;
-    const summary = (quote, title, direction) => {
-      if (!allowed(quote)) return '';
-      const change = direction < 0 ? -quote.total : Math.round(held.cost * quote.qty / held.qty + profit);
-      return `<div>${title} ${this.gold(quote.total)} · 단가 ${this.gold(quote.unit ?? quote.total / quote.qty)} · 남는 금화 ${this.gold(s.gold + change)} · 적재 ${used + direction * -ui.qty * mass}/${cap}</div>`;
-    };
+    const sale = allowed(sell) ? M.saleDetails(s, sell) : null;
+    const buySummary = allowed(buy)
+      ? `<div>매입 합계 ${this.gold(buy.total)} · 남는 금화 ${this.gold(s.gold - buy.total)} · 적재 ${used + ui.qty * mass}/${cap}</div>`
+      : '';
+    const sellSummary = sale ? `${this.saleBreakdown(sale)}<div>매도 후 금화 ${this.gold(s.gold + sale.revenue + sale.contractGold)} · 적재 ${used - ui.qty * mass}/${cap}</div>` : '';
     const compare = ui.side === 'buy' && allowed(buy) ? this.saleComparison(ui.good,
-      M.saleDestinations(s, ui.good, ui.qty, ui.shop, offer?.side === 'buy' ? offer.total : buy.total)) : '';
+      M.saleDestinations(s, ui.good, ui.qty, ui.shop, offer?.side === 'buy' ? offer.total : buy.total), false, s) : '';
     const limit = terms.cap;
     const offers = ui.ask && M.canHaggle(s, q)
       ? `<div>상인이 수락하는 범위 ${limit}%까지</div><div class="trade-controls">${[2, 4, 6, 8].map(pct => B('market-offer', pct + '%', { arg: pct })).join('')}</div>`
       : '';
-    this.write('trade-order-detail', `<div class="trade-detail"><b>${H.good(ui.good)}</b> · 적재 ${used}/${cap}
+    this.write('trade-order-detail', `${compare}<div class="trade-detail"><b>${H.good(ui.good)}</b> · 적재 ${used}/${cap}
       ${held ? ` · 평균 원가 ${this.gold(held.cost / held.qty)}` : ''}</div>
       ${buy.maxQty && sell.maxQty ? `<div class="trade-controls">${B('market-side', '매입 수량', { arg: 'buy', pressed: ui.side === 'buy' })}${B('market-side', '매도 수량', { arg: 'sell', pressed: ui.side === 'sell' })}</div>` : ''}
       <div class="trade-controls trade-qty">${B('market-qty', '−', { arg: 'minus', disabled: ui.qty <= 1 })}
       <output aria-label="거래 수량">${ui.qty}</output>${B('market-qty', '+', { arg: 'plus', disabled: ui.qty >= q.maxQty })}
       ${B('market-qty', '절반', { arg: 'half', disabled: !q.maxQty })}${B('market-qty', '최대', { arg: 'max', disabled: !q.maxQty })}</div>
-      <div class="trade-totals">${summary(buy, '매입 합계', -1)}${summary(sell, '매도 합계', 1)}
-      ${profit == null ? '' : `<div>매도 예상 손익 ${this.signed(profit)}</div>`}</div>
-      ${compare}${status}${offers}`);
-    this.write('trade-order-actions', `${B('market-trade', '매입', { arg: 'buy', cls: 'gold', disabled: !allowed(buy) })}
-      ${B('market-trade', '매도', { arg: 'sell', disabled: !allowed(sell) })}
-      ${offer ? B('market-confirm', `흥정 체결 · ${this.gold(offer.total)}`, { cls: 'gold' })
+      <div class="trade-totals">${buySummary}${sellSummary}</div>
+      ${status}${offers}`);
+    this.write('trade-order-actions', `${B('market-trade', '매입', { arg: 'buy', cls: !offer && ui.side === 'buy' ? 'gold' : '', disabled: !allowed(buy) })}
+      ${B('market-trade', '매도', { arg: 'sell', cls: !offer && ui.side === 'sell' ? 'gold' : '', disabled: !allowed(sell) })}
+      ${offer ? B('market-confirm', '흥정 견적 확인', { cls: 'gold' })
         : M.canHaggle(s, q) ? B('market-haggle', '흥정', { pressed: ui.ask }) : ''}`);
   },
 
   map(s, view) {
     const B = this.button, H = G.Hud, M = G.Market, V = s.voyage;
+    if (V.riskFish) {
+      view.mapSail = null;
+      this.riskFishing(s);
+      return;
+    }
     const port = G.DATA.portById[view.selected];
     let details = '', sail = '';
     if (s.settings.manual && V.docked && port) {
@@ -402,41 +540,41 @@ G.MarketUI = {
         const area = G.BAL.areas.find(a => a.id === port.area);
         travel = `🔒 해적 해역 위험도 ${area.need} 제압 후 개방`;
       } else if (ready) {
-        travel = `항해 ${H.fmtTime(Math.ceil(trip.sec))} · 물자 ${trip.supplies} · 해적 조우 ${Math.round(trip.risk * 100)}%
+        travel = `항해 약 ${H.fmtTime(Math.ceil(trip.sec))} · ${trip.risk ? '⚠ ' : ''}해적 조우 ${Math.round(trip.risk * 100)}%
           ${s.voyage.manualVia ? ` · ${H.port(V.manualVia)} 경유` : ''}`;
       } else if (port.id !== G.Sim.dockPort(s)) travel = '연결된 항로가 없어요';
-      const from = G.Sim.dockPort(s);
-      const selected = view.saleComparison?.port === from ? view.saleComparison : null;
-      const fallback = G.DATA.goods.find(g => ['origin', 'relay'].includes(M.supply(from, g.id))
-        && M.quote(s, from, g.id, 'buy', 1).maxQty);
-      const choice = selected || (fallback && { good: fallback.id, shop: null,
-        qty: Math.min(5, M.quote(s, from, fallback.id, 'buy', 1).maxQty) });
-      const rows = choice ? M.saleDestinations(s, choice.good, choice.qty, choice.shop) : [];
-      const comparison = this.saleComparison(choice?.good, rows);
       const news = trip.rareNews;
       details = `<b>${port.name}</b> · ${travel}
+        ${trip.risk ? `<div>${s.settings.pirateMode === 'auto' ? '자동 호위 통과' : '조우 시 호위 통과 또는 교전'} ·
+          호위비 현재 기준 ${this.preciseGold(trip.passFee)} · 지연 ${G.BAL.pirate.delaySec}초</div>` : ''}
         ${trip.inspection ? `<div><b>금제 단속 ${Math.round(trip.inspection.probability * 100)}%</b> ·
           ${trip.inspection.goods.map(id => H.good(id)).join(' · ')} · 원가 ${this.gold(trip.inspection.cost)} · 적발 시 전량 몰수</div>` : ''}
-        ${comparison}<div>${this.observed(info)}</div>
+        <div>${this.observed(info)}</div>
         ${news ? `<div>소문 · ${H.good(news.good)} 현재 판매 ${this.gold(news.unit)} ·
           ${new Date(news.expiresAt).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit', second: '2-digit' })} 만료</div>` : ''}
         ${ready && goods.length ? `<div>보유 화물 예상 손익 ${this.signed(trip.profit)} · 관측가 기준</div>` : ''}
         ${scenarios ? `<div>희귀 시장${trip.scenarioBasis ? ' · ' + basis[trip.scenarioBasis] : ''}<br>${scenarios}</div>` : ''}
         ${prices}`;
-      sail = B('market-sail', '출항', { arg: port.id, cls: 'gold', disabled: !ready });
-      if (ready) view.mapSail = port.id;
-    } else if (!s.settings.manual && port) {
+      if (ready) {
+        sail = B('market-sail', port.name + '으로 출항', { arg: port.id, cls: 'gold' });
+        view.mapSail = port.id;
+      }
+    } else if (V.sailing) {
+      details = `<div>${H.port(view.leg.from)} → ${H.port(view.leg.to)} · 남은 시간 ${G.Render.legTime(view.leg.seconds)}${V.pirate ? ' · 해적 대응 대기' : ''}</div>`
+        + (port && s.settings.manual ? `<div>선택한 항구 · ${port.name} · ${this.observed(M.seenInfo(s, port.id))}</div>` : '');
+    }
+    if (!s.settings.manual && port) {
       const prices = G.DATA.goods.filter(g => G.Trade.tag(port.id, g.id) !== 'normal')
         .map(g => `${H.good(g.id)} ${this.gold(G.Trade.price(port.id, g.id))} (${G.Trade.tag(port.id, g.id) === 'cheap' ? '산지' : '고가'})`).join(' · ');
       const area = G.BAL.areas.find(a => a.id === port.area);
       const risk = Math.max(0, ...G.DATA.lanes.filter(l => l.a === port.id || l.b === port.id).map(l => G.Routes.threat(l, s)));
-      details = `<b>${port.name}</b><div>${G.Routes.isOpen(port.id)
+      details += `<b>${port.name}</b><div>${G.Routes.isOpen(port.id)
         ? `시세 ${prices || '보통'} · 인접 항로 위험도 최대 ${risk}`
         : `🔒 위험도 ${area.need} 제압 후 개방`}</div>`;
-    } else if (V.sailing && port) {
-      details = `<div>${H.port(G.Sim.nextStop(s))} · 남은 시간 ${G.Render.legTime(view.leg.seconds)}${V.pirate ? ' · 해적 대응 대기' : ''}</div>`;
-    } else {
-      details = '<div>지도에서 항구를 탭해 시세와 항해 시간을 확인하세요.</div>';
+    } else if (!details) {
+      const choice = V.docked && this.dockComparison(s, view);
+      const rows = choice ? M.saleDestinations(s, choice.good, choice.qty, choice.shop, choice.cost, choice.cost != null) : [];
+      details = this.saleComparison(choice?.good, rows, true, s) || '<div>지도에서 항구를 탭해 시세와 항해 시간을 확인하세요.</div>';
     }
     if (port && s.contract?.port === port.id) details += `<div>📜 계약 · ${H.good(s.contract.good)} ${s.contract.need - s.contract.got}개 남음</div>`;
     if (port && s.news?.port === port.id && !s.settings.manual) details += `<div>소문 · ${H.good(s.news.good)} 판매 ×${s.news.mul}</div>`;
@@ -449,8 +587,63 @@ G.MarketUI = {
         + B('route-cancel', '취소') + '</div>';
       sail = B('route-save', '항로 저장', { cls: 'gold', disabled: !ok });
     }
+    const F = G.RiskFish, report = V.fishReport;
+    if (V.docked && report?.port === G.Sim.dockPort(s)) {
+      details = (report.sunk ? '<div><b>나가사키에서 구조</b> · 배, 강화, 금화는 유지됐어요. 선적 화물과 어획은 잃었어요.</div>'
+        : `<div><b>${H.port(report.port)} 입항</b> · 어획 ${report.count}마리 판매 +${report.gold}G</div>`) + details;
+    }
+    if (!view.edit && F.canStart(s)) {
+      const days = G.Routes.lane(F.near, F.mainland).days;
+      const outerTime = days * F.spots.outward / G.State.derived(s).daysPerSec;
+      details = `<div><b>선착장 · 위험 낚시</b> · 바깥 어장 약 ${Math.ceil(outerTime)}초
+        · 빈 화물칸 ${M.holdFree(s)} · 침몰하면 선적 화물 전량 유실</div>` + details;
+      sail += B('risk-fish', report?.sunk ? '위험 낚시 다시 출항' : '위험 낚시 출항', { arg: 'start', disabled: M.holdFree(s) < 1 });
+    }
     this.write('trade-map-detail', details);
     this.write('trade-map-actions', sail);
+  },
+
+  riskFishing(s) {
+    const F = G.RiskFish, V = s.voyage, r = V.riskFish;
+    const free = G.Market.holdFree(s);
+    const button = (arg, label, options) => this.button('risk-fish', label, { arg, ...options });
+    const returning = r.phase === 'near' || r.phase === 'mainland';
+    const atSpot = r.phase === 'outer' || r.phase === 'inner';
+    const eta = target => `${Math.ceil(F.seconds(s, target))}초`;
+    const place = {
+      outward: '바깥 어장으로 이동', outer: '바깥 어장', deeper: '안쪽 어장으로 이동', inner: '안쪽 어장',
+      near: '나가사키 귀항', mainland: '닝보 직항',
+    }[r.phase];
+    const pressure = r.exposure >= 14 ? '집중 포격' : r.exposure >= 8 ? '포격' : r.exposure >= 5 ? '순찰 경고' : '순찰 접근';
+    const outside = r.phase === 'near' && V.prog < V.path.days * F.spots.outward
+      || r.phase === 'mainland' && V.prog >= V.path.days * F.edge;
+    const sector = p => Math.abs(p.offset) < 0.36 ? '해협' : p.offset > 0 ? '북쪽' : '남쪽';
+    const patrol = F.patrolAt(r.patrol);
+    const status = r.returnRoute === 'spotted'
+      ? V.prog > V.path.days * F.strait ? '발각 경고 · 우회 예정' : '발각 · 우회 중'
+      : r.returnRoute === 'detour' ? '외곽 우회 중' : outside ? '순찰 구간 이탈' : pressure;
+    let details = `<div><b>해상 · ${place}</b>${atSpot ? '' : ' · 약 ' + eta(F.target(s))}
+      · ${status} · 내구도 ${Math.ceil(r.hp)}</div>
+      <div>선적 ${F.name} ${F.count(r)}마리 · 빈 칸 ${free} · 입항하면 판매</div>`;
+    let actions = '';
+    if (!returning) {
+      details += `<div>나가사키 ${F.payout(r, F.near)}G / 닝보 ${eta(V.path.days)} · ${F.payout(r, F.mainland)}G</div>`;
+      if (!F.count(r)) details += '<div>일반 12/20G · 특품 30/47G (나가사키/닝보)</div>';
+      if (r.outer) {
+        const straight = F.returnPlan(s, 'near'), detour = F.returnPlan(s, 'detour');
+        const crossing = p => `${p.crossing.toFixed(1)}초 뒤 · 순찰 ${sector(p.projected)} ${p.projected.heading}`;
+        details += `<div>순찰 현재 ${sector(patrol)} · ${patrol.heading}</div>
+          <div>해협 입구 ${crossing(straight)}${straight.spotted ? ' · 발각 예상, 내구 최대 −6 및 우회' : ' · 통과 예상'}</div>
+          <div>외곽 통과 ${crossing(detour)} · 순찰선과 거리 확보</div>`;
+        actions = button('near', `해협 ${Math.ceil(straight.eta)}초`, { cls: 'gold' })
+          + button('detour', `외곽 ${Math.ceil(detour.eta)}초`);
+      } else actions = button('near', '나가사키로 바로 귀항', { cls: 'gold' });
+      if (atSpot && !r[r.phase]) actions += button('catch', r.phase === 'outer' ? '일반 낚기' : '특품 낚기', { disabled: free < 1 });
+      if (r.phase === 'outer' && r.outer) actions += button('deeper', '안쪽 어장 · 특품', { disabled: free < 1 });
+      if (atSpot && F.count(r)) actions += button('mainland', '닝보 직항');
+    }
+    this.write('trade-map-detail', details);
+    this.write('trade-map-actions', actions);
   },
 
   revealPort(view) {

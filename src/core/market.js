@@ -153,8 +153,38 @@ G.Market = (() => {
     return { m, quote: { port, good, side, qty, unit, total, maxQty, stock, version, rareMul: m.mul, shop } };
   }
 
+  function saleDetails(s, port, good, qty, total) {
+    const cargo = s.hold[good];
+    if (total == null || !cargo || !quantity(qty) || qty > cargo.qty) return null;
+    const cost = qty === cargo.qty ? cargo.cost : cargo.cost * qty / cargo.qty;
+    const contract = s.contract;
+    const delivered = G.Trade.contractQuantity(s, port, good, qty, contract?.trial ? cargoLots(s, good, qty) : []);
+    const contractGold = delivered && contract.got + delivered >= contract.need
+      ? contract.gold : 0;
+    return { ...G.Trade.saleMath(s, total, cost), contractGold };
+  }
+
   function offerQuote(q, pct, expiresAt) {
     return { ...q, baseTotal: q.total, total: adjusted(q.total, q.side, pct), pct, expiresAt };
+  }
+
+  function reviewOffer(s, q, pct, now) {
+    const { port, shop, good, side, qty } = q;
+    const h = s.haggles[port], p = h?.pending;
+    if (p && (p.shop ?? null) !== shop) return failure('invalid-offer', { quote: q });
+    if (!p || now >= p.expiresAt || p.good !== good || p.side !== side || p.qty !== qty || p.pct !== pct) {
+      if (h) delete h.pending;
+      return failure('invalid-offer', { quote: q });
+    }
+    if (p.version !== q.version || p.maxQty !== q.maxQty || p.baseTotal !== q.total) {
+      if (p.refreshed || qty > q.maxQty || q.total === null) {
+        delete h.pending;
+        return failure('offer-ended', { quote: q });
+      }
+      Object.assign(p, { version: q.version, maxQty: q.maxQty, baseTotal: q.total, refreshed: true });
+      return failure('requote', { quote: offerQuote(q, pct, p.expiresAt) });
+    }
+    return { ok: true, quote: offerQuote(q, pct, p.expiresAt) };
   }
 
   function offerGain(s, port, now) {
@@ -169,7 +199,7 @@ G.Market = (() => {
     delete h.pending;
   }
 
-  function trade(s, port, good, side, qty, adj, now = api.now(), delegated = false, shop = null) {
+  function trade(s, port, good, side, qty, adj, now = api.now(), delegated = false, shop = null, expected = null) {
     if (delegated && api.isRestricted(port, good)) return failure('restricted');
     if (!delegated && !atMarket(s, port)) return failure('not-docked');
     if (!quantity(qty)) return failure('invalid-qty');
@@ -179,23 +209,15 @@ G.Market = (() => {
     const useOffer = adj !== 0;
     if (useOffer) {
       const pct = typeof adj === 'object' && adj !== null ? adj.pct : adj;
-      const h = s.haggles[port], p = h?.pending;
-      if (p && (p.shop ?? null) !== shop) return failure('invalid-offer', { quote: q });
-      if (!p || now >= p.expiresAt || p.good !== good || p.side !== side || p.qty !== qty || p.pct !== pct) {
-        if (h) delete h.pending;
-        return failure('invalid-offer', { quote: q });
-      }
-      if (p.version !== q.version || p.maxQty !== q.maxQty || p.baseTotal !== q.total) {
-        if (p.refreshed || qty > q.maxQty || q.total === null) {
-          delete h.pending;
-          return failure('offer-ended', { quote: q });
-        }
-        Object.assign(p, { version: q.version, maxQty: q.maxQty, baseTotal: q.total, refreshed: true });
-        return failure('requote', { quote: offerQuote(q, pct, p.expiresAt) });
-      }
-      total = adjusted(q.total, side, pct);
+      const offer = reviewOffer(s, q, pct, now);
+      if (!offer.ok) return offer;
+      total = offer.quote.total;
     }
     if (qty > q.maxQty || total === null) return failure('insufficient-quantity', { quote: q });
+
+    const sale = side === 'sell' ? saleDetails(s, port, good, qty, total) : null;
+    if (expected && (!api.sameQuote(expected.quote, q) ||
+        !api.sameSale(expected.sale, sale))) return failure('quote-changed', { quote: q });
 
     const entry = { port, sold: null, bought: null, supplies: 0, gain: 0 };
     const row = { slot: m.slot, stockUsed: m.stockUsed, sold: m.sold, rev: m.rev + 1 };
@@ -215,9 +237,12 @@ G.Market = (() => {
         s.tutorial.step = Math.max(s.tutorial.step, 1);
       }
     } else {
-      const cargo = s.hold[good], cost = qty === cargo.qty ? cargo.cost : cargo.cost * qty / cargo.qty;
-      profit = G.Trade.netProfit(s, total, cost, entry);
-      const revenue = Math.round(cost + profit);
+      const { cost, revenue, wage } = sale;
+      profit = sale.profit;
+      if (wage) {
+        s.stats.wages = (s.stats.wages || 0) + wage;
+        entry.wage = wage;
+      }
       s.gold += revenue;
       s.stats.tradeProfit += profit;
       const soldLots = removeCargo(s, good, qty, delegated);
@@ -250,7 +275,7 @@ G.Market = (() => {
           entry.shopTrust = s.shopTrust[key].visits;
           G.Fame.change(s, 1, '단골 납품 실적');
         }
-        const delivered = G.Trade.contractDeliver(s, port, good, qty);
+        const delivered = G.Trade.contractDeliver(s, port, good, qty, soldLots);
         if (delivered) entry.contract = delivered;
         const last = s.voyage.lastTrip;
         if (last?.port === port) {
@@ -277,7 +302,7 @@ G.Market = (() => {
       if (s.log.length > 12) s.log.length = 12;
     }
     api.observe(s, port, now);
-    return { ok: true, reason: null, total, profit, entry };
+    return { ok: true, reason: null, total, profit, entry, sale, marketTotal: q.total };
   }
 
   function cargoLots(s, good, qty) {
@@ -342,8 +367,8 @@ G.Market = (() => {
     const sec = path.days / (G.State.derived(s).daysPerSec * G.Trade.windMul(path.nodes[0], dest, now));
     const threat = Math.max(0, ...G.Routes.pathLanes(path).map(l => G.Routes.threat(l, s)));
     const risk = G.BAL.pirate.chance[threat] || 0;
-    const fees = risk ? risk * Math.min(s.gold, G.Trade.estimate(s, null, now).goldPerSec * G.BAL.pirate.feeSec) : 0;
-    return { days: path.days, sec, supplies: 0, risk, fees, profit: null, scenarios: [] };
+    const passFee = risk ? Math.min(s.gold, G.Trade.estimate(s, null, now).goldPerSec * G.BAL.pirate.feeSec) : 0;
+    return { days: path.days, sec, supplies: 0, risk, fees: risk * passFee, passFee, profit: null, scenarios: [] };
   }
 
   function trip(s, dest, now) {
@@ -370,7 +395,8 @@ G.Market = (() => {
     },
 
     holdUsed(s) {
-      return G.DATA.goods.reduce((used, g) => used + (s.hold?.[g.id]?.qty || 0) * weight(g.id), 0);
+      return G.DATA.goods.reduce((used, g) => used + (s.hold?.[g.id]?.qty || 0) * weight(g.id),
+        G.RiskFish.count(s.voyage?.riskFish));
     },
     holdFree(s) { return Math.max(0, G.State.derived(s).capacity - this.holdUsed(s)); },
     cargoLots,
@@ -427,8 +453,21 @@ G.Market = (() => {
         && (s.haggles[q.port]?.slot ?? -1) < slotOf(this.now());
     },
     quote(s, port, good, side, qty, shop = null) { return pricing(s, port, good, side, qty, this.now(), shop).quote; },
-    buy(s, port, good, qty, adj = 0, shop = null) { return trade(s, port, good, 'buy', qty, adj, this.now(), false, shop); },
-    sell(s, port, good, qty, adj = 0, shop = null) { return trade(s, port, good, 'sell', qty, adj, this.now(), false, shop); },
+    saleDetails(s, q) { return saleDetails(s, q.port, q.good, q.qty, q.total); },
+    reviewOffer(s, q, offer) { return reviewOffer(s, q, offer.pct, this.now()); },
+    sameQuote(before, after) {
+      return !!before && ['port', 'good', 'side', 'shop', 'version', 'total', 'unit', 'maxQty', 'qty']
+        .every(key => before[key] === after[key]);
+    },
+    sameSale(before, after) {
+      return before === after || (!!before && !!after && Object.keys(before).every(key => before[key] === after[key]));
+    },
+    buy(s, port, good, qty, adj = 0, shop = null, expected = null) {
+      return trade(s, port, good, 'buy', qty, adj, this.now(), false, shop, expected);
+    },
+    sell(s, port, good, qty, adj = 0, shop = null, expected = null) {
+      return trade(s, port, good, 'sell', qty, adj, this.now(), false, shop, expected);
+    },
 
     observe(s, port, now = this.now()) {
       if (!own(G.DATA.portById, port)) return;
@@ -473,6 +512,7 @@ G.Market = (() => {
         V.manualVia = null;
         V.tripCost = 0;
         V.lastTrip = null;
+        V.fishReport = null;
         V.tripId = (V.tripId || 0) + 1;
         V.inspection = null;
         s.tutorial.step = Math.max(s.tutorial.step, 2);
@@ -481,14 +521,53 @@ G.Market = (() => {
       });
     },
 
-    saleDestinations(s, good, qty, shop = null, purchaseTotal) {
+    cargoPreview(s, from, to, { qty, good, free = this.holdFree(s), budget = s.gold, delay = 0 } = {}) {
+      return withArea(s, () => {
+        const now = this.now(), depart = now + delay * 1000;
+        const path = G.Routes.path(from, to, depart);
+        const destination = this.seenInfo(s, to, now);
+        if (!path || destination.unknown || destination.stale) return null;
+        const sec = path.days / (G.State.derived(s).daysPerSec * G.Trade.windMul(from, to, depart));
+        const risk = Math.max(0, ...G.Routes.pathLanes(path).map(l => G.BAL.pirate.chance[G.Routes.threat(l, s)] || 0));
+        if (risk) return null;
+        const local = !delay && atMarket(s, from);
+        const source = this.seenInfo(s, from, now), discount = G.Fame.tier(s.fame).discount;
+        if (!local && (source.unknown || source.stale)) return null;
+        let best = null;
+        for (const g of G.DATA.goods) {
+          if ((good ? g.id !== good : g.expansion) || !['origin', 'relay'].includes(this.supply(from, g.id))
+            || !canStock(from, g.id) || this.isRestricted(from, g.id) || this.isRestricted(to, g.id)) continue;
+          const sold = destination.prices[g.id], bought = source.prices?.[g.id];
+          if (!sold || (!local && !bought?.base)) continue;
+          const m = local ? market(s, from, g.id, now) : bought;
+          const used = local ? m.stockUsed : Math.max(0, (m.buy / m.base - 1) * STOCK / 0.20);
+          const limit = Math.min(Math.floor(STOCK - used + 1e-9), Math.floor(free / weight(g.id)));
+          for (let n = qty || limit; n > 0 && n <= limit; n--) {
+            const gross = curve(m.base, used, STOCK, n, 1);
+            const cost = gross - Math.floor(gross * discount / 100);
+            if (!qty && cost > budget) continue;
+            const total = saleTotal(sold, n, sold.mul, depart + sec * 1000 < sold.newsUntil ? sold.favored : 0);
+            const profit = G.Trade.saleMath(s, total, cost).net;
+            if ((!best || profit > best.profit) && (qty || profit > 0)) best = { good: g.id, qty: n, cost, profit, sec };
+            if (qty) break;
+          }
+        }
+        return best;
+      });
+    },
+
+    saleDestinations(s, good, qty, shop = null, purchaseTotal, held = false) {
       const from = G.Sim.dockPort(s);
       const supply = this.supply(from, good);
       if (!atMarket(s, from) || !quantity(qty) || !['origin', 'relay'].includes(supply)) return [];
       return withArea(s, () => {
-        const now = this.now(), q = pricing(s, from, good, 'buy', qty, now, shop).quote;
-        if (q.total == null || q.maxQty < qty) return [];
-        const cost = purchaseTotal ?? q.total;
+        const now = this.now();
+        let cost = purchaseTotal;
+        if (cost == null) {
+          const q = pricing(s, from, good, 'buy', qty, now, shop).quote;
+          if (q.total == null || q.maxQty < qty) return [];
+          cost = q.total;
+        }
         const nearby = G.Routes.neighbors(from, now).map(({ id }) => ({
           port: id, info: this.seenInfo(s, id, now), trip: travelEstimate(s, id, now),
         })).filter(row => row.trip);
@@ -497,8 +576,23 @@ G.Market = (() => {
         ).slice(0, 2).map(({ port, info, trip }) => {
           const m = info.prices?.[good];
           const total = m ? saleTotal(m, qty, m.mul, now + trip.sec * 1000 < m.newsUntil ? m.favored : 0) : null;
-          const profit = total === null ? null : total - cost - trip.fees;
-          return { port, qty, sec: trip.sec, profit, perMinute: profit === null ? null : profit * 60 / trip.sec, info };
+          const returnAt = now + trip.sec * 1000;
+          const back = G.Routes.path(port, from, returnAt);
+          const returnSec = back ? back.days / (G.State.derived(s).daysPerSec * G.Trade.windMul(port, from, returnAt)) : null;
+          const backThreat = back && Math.max(0, ...G.Routes.pathLanes(back).map(l => G.Routes.threat(l, s)));
+          const returnRisk = back ? G.BAL.pirate.chance[backThreat] || 0 : null;
+          const profit = total === null ? null : G.Trade.saleMath(s, total, cost).net - trip.fees;
+          const returnFee = returnRisk ? returnRisk * Math.min(s.gold, G.Trade.estimate(s, null, now).goldPerSec * G.BAL.pirate.feeSec) : 0;
+          const contract = s.contract;
+          const delivery = !contract?.trial && contract?.port === port && contract.good === good && contract.left > trip.sec &&
+            trip.risk === 0 && !this.inspectionRisk(s, port) && qty + contract.got >= contract.need;
+          const returned = total !== null && !trip.risk && !returnRisk ? this.cargoPreview(s, port, from, {
+            delay: trip.sec, free: this.holdFree(s) + (held ? qty * weight(good) : 0),
+            budget: s.gold - (held ? 0 : cost) + G.Trade.saleMath(s, total, cost).revenue,
+          }) : null;
+          return { port, qty, sec: trip.sec, returnSec, risk: trip.risk, returnRisk, profit, delivery, returned,
+            perMinute: profit === null ? null : profit * 60 / trip.sec,
+            roundPerMinute: profit === null || !back ? null : (profit - returnFee) * 60 / (trip.sec + returnSec), info };
         });
       });
     },

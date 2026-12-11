@@ -60,9 +60,10 @@ G.Hud = {
 
   panelTitles: {
     craft: '공방',
-    port: '항구', info: '항해 정보', more: '더보기', goal: '목표', alerts: '항해 알림',
+    port: '항구', info: '항해 정보', more: '관리', goal: '목표', alerts: '항해 알림',
     news: '소문', bulletin: '광장 게시판', pirate: '해적 대기', resources: '자원', captain: '선장 정보', contracts: '계약',
     crew: '함대', ship: '조선소', settings: '설정', storage: '저장/계정', expedition: '원정', trade: '교역 통계',
+    'ship-info': '함선 정보', cargo: '화물칸',
   },
 
   text(id, value) {
@@ -139,7 +140,7 @@ G.Hud = {
   syncLayers() {
     const $ = this.$, layer = this.activeLayer();
     const covered = !!layer;
-    for (const id of ['topbar', 'hud-menu', 'stage', 'tabs', 'battle-slots', 'trade-map', 'actions', 'port-actions', 'workshop-action']) {
+    for (const id of ['topbar', 'hud-menu', 'stage', 'tabs', 'battle-slots', 'trade-map', 'actions', 'port-actions']) {
       if ($(id).inert !== covered) $(id).inert = covered;
     }
     for (const id of ['sheet', 'trade-panel', 'tavern', 'modal']) {
@@ -154,7 +155,7 @@ G.Hud = {
     if (this.renderedScene !== scene) {
       this.renderedScene = scene;
       $('app').classList.toggle('exp', !!X);
-      for (const id of ['battle-header', 'battle-wind', 'battle-slots']) $(id).hidden = !X;
+      for (const id of ['battle-header', 'battle-wind', 'battle-slots', 'battle-callout']) $(id).hidden = !X;
       this.sceneMotion?.cancel();
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
         this.sceneMotion = $('cv').animate([{ opacity: 0.42 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
@@ -171,31 +172,46 @@ G.Hud = {
       stick.style.setProperty('--stick-y', `${(joy?.dy || 0) * 18}px`);
     }
     if (!X) {
-      const action = $('scene-action'), map = view.scene === 'map';
-      const sail = map && view.mapSail;
-      let act = 'scene', arg = 'map', icon = '🧭', label = '지도';
-      if (walk?.near(walk.selected)) {
-        act = 'walk-open'; arg = ''; icon = '↗'; label = '열기';
-      } else if (sail) {
-        act = 'market-sail'; arg = sail; icon = '⛵'; label = '출항';
-      } else if (map) {
-        arg = 'sail'; icon = '⛵'; label = '항해';
-      } else if (!walk && G.Town.canEnter(s)) {
-        arg = 'town'; icon = '⚓'; label = '상륙';
+      const action = $('scene-action'), V = s.voyage;
+      const station = walk?.near(walk.selected) ? walk.selected : null;
+      $('land-action').hidden = scene === 'town' || !G.Town.canEnter(s);
+      $('risk-fish-map').hidden = scene === 'map' || !(V.riskFish || G.RiskFish.canStart(s));
+      let act = 'walk-open', arg = '', label = '';
+      if (V.pirate && !V.pirate.fighting) {
+        act = 'panel'; arg = 'pirate'; label = '해적 대응';
+      } else if (scene === 'deck' && !V.fished && walk?.near(G.Deck.stations.find(p => p.action === 'deck-fish')) && G.Sim.canFish(s)) {
+        act = 'deck-fish'; label = '낚싯줄 던지기';
+      } else if (station && station.action !== 'deck-fish') {
+        act = 'walk-open'; arg = '';
+        label = '열기 · ' + station.label;
       }
+      action.hidden = !label;
       if (action.dataset.act !== act) action.dataset.act = act;
       if (action.dataset.arg !== arg) action.dataset.arg = arg;
-      this.text('scene-action-icon', icon);
       this.text('scene-action-label', label);
       return;
     }
     const P = X.p, E = G.BAL.exp, want = G.Exp.bestMode(X) === 'sail';
+    const shot = X.balls.find(b => b.opening);
+    const result = X.fx.find(f => f.type === 'opening-result');
+    const reloading = X.enemies.some(e => e.id === X.openingShot && e.cd > 0);
+    const banner = X.fx.find(f => f.type === 'banner');
+    const drill = X.practice;
+    const instruction = drill && {
+      ready: '훈련 · 포격 예고가 뜨면 점선 원 밖으로',
+      dodge: '⚠ 포격 예고 · 조타 또는 회피로 원 밖으로',
+      retry: '피격 · 다음 포격 예고가 뜨면 다시 회피',
+      counter: '회피 성공 · 배를 돌려 적을 옆에 두면 반격',
+    }[drill.phase];
+    this.text('battle-callout', drill ? instruction : shot ? '⚠ 적 포격 · 조타로 점선 원 밖으로'
+      : result ? (result.hit ? '포격 피격' : '포격 회피') + (reloading ? ' · 적 재장전 중, 현측으로 반격' : '')
+        : banner?.text || (X.t < 6 ? '조타해 적을 배 옆에 두면 자동 포격' : ''));
     const flag = X.enemies.find(e => e.kind === 'flagship');
-    this.text('battle-status', `내구도 ${Math.ceil(P.hp)}/${P.maxHp} · ${Math.ceil(Math.max(0, E.duration - X.t))}초 · 위험도 ${X.lv}`);
-    this.text('battle-flag', !X.flagSpawned
+    this.text('battle-status', drill ? `회피·반격 훈련 · ${Math.ceil(Math.max(0, drill.duration - X.t))}초` : `내구도 ${Math.ceil(P.hp)}/${P.maxHp} · ${Math.ceil(Math.max(0, E.duration - X.t))}초 · 위험도 ${X.lv}`);
+    this.text('battle-flag', drill ? '소형 해적선 1척' : !X.flagSpawned
       ? `기함 · ${Math.ceil(Math.max(0, E.flagshipAt - X.t))}초 / ${Math.max(0, E.flagshipKills - X.kills)}척 남음`
       : flag ? `해적 기함 내구도 ${Math.ceil(flag.hp)}/${flag.maxHp}` : '해적 기함 격침');
-    this.text('battle-loot', `전리품 ${this.num(X.loot.gold)}G · 물자 ${X.loot.supplies} · 격침 ${X.kills}척`);
+    this.text('battle-loot', drill ? '보상 없음 · 실제 함선 손실 없음' : `전리품 ${this.num(X.loot.gold)}G · 물자 ${X.loot.supplies} · 격침 ${X.kills}척`);
     this.text('battle-wind', `${G.Render.windLabel(X)} · ${want ? '돛' : '노'} 권장 · 속도 ×${P.eff.toFixed(2)}`);
     $('b-dash').querySelector('.cd').style.setProperty('--cd', P.dashCd / E.dash.cd);
     this.text('dash-label', P.dashCd > 0 ? `회피 ${Math.ceil(P.dashCd)}초` : '회피');
@@ -214,25 +230,22 @@ G.Hud = {
     const resources = `금화 ${gold}, 물자 ${supplies}`;
     if ($('resources').getAttribute('aria-label') !== resources) $('resources').setAttribute('aria-label', resources);
     const port = G.Town.canEnter(s);
-    const station = view.scene === 'town' && G.Town.stations?.find(p => p.action === 'craft-open' && G.Town.near(p));
-    const workshop = $('workshop-action');
-    workshop.hidden = !station || this.app.inputBlocked();
-    if (station) {
-      workshop.dataset.arg = station.arg;
-      workshop.setAttribute('aria-label', station.label + ' 열기');
-    }
-    $('menu-market').disabled = s.settings.manual && !V.docked;
-    $('menu-market').dataset.act = s.settings.manual ? 'market-open' : 'panel';
-    $('menu-market').dataset.arg = s.settings.manual ? '' : 'trade';
-    const map = $('map-action'), onMap = view.scene === 'map';
-    const atHarbor = port && view.scene === 'sail';
-    map.dataset.act = onMap ? 'map-ship' : atHarbor ? 'scene' : 'panel';
-    map.dataset.arg = onMap ? '' : atHarbor ? 'map' : 'info';
-    this.text('map-action-icon', onMap ? '⚓' : atHarbor ? '🧭' : 'ⓘ');
-    this.text('map-action-label', onMap ? '내 배' : atHarbor ? '항로' : '정보');
-    this.text('trip-port', this.port(V.sailing ? leg.to : leg.from));
-    this.text('trip-eta', V.pirate && !V.pirate.fighting ? '해적 대기'
-      : V.sailing ? G.Render.legTime(leg.seconds) : port ? '정박 중' : '항해 대기');
+    const fishingTrip = V.riskFish;
+    const returning = fishingTrip && ['near', 'mainland'].includes(fishingTrip.phase);
+    this.text('trip-port', fishingTrip && !returning ? '항해 중 · 위험 낚시' : V.sailing ? '항해 중 · ' + this.port(leg.to) + '행'
+      : this.port(leg.from) + (port ? ' · 정박 중' : ' · 항해 대기'));
+    const fishing = view.scene === 'deck' && G.Sim.canFish(s)
+      ? V.fishingLeft > 0 ? ' · 🎣 입질 대기' : !V.fished ? ' · 🎣 난간 표식까지 걸어가기' : ''
+      : '';
+    this.text('trip-eta', fishingTrip && !returning ? '어장 행동은 지도에서' : V.sailing ? '도착까지 ' + G.Render.legTime(leg.seconds) + fishing
+      + (V.pirate && !V.pirate.fighting ? ' · 해적 대응 대기' : '') : '');
+    this.text('scene-context', {
+      sail: V.sailing ? `배 밖 · 항로 진행 ${Math.floor(leg.progress * 100)}%` : '배 밖',
+      deck: '갑판 · 함대/동료, 화물칸, 낚시 난간',
+      town: !s.tutorial.skip && s.settings.manual && s.tutorial.step < 3
+        ? '마을 · 교역소 중계상 앞에서 열기' : '마을 · 가까운 구역에서 열기',
+      map: '지도',
+    }[view.scene]);
     const dots = this.dots(s), c = G.Quest.current(s);
     const tc = G.Quest.titleCheck(s);
     if (tc) { this.app.report(`🎖 새 칭호: ${tc.name} (+${this.num(tc.reward.gold)}💰 +${tc.reward.supplies}📦)`); G.Sfx.play('win'); }
@@ -248,7 +261,6 @@ G.Hud = {
     this.badge($('goal'), Number(!!c?.ready), c?.ready ? '목표 보상 수령 가능' : '목표');
     for (const b of $('tabs').querySelectorAll('button')) {
       const selected = view.scene === b.dataset.arg;
-      b.disabled = b.dataset.arg === 'town' && !port;
       b.classList.toggle('on', selected);
       b.setAttribute('aria-pressed', String(selected));
     }
@@ -262,7 +274,7 @@ G.Hud = {
         $('sheet-body').renderedHTML = null;
         this.renderedPanel = view.panel;
       }
-      const updated = this.update('sheet-body', this.panelContent(s, view, dots));
+      const updated = this.update('sheet-body', this.panelContent(s, view));
       if (view.panel === 'crew' && updated) G.Tavern.paint($('sheet-body'));
     }
     G.MarketUI.refresh(s, view);
@@ -277,7 +289,7 @@ G.Hud = {
     button.setAttribute('aria-label', label + (count > 1 ? ` · ${count}건` : ''));
   },
 
-  panelContent(s, view, dots) {
+  panelContent(s, view) {
     const tile = (label, arg, action = 'panel', disabled = false) =>
       `<button class="btn" data-act="${action}" data-arg="${arg}" ${disabled ? 'disabled' : ''}>${label}</button>`;
     const buttons = (...items) => `<div class="menu-grid">${items.join('')}</div>`;
@@ -292,16 +304,14 @@ G.Hud = {
       case 'port':
       case 'info':
         return columns(buttons(
-          ...(s.settings.manual && V.docked ? [tile('중계상', '', 'market-open'), tile('내 화물', 'hold', 'market-open')] : []),
-          tile('지도', 'map', 'scene'),
-          tile('계약', 'contracts'), tile('소문', 'news'), tile('목표', 'goal'), tile('항해 알림', 'alerts'),
+          tile('화물칸', 'cargo'), tile('소문', 'news'), tile('목표', 'goal'), tile('항해 알림', 'alerts'),
           ...(V.pirate && !V.pirate.fighting ? [tile('☠ 해적 대기', 'pirate')] : []),
           ...(!s.settings.manual ? [tile('교역 통계', 'trade'), tile('항로 편집', '', 'route-edit')] : [])),
-          this.seasonCard() + this.reports(view));
+          (V.sailing ? `<p class="card">${this.port(view.leg.from)} → ${this.port(view.leg.to)} ·
+            ${V.pirate ? '해적 대응 대기' : '도착까지 약 ' + G.Render.legTime(view.leg.seconds)}</p>` : '')
+          + this.seasonCard() + this.reports(view));
       case 'more':
-        return buttons(tile('갑판', 'deck', 'scene'), tile('원정', 'expedition'), tile('함대', 'crew'),
-          tile(dots.ship ? '함선 강화 · 가능' : '함선 강화', 'ship'),
-          tile(dots.crew ? '주점 · 고용 가능' : '주점', '', 'tavern', !hired),
+        return buttons(tile('원정', 'expedition'), tile('함대', 'crew'), tile('함선 정보', 'ship-info'),
           tile(goal?.ready ? '목표 · 수령 가능' : '목표', 'goal'), tile('항해 알림', 'alerts'),
           tile('🏆 명성 랭킹', '', 'fame-rank'), tile('선장 정보', 'captain'), tile('설정', 'settings'))
           + (hired ? '' : '<p class="muted">첫 목표를 마치면 주점이 열려요.</p>');
@@ -332,9 +342,21 @@ G.Hud = {
       case 'contracts': return s.quest >= G.BAL.contract.afterQuest ? this.contracts(s) : '<p>목표를 진행하면 계약이 열려요.</p>';
       case 'expedition': return this.expedition(s, view);
       case 'crew': return columns(
-        buttons(tile('갑판 보기', 'deck', 'scene'), tile('동료 고용', '', 'tavern', !hired)) + G.FleetUI.panel(s),
+        G.FleetUI.panel(s),
         this.crew(s) + (view.retirements || []).slice().reverse().map(message => `<p class="card">${this.esc(message)}</p>`).join(''));
       case 'ship': return columns(G.FleetUI.shipyard(s), this.ship(s));
+      case 'ship-info': {
+        const d = G.State.derived(s);
+        return `<div class="card">내구도 ${d.maxHp} · 화력 ${d.fire} · 속도 ${d.speed} · 적재량 ${d.capacity}</div>`;
+      }
+      case 'cargo': {
+        if (!s.settings.manual) return this.tradeStats(s);
+        const cargo = Object.entries(s.hold).map(([id, entry]) => `<div>${this.good(id)} · ${entry.qty}개</div>`);
+        const fishing = V.riskFish;
+        if (fishing?.outer) cargo.push(`<div>${G.RiskFish.name} 일반 · 1마리 · 입항 대기</div>`);
+        if (fishing?.inner) cargo.push(`<div>${G.RiskFish.name} 특품 · 1마리 · 입항 대기</div>`);
+        return `<div class="card">${cargo.join('') || '화물칸이 비어 있어요.'}</div>`;
+      }
       case 'trade': return this.routeStats(s) + this.tradeStats(s);
       case 'captain': return `<p class="muted">${this.esc(CL.label())}</p>` + this.captain(s);
       case 'settings': return columns(this.settings(s), buttons(tile('저장/계정', 'storage'), tile('첫 항차 안내 다시 보기', '', 'market-guide', !s.settings.manual)));
@@ -352,8 +374,13 @@ G.Hud = {
 
   pirateCard(s) {
     const p = s.voyage.pirate;
-    return p && !p.fighting ? `<div class="card"><h3>☠ 해적 대기</h3><p>${this.pirateText(p)}</p>
-      <div class="btns"><button class="btn red" data-act="pirate-fight">싸우기</button><button class="btn gold" data-act="pirate-pass">통과</button></div></div>` : '';
+    if (!p || p.fighting || s.exp) return '';
+    const fee = Math.min(s.gold, p.fee);
+    return `<div class="card"><h3>⚠ 해적 조우 · 위협도 ${p.threat}</h3>
+      <p>호위 통과 ${G.MarketUI.preciseGold(fee)} · ${p.delay}초 지연</p>
+      <p>기함 격침 시 호위비 면제 · 이 항로의 다음 ${G.BAL.pirate.clearDepartures}회 출항 위협도 감소. 실패하거나 철수하면 호위 통과로 전환돼요.</p>
+      ${s.settings.manual ? '<p>선택할 때까지 항해를 멈춥니다.</p>' : `<p>${Math.ceil(p.left)}초 뒤 자동 통과</p>`}
+      <div class="btns"><button class="btn" data-act="pirate-fight">교전</button><button class="btn gold" data-act="pirate-pass">호위비 내고 통과</button></div></div>`;
   },
 
   // 탭 빨간 점: 지금 살 수 있는 강화·영입·승급이 있으면
@@ -404,7 +431,7 @@ G.Hud = {
   },
 
   // 계약 게시판 카드 (SPEC 2.5)
-  contractKey(c) { return [c.from, c.port, c.good, c.need, c.gold, c.supplies, c.fame, c.tier].join('-'); },
+  contractKey(c) { return [c.from, c.port, c.good, c.need, c.gold, c.supplies, c.fame, c.tier, !!c.trial].join('-'); },
 
   workshop(s, selection) {
     const { port, type } = selection;
@@ -443,12 +470,16 @@ G.Hud = {
     if (K) {
       const R = s.voyage.route, ok = G.Trade.contractRoute(s), on = ok && ok.join() === R.join();
       h += `<div><b>진행 중:</b> ${line(K)}</div><div class="bar"><i style="width:${Math.round(K.got / K.need * 100)}%"></i></div>
+        ${K.trial ? '<div class="muted">닝보산 비단 6개를 한 번에 판매하세요. 만료 후에도 일반 판매가 가능해요.</div>' : ''}
         <div class="muted">${K.got}/${K.need}개 · 약 ${mins(K.left)}분 남음 · 보상 ${pay(K)}</div>
         <div class="row"><div class="grow muted">${s.settings.manual ? '계약 항구에서 해당 화물을 판매하면 납품량에 반영돼요' : on ? '지금 항로로 배달 중이에요' : '항로에 산지 → 계약 항구가 연달아 있어야 배달돼요'}</div>${s.settings.manual ? '<button class="btn gold" data-act="contract-route">납품지 보기</button>' : on ? '' : '<button class="btn gold" data-act="contract-route">항로 짜 보기</button>'}<button class="btn gray" data-act="contract-drop">포기</button></div>`;
     } else if (!(s.contracts || []).length) {
       h += `<div class="muted">곧 의뢰가 붙어요</div>`;
     } else {
-      h += (s.contracts).map((c, i) => `<div class="row"><div class="grow">${c.risky ? '⚔️ <b>위험 항로</b> ' : c.tier ? '<b>단계 납품</b> ' : ''}${line(c)}<div class="muted">기한 약 ${mins(c.left)}분 · ${pay(c)}</div></div><button class="btn ${c.risky ? 'gold' : ''}" data-act="contract-take" data-arg="${i}" data-offer="${this.contractKey(c)}">받기</button></div>`).join('');
+      h += (s.contracts).map((c, i) => `<div class="row"><div class="grow">${c.trial ? '<b>첫 일괄 납품 · 6칸</b> ' : c.risky ? '⚔️ <b>위험 항로</b> ' : c.tier ? '<b>단계 납품</b> ' : ''}${line(c)}
+        <div class="muted">기한 약 ${mins(c.left)}분 · ${c.trial ? G.MarketUI.earlyOrderPlan(s) : pay(c)}</div>
+        ${c.trial && !G.Trade.deliveryEligible(s, c) ? '<div class="muted">적재 7칸으로 강화하면 수락 가능</div>' : ''}</div>
+        <button class="btn ${c.risky ? 'gold' : ''}" data-act="contract-take" data-arg="${i}" data-offer="${this.contractKey(c)}" ${c.trial && !G.Trade.deliveryEligible(s, c) ? 'disabled' : ''}>받기</button></div>`).join('');
       h += `<div class="muted">한 번에 하나만 받을 수 있어요. 기한은 앱을 켜 둔 동안만 흘러요. ${G.DATA.bestLv(s) >= G.BAL.contract.risky.minLv ? '' : `위험도 ${G.BAL.contract.risky.minLv}을 제압하면 보상이 큰 ⚔️ 위험 항로 계약이 열려요.`}</div>`;
     }
     return h + '</div>';
@@ -514,7 +545,11 @@ G.Hud = {
 
   expedition(s, view) {
     const d = G.State.derived(s);
-    let h = '';
+    let h = s.voyage.docked && !s.voyage.sailing && !s.voyage.pirate
+      ? `<div class="card"><h3>회피·반격 훈련</h3>
+        <p>소형 해적선 한 척의 포격을 피하고 옆으로 돌려 반격하세요. 보상과 실제 함선 손실이 없어요.</p>
+        <button class="btn gray" data-act="exp-practice">훈련 시작</button></div>`
+      : '';
     for (const z of [...G.DATA.zones].sort((a, b) => Number(b.id === view.selected) - Number(a.id === view.selected))) {
       const sel = view.selected === z.id;
       const crew = G.DATA.crewById[z.firstClearCrew];
@@ -526,7 +561,7 @@ G.Hud = {
         <div class="row" style="margin:6px 0"><button class="btn gray" data-act="exp-lv" data-arg="${z.id}:-1" ${lv <= 1 ? 'disabled' : ''}>◀</button>
           <div class="grow" style="text-align:center"><b>위험도 ${lv}</b>${lv > done ? ' <span class="tag dear">미제압</span>' : ' <span class="tag cheap">제압</span>'}
           <div class="muted">적 내구도 ×${mul.hp} · 피해 ×${mul.dmg} · 보상 ×${mul.reward.toFixed(2)}</div>
-          <div style="font-size:12px">내 전투력 <b class="${pw >= rec ? 'pos' : 'neg'}">${pw.toLocaleString()}</b> / 권장 ${rec.toLocaleString()}</div></div>
+          <div style="font-size:12px">내 전투력 <b class="${pw >= rec ? 'pos' : 'neg'}">${pw.toLocaleString()}</b> / 권장 ${rec.toLocaleString()}${pw < rec && s.voyage.docked && !s.voyage.pirate ? ' · 위에서 안전 훈련 가능' : ''}</div></div>
           <button class="btn gray" data-act="exp-lv" data-arg="${z.id}:1" ${lv >= maxLv ? 'disabled' : ''}>▶</button></div>
         <div class="muted">내 함선: 내구도 ${d.maxHp} · 화력 ${d.fire} · 속도 ${d.speed} · 현당 포 ${d.guns}문 · 재장전 ${d.reload.toFixed(1)}초</div>
         ${s.daily !== G.State.dayKey() ? `<div style="color:#ffd27a">☀ 오늘의 첫 기함 격침: 금화 ×${1 + G.BAL.exp.daily.goldMul} + 물자 ${G.BAL.exp.daily.supplies}</div>` : ''}<div class="muted">보상: 격침 금화·물자 + 완료 보너스 ${G.Exp.clearGold(s, lv, lv > done)}💰 ${G.Exp.clearSupplies(lv, lv > done)}📦${lv > done ? ` (첫 제압 ×${G.BAL.exp.clear.firstMul})` : ''}${s.firstClear[z.id] ? '' : ` + <b>첫 돌파: 특수 동료 ${crew.name}</b>`}${lv > done ? ` + 근해 항로 안전도 +${Math.round(G.State.safetyGain(lv) * 100)}%` : ''}</div>

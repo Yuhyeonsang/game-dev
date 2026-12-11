@@ -217,13 +217,6 @@ td, th { padding: 5px; text-align: center; border-bottom: 1px solid var(--line);
   -webkit-line-clamp: 2;
 }
 #toast.on { display: -webkit-box; }
-#workshop-action {
-  position: absolute;
-  z-index: 1;
-  left: var(--left);
-  bottom: calc(var(--hud-bottom) + 74px);
-  width: 48px;
-}
 #fame-toast {
   position: absolute;
   z-index: 12;
@@ -278,6 +271,21 @@ td, th { padding: 5px; text-align: center; border-bottom: 1px solid var(--line);
   line-height: 14px;
 }
 #battle-status { font-weight: 700; }
+#battle-callout {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--hud-top) + 78px);
+  inset-inline: var(--left) var(--right);
+  width: fit-content;
+  margin-inline: auto;
+  padding: 5px 9px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 7px;
+  background: var(--hud-fill);
+  font-size: 12px;
+  pointer-events: none;
+}
+#battle-callout:empty { display: none; }
 #battle-wind {
   position: absolute;
   z-index: 1;
@@ -515,6 +523,48 @@ button:enabled:active {
 }
 #app.exp > #scene-tip { bottom: calc(var(--hud-bottom) + 110px); }
 #sheet > #scene-tip { margin: 4px 6px; align-self: start; }
+
+#hud-menu, #stage-shortcuts { display: none; }
+#topbar { width: auto; max-width: calc(100% - var(--left) - var(--right)); justify-items: start; }
+#trip-header { max-width: 100%; min-height: 44px; height: auto; padding: 5px 10px; font-size: 16px; background: #112a40; }
+#trip-eta { font-size: 13px; }
+#trip-eta:empty { display: none; }
+#scene-context { padding: 4px 8px; border-radius: 6px; background: #112a40; font-size: 13px; }
+#tabs button { width: 58px; height: 48px; }
+#tabs .on { text-decoration: underline; text-underline-offset: 3px; }
+#trade-map-tools { top: calc(var(--hud-top) + 118px); }
+#trade-map-tools [data-act="map-ship"] { font-size: 12px; }
+#port-actions {
+  bottom: calc(var(--hud-bottom) + 54px);
+  display: flex;
+  align-items: stretch;
+}
+#port-actions button {
+  border-radius: 9px;
+  padding-inline: 8px;
+  width: auto;
+  height: auto;
+  min-height: 48px;
+}
+#port-actions :is(#land-action, #scene-action) {
+  padding-inline: 14px;
+  background: var(--accent);
+  color: var(--ink);
+  font-weight: 700;
+}
+#trade-map { bottom: calc(var(--hud-bottom) + 106px); }
+#app > #scene-tip { bottom: calc(var(--hud-bottom) + 108px); }
+#app:has(#trade-map:not([hidden])) > #scene-tip { bottom: auto; top: calc(var(--hud-top) + 166px); }
+#app:not(.exp) #toast { bottom: calc(var(--hud-bottom) + 109px); }
+#app:has(#trade-map:not([hidden])) #toast { bottom: auto; top: calc(var(--hud-top) + 114px); }
+@media (orientation: portrait) {
+  #trade-panel {
+    height: clamp(min(310px, 60dvh), var(--trade-height, 56dvh), 72dvh);
+  }
+  #trade-panel:has(#trade-order:not([hidden])) {
+    height: clamp(min(360px, 66dvh), var(--trade-height, 72dvh), 80dvh);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   :is(#sheet, #trade-panel, #trade-order, #tavern, #modal) { transition: none; }
   .trade-next { animation: none; }

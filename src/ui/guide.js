@@ -5,7 +5,6 @@ G.Guide = {
     map: '항구를 탭하면 시세와 항해 시간이 나와요.\n갈 곳을 정했다면 출항을 누르세요.',
     town: '스틱을 밀어 마을을 둘러보세요.\n건물 앞에 서면 열기 버튼이 나타나요.',
     craft: '재료를 골라 제작을 맡기세요.\n완료된 물건은 이 공방에서 화물칸으로 받아요.',
-    battle: '스틱으로 조타하고 적을 배 옆에 두세요.\n붉은 원이 보이면 회피로 벗어나세요.',
   },
 
   plan(s, v, modal) {
@@ -15,7 +14,8 @@ G.Guide = {
     const port = G.Sim.dockPort(s);
     if (modal) return ui?.pending ? task(0, '', null, null, '[data-act="market-execute"]') : null;
     if (V.pirate && !V.pirate.fighting) return v.panel ? null : task(0, '☠ 해적 조우 대응', 'panel', 'pirate', '#alerts');
-    if (V.sailing) return task(7, `⛵ 도착까지 ${Math.ceil(v.leg.seconds)}초 · 갑판 구경`, 'scene', 'deck', '#tabs [data-arg="deck"]:not(.on)');
+    if (V.riskFish) return null;
+    if (V.sailing) return task(7, `⛵ 도착까지 ${Math.ceil(v.leg.seconds)}초 · 갑판 난간에서 낚시 가능`, 'scene', 'deck', '#tabs [data-arg="deck"]:not(.on)');
     if (!s.settings.manual) return v.panel ? null : task(0, '🗺️ 지도에서 항로 확인', 'scene', 'map', '#tabs [data-arg="map"]:not(.on)');
     if (!V.docked) return null;
     if (ui) {
@@ -43,13 +43,12 @@ G.Guide = {
       ? task(0, '🔨 공방에서 받기', null, null, '[data-act="craft-collect"]:enabled') : null;
     if (urgent) return task(0, `📜 계약 마감까지 ${Math.ceil(s.contract.left)}초`,
       v.panel === 'contracts' ? 'contract-route' : 'panel', 'contracts', v.panel === 'contracts' ? '[data-act="contract-route"]' : '#hud-menu [data-arg="contracts"]');
-    if (craft) return task(0, '🔨 공방에서 받기', 'guide-craft', craft.type, '#workshop-action:not([hidden])');
     if (v.panel) return null;
     const sell = hold.length && V.lastTrip?.port === port && hold.some(good => V.lastTrip.remaining?.[good] > 0);
     if (!hold.length || sell) {
       if (v.scene !== 'town') return task(sell ? 7 : 1, sell ? '🏘️ 마을에서 팔기' : '🏪 상점에서 물건 사기',
-        'scene', 'town', v.scene === 'sail' ? '#scene-action' : '#tabs [data-arg="town"]');
-      return task(sell ? 8 : 2, sell ? '🏘️ 마을에서 팔기' : '🏪 상점 가기', 'market-open', sell ? 'hold' : '', '#menu-market');
+        'scene', 'town', '#land-action');
+      return task(sell ? 8 : 2, '교역소 중계상 앞에서 열기');
     }
     if (tutorial && v.scene === 'town') return task(4, '⛵ 배로 돌아가기', 'scene', 'sail', '#tabs [data-arg="sail"]');
     if (v.scene !== 'map') return task(5, '🗺️ 지도에서 팔 곳 골라 출항', 'scene', 'map', '#tabs [data-arg="map"]');
@@ -63,7 +62,7 @@ G.Guide = {
       : layer === $('sheet') ? $('sheet-guide') : $('task-home');
     const guide = $('trade-guide');
     if (guide.parentElement !== anchor) anchor.appendChild(guide);
-    const plan = this.current = !s.exp && !G.Tavern.on ? this.plan(s, v, modal) : null;
+    const plan = this.current = layer === $('sheet') && v.panel === 'craft' ? this.plan(s, v, modal) : null;
     guide.hidden = !plan?.text || modal;
     $('task-skip').hidden = !plan?.step;
     H.text('task-action', plan?.text ? `지금 할 일 · ${plan.step ? plan.step + '/8 · ' : ''}${plan.text}` : '');

@@ -23,9 +23,14 @@ G.Exp = {
     return { hp: T.hp[i] * Math.pow(T.grow.hp, over), dmg: T.dmg[i] * Math.pow(T.grow.dmg, over), reward: 1 + T.rewardPerLv * k };
   },
 
-  start(s, zoneId, lv) {
+  startPractice(s) {
+    if (!s.voyage.docked || s.voyage.sailing || s.voyage.pirate) return null;
+    return this.start(s, 'pirate_sea', 1, true);
+  },
+
+  start(s, zoneId, lv, practice = false) {
     const Z = G.DATA.zoneById[zoneId], E = G.BAL.exp, d = G.State.derived(s);
-    if (!Z || s.exp) return null;
+    if (!Z || s.exp || s.voyage.riskFish) return null;
     lv = Math.max(1, Math.min(this.maxLv(s, zoneId), Math.floor(lv) || this.maxLv(s, zoneId)));
     const A = Z.arena, w0 = A.wind ? A.wind.ang : -Math.PI / 2;
     // 넓은 전장: 360×520 기준 지형을 칸마다 이어 깔기 (홀수 칸은 좌우 반전, 아래 칸은 위아래 반전)
@@ -56,6 +61,15 @@ G.Exp = {
       loot: { gold: 0, supplies: 0 }, kills: 0, done: null, hurt: 0, shake: 0,
       barrels: [], nextBarrel: E.barrel.every[0],
     };
+    if (practice) {
+      const X = s.exp, P = X.p;
+      X.practice = { seed: 9, phase: 'ready', nextShot: 2, duration: 40 };
+      X.reefs = []; X.currents = []; X.swells = [];
+      X.wind.next = Infinity;
+      P.x = X.W / 2; P.y = X.H / 2;
+      this.spawn(s, 'sloop', P.x + 110, P.y - 45);
+      return X;
+    }
     // 안개 (위험도 fog.minLv+, 확률): 시야만 좁아짐 (화면 연출). 결정적 난수
     const FG = E.fog;
     if (lv >= FG.minLv && G.State.rand(s) < FG.chance) { s.exp.fog = true; s.exp.fx.push({ type: 'banner', text: '짙은 안개 — 가까운 적만 보여요', color: '#cfe0ee', t: 0, life: 2.4 }); }
@@ -121,13 +135,14 @@ G.Exp = {
   },
 
   spawn(s, kind, x, y) {
-    const X = s.exp, T = G.BAL.exp[kind], R = () => G.State.rand(s);
+    const X = s.exp, T = G.BAL.exp[kind], R = () => G.State.rand(X.practice || s);
     const e = {
       id: X.nextId++, kind, x, y, hp: T.hp * X.mul.hp, maxHp: T.hp * X.mul.hp, r: T.r, ang: Math.PI / 2, spd: 0,
       side: R() < 0.5 ? -1 : 1, keepX: T.keepX * (0.7 + 0.6 * R()), keepY: T.keepY * (0.3 + 0.9 * R()),
       cd: T.shotEvery * (0.6 + 0.5 * R()),
     };
     X.enemies.push(e);
+    if (X.practice) { e.ang = -Math.PI / 2; return e; }
     // 처음 보는 적: 한 번만 짧은 안내 (G.DATA.foes)
     s.seen = s.seen || {};
     if (!s.seen[kind]) { s.seen[kind] = true; const F = G.DATA.foes[kind]; if (F && F.tip) X.fx.push({ type: 'banner', text: `새 적: ${F.name} — ${F.tip}`, color: '#ffb3a6', t: 0, life: 3.2 }); }
@@ -170,7 +185,7 @@ G.Exp = {
   // 파손 자국: 맞은 지점을 배 기준 좌표(u 앞뒤 −0.9~0.9, v 좌우 −0.34~0.34)로 기억 → 렌더가 그 자리에 구멍·연기
   // 남는 개수 = 잃은 체력 비율 × scars (수리하면 오래된 것부터 사라짐)
   scar(s, sh, R, bx, by) {
-    const r = () => G.State.rand(s), dx = bx - sh.x, dy = by - sh.y, ca = Math.cos(sh.ang), sa = Math.sin(sh.ang);
+    const r = () => G.State.rand(s.exp.practice || s), dx = bx - sh.x, dy = by - sh.y, ca = Math.cos(sh.ang), sa = Math.sin(sh.ang);
     const u = (dx * ca + dy * sa) / (R || 12) + (r() - 0.5) * 0.5, v = (-dx * sa + dy * ca) / (R || 12) + (r() - 0.5) * 0.3;
     sh.scars = sh.scars || [];
     sh.scars.push({ u: Math.max(-0.85, Math.min(0.85, u)), v: Math.max(-0.32, Math.min(0.32, v)), k: 0.7 + r() * 0.6, sd: r() < 0.5 ? -1 : 1 });
@@ -220,7 +235,7 @@ G.Exp = {
   },
 
   broadside(s, side, focused = false, e = null) {
-    const X = s.exp, P = X.p, { cannon: C, focus: F } = G.BAL.exp, R = () => G.State.rand(s);
+    const X = s.exp, P = X.p, { cannon: C, focus: F } = G.BAL.exp, R = () => G.State.rand(X.practice || s);
     const key = side < 0 ? 'cdL' : 'cdR';
     if (P[key] > 0) return 0;
     e = e || this.sideTarget(X, side);
@@ -241,7 +256,7 @@ G.Exp = {
 
   // 대기 중인 포를 차례로 쏨. 목표가 이미 가라앉았으면 그 현의 다른 목표, 없으면 그 포는 쉼
   salvoTick(s, dt) {
-    const X = s.exp, P = X.p, C = G.BAL.exp.cannon, R = () => G.State.rand(s);
+    const X = s.exp, P = X.p, C = G.BAL.exp.cannon, R = () => G.State.rand(X.practice || s);
     if (!P.salvo || !P.salvo.length) return;
     for (const q of P.salvo) q.at -= dt;
     const due = P.salvo.filter(q => q.at <= 1e-9); P.salvo = P.salvo.filter(q => q.at > 1e-9);
@@ -264,7 +279,7 @@ G.Exp = {
     const X = s.exp;
     if (!X || X.done) return;
     inp = inp || {};
-    const E = G.BAL.exp, P = X.p, Wd = X.wind, R = () => G.State.rand(s);
+    const E = G.BAL.exp, P = X.p, Wd = X.wind, drill = X.practice, R = () => G.State.rand(drill || s);
     X.t += dt;
     X.shake = Math.max(0, (X.shake || 0) - dt);
     P.dashCd = Math.max(0, P.dashCd - dt); P.hitCd = Math.max(0, P.hitCd - dt); P.dashT = Math.max(0, P.dashT - dt);
@@ -354,11 +369,22 @@ G.Exp = {
       this.trimScars(P);
     }
     const leftSide = this.leftScreenSide(P.ang);
-    this.aimBroadside(s, -1, leftSide === -1 ? inp.focusL : inp.focusR);
-    this.aimBroadside(s, 1, leftSide === 1 ? inp.focusL : inp.focusR);
+    if (!drill || drill.phase === 'counter') {
+      this.aimBroadside(s, -1, leftSide === -1 ? inp.focusL : inp.focusR);
+      this.aimBroadside(s, 1, leftSide === 1 ? inp.focusL : inp.focusR);
+    }
+
+    if (drill && X.t >= drill.nextShot) {
+      const e = X.enemies[0], T = E.sloop;
+      const ball = this.shoot(X, 'e', e.x, e.y, P.x, P.y, 2.2, T.dmg, T.blast);
+      ball.opening = true;
+      X.openingShot = e.id;
+      drill.phase = 'dodge';
+      drill.nextShot = Infinity;
+    }
 
     // ── 적선: 측면을 내 쪽으로 돌려 현측 포격 ──
-    for (const e of X.enemies) {
+    for (const e of drill ? [] : X.enemies) {
       const T = E[e.kind];
       if (T.ram) { this.raider(s, e, T, dt); continue; }
       const tx = Math.max(30, Math.min(X.W - 30, P.x + e.side * e.keepX));
@@ -389,7 +415,11 @@ G.Exp = {
         const ax = P.x + P.vx * T.flight * (T.lead || 0), ay = P.y + P.vy * T.flight * (T.lead || 0);
         for (let i = 0; i < n2; i++) {
           const off = (i - (n2 - 1) / 2) * (T.spreadPx || 0);
-          this.shoot(X, 'e', e.x, e.y, ax + px * off, ay + py * off, T.flight, T.dmg * X.mul.dmg, T.blast);
+          const ball = this.shoot(X, 'e', e.x, e.y, ax + px * off, ay + py * off, T.flight, T.dmg * X.mul.dmg, T.blast);
+          if (e.kind === 'sloop' && !X.openingShot && !ball.blocked) {
+            X.openingShot = e.id;
+            ball.opening = true;
+          }
         }
         X.fx.push({ type: 'muzzle', enemy: true, x: e.x, y: e.y, ang: bear, n: n2, t: 0, life: 0.3 });
       }
@@ -417,8 +447,23 @@ G.Exp = {
         }
       }
       X.fx.push({ type: 'splash', x: b.tx, y: b.ty, hit, rock: b.blocked, t: 0, life: 0.5 });
+      if (b.opening) {
+        X.fx.push({ type: 'opening-result', hit, t: 0, life: 2 });
+        if (drill) {
+          drill.phase = hit ? 'retry' : 'counter';
+          if (hit) drill.nextShot = X.t + 2.5;
+        }
+      }
     }
     X.balls = X.balls.filter(b => b.t < b.T);
+
+    if (drill) {
+      for (const f of X.fx) f.t += dt;
+      X.fx = X.fx.filter(f => f.t < f.life);
+      if (X.enemies.some(e => e.hp < e.maxHp)) X.done = 'counter';
+      else if (X.t >= drill.duration || P.hp <= 0) X.done = 'retreat';
+      return;
+    }
 
     // ── 격침 처리 ──
     for (const e of X.enemies) {
@@ -492,6 +537,10 @@ G.Exp = {
   finish(s, how, dayKey) {
     const X = s.exp, E = G.BAL.exp;
     if (!X) return null;
+    if (X.practice) {
+      s.exp = null;
+      return { practice: true, result: X.done === 'counter' ? 'counter' : 'retreat', gold: 0, supplies: 0 };
+    }
     how = how || X.done || 'retreat';
     const r = { result: how, zone: X.zone, lv: X.lv, gold: 0, supplies: 0, kills: X.kills, barrels: X.barrelsGot || 0, time: X.t, newCrew: null, flagDown: X.flagDown, unlocked: 0, fixed: Math.round(X.p.fixed || 0) };
     s.stats.sunk = (s.stats.sunk || 0) + X.kills; // 항해 일지: 원정에서 격침한 배 누적

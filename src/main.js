@@ -181,6 +181,7 @@ G.App = {
 
   save(force) {
     this.s.savedAt = this.hiddenAt ?? Date.now();
+    if (this.s.settings.manual) this.s.offlineThrough = Math.max(this.s.offlineThrough ?? 0, this.s.savedAt);
     G.Storage.save(G.State.serialize(this.s));
     if (G.Cloud && !this.view.cloudCandidate) {
       G.Cloud.push(this.s, force);
@@ -220,7 +221,6 @@ G.App = {
     const r = G.Sim.applyOffline(this.s, sec, true);
     if (manual) {
       this.view.offline = null;
-      if (r?.fleet) this.view.fleetReport = r.fleet;
       if (r?.inspection?.caught) this.inspectionNotice(r.inspection);
       if (r?.fished) this.fishNotice();
       if (wasSailing && this.s.voyage.docked) G.Hud.toast(`⚓ ${G.Hud.port(G.Sim.dockPort(this.s))} 입항 · 교역소에서 거래하세요`);
@@ -279,6 +279,8 @@ G.App = {
       } else if (e.type === 'inspection') {
         this.inspectionNotice(e);
         this.save();
+      } else if (e.type === 'fleet-round') {
+        this.save();
       } else if (e.type === 'news') {
         news = e.news;
       }
@@ -292,7 +294,7 @@ G.App = {
     }
     G.Hud.fameNotice(G.Fame.drain(s));
     if (news && news === s.news && !s.exp && !(s.settings && s.settings.quiet)) {
-      view.say = { name: "📜 소문", text: `${G.DATA.portById[news.port].name}에서 ${G.DATA.goodById[news.good].icon}${G.DATA.goodById[news.good].name} 값이 ×${news.mul}로 뛰었대요!`, t: 0 };
+      view.say = { name: "📰 상인 신문", text: `${G.DATA.portById[news.port].name}에서 ${G.DATA.goodById[news.good].icon}${G.DATA.goodById[news.good].name} 값이 ×${news.mul}로 뛰었대요!`, t: 0 };
       G.Sfx.play("up"); view.mapTalkAt = Math.max(view.mapTalkAt || 0, performance.now() + 8000);
     }
     for (const f of view.fx) f.t += dt;
@@ -530,16 +532,8 @@ G.App = {
       case 'route-undo': if (v.edit) v.edit.pop(); break;
       case 'route-best': v.edit = G.Trade.bestRoute(s).slice(); H.toast('지금 함선·선원 기준 예상 수익이 가장 큰 항로예요'); break;
       case 'route-cancel': v.edit = null; v.selected = null; break;
-      case 'route-news': {
-        const n = s.news;
-        if (n && n.left > 0 && G.Sim.setDetour(s, n.port)) {
-          if (s.settings.manual) { v.selected = n.port; this.act('scene', 'map'); }
-          this.save();
-        }
-        break;
-      }
       case 'news-map':
-        if (s.news) { v.selected = s.news.port; this.act('scene', 'map'); }
+        if (G.Routes.isOpen(arg)) { v.selected = arg; this.act('scene', 'map'); }
         break;
       case 'hire': { const o = s.tavern[+arg]; const r = G.Officer.hire(s, +arg); res(r); if (r.ok) { G.Sfx.play('up'); H.toast(`${o.name}을(를) 고용했어요 (−${H.num(r.fee)}💰). [함대] 탭에서 직책에 배치하세요`); } break; }
       case 'assign': { const [i, post] = String(arg).split(':'); const o = s.roster[+i]; const r = G.Officer.assign(s, +i, post); res(r); if (r.ok) H.toast(`${G.Officer.post(post).icon} ${o.name}을(를) ${G.Officer.post(post).name}로 배치했어요`); break; }

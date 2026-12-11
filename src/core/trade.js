@@ -84,17 +84,35 @@ G.Trade = {
   // 항구 우호도 단계 (0~4): 그 항구에 판 누적 수량 기준
   friendLv(s, portId) { const n = (s && s.friend && s.friend[portId]) || 0; let lv = 0; for (const a of G.BAL.friend.at) if (n >= a) lv++; return lv; },
 
-  // ── 항구 소문 (2026-12-09 라운드 42) ── 잠깐 동안 한 항구의 한 품목이 비싸게 팔림 → 항로를 바꿀 이유
-  newsQty(s, portId, goodId, qty) {
-    const n = s && s.news;
+  // 상인 신문: 각 포트와 품목에만 적용되는 유한한 매입·매도 물량.
+  newsQty(s, portId, goodId, qty, side = 'sell') {
+    const n = side === 'buy' ? s?.supplyNews : s?.news;
     return n && n.left > 0 && n.port === portId && n.good === goodId && Number.isFinite(n.cap)
       ? Math.min(qty, Math.max(0, Math.floor(n.cap))) : 0;
   },
   newsMul(s, portId, goodId) { return this.newsQty(s, portId, goodId, 1) ? s.news.mul : 1; },
+  supplyPick(s, demand) {
+    const options = [];
+    for (const p of G.DATA.ports) for (const g of G.DATA.goods) {
+      if ((p.area || 1) <= G.Routes.areaOf(s) && (!g.expansion || s.settings.manual)
+          && this.tag(p.id, g.id) === 'cheap' && G.Market.supply(p.id, g.id) === 'origin'
+          && !G.Market.isRestricted(p.id, g.id)
+          && !G.Market.isRare(p.id, g.id) && g.id !== demand.good && p.id !== demand.port) {
+        options.push({ port: p.id, good: g.id });
+      }
+    }
+    const index = [...(demand.port + demand.good)].reduce((n, c) => n * 31 + c.charCodeAt(0) >>> 0, 0);
+    const pick = options[index % options.length];
+    return pick ? { ...pick, mul: G.BAL.news.supplyMul, left: demand.left, dur: demand.dur, cap: G.BAL.news.units } : null;
+  },
+  buyTotal(s, port, good, qty, base) {
+    const favored = this.newsQty(s, port, good, qty, 'buy');
+    return favored ? Math.round(base * s.supplyNews.mul) * favored + base * (qty - favored) : base * qty;
+  },
   newsPick(s) {
     const opts = [];
     for (const p of G.Routes.openPorts()) for (const g of G.DATA.goods) {
-      if ((s.settings.manual || !g.expansion) && this.tag(p.id, g.id) !== 'cheap') opts.push({ port: p.id, good: g.id });
+      if ((s.settings.manual || !g.expansion) && this.tag(p.id, g.id) !== 'cheap' && !G.Market.isRestricted(p.id, g.id)) opts.push({ port: p.id, good: g.id });
     }
     return opts.length ? opts[Math.floor(G.State.rand(s) * opts.length)] : null;
   },
@@ -103,17 +121,20 @@ G.Trade = {
     const N = G.BAL.news;
     if (s.newsIn == null) s.newsIn = N.first;
     if (!s.newsNext) s.newsNext = this.newsPick(s);
+    if (!s.news) s.supplyNews = null;
     let fresh = null;
     do {
-      const untilExpiry = s.news ? s.news.left : Infinity;
+      const untilExpiry = Math.min(s.news?.left ?? Infinity, s.supplyNews?.left ?? Infinity);
       const untilNews = s.newsNext && !s.news ? s.newsIn : Infinity;
       const use = Math.min(dt, untilExpiry, untilNews);
       dt -= use;
       s.newsIn = Math.max(0, s.newsIn - use);
+      if (s.supplyNews && (s.supplyNews.left -= use) <= 0) s.supplyNews = null;
       if (s.news && (s.news.left -= use) <= 0) s.news = null;
       if (!s.news && s.newsIn <= 0 && s.newsNext) {
         const mul = Math.round((N.mul[0] + G.State.rand(s) * (N.mul[1] - N.mul[0])) * 20) / 20;
-        fresh = s.news = { ...s.newsNext, mul, left: N.dur, dur: N.dur, cap: G.State.derived(s).capacity * N.capMul };
+        fresh = s.news = { ...s.newsNext, mul, left: N.dur, dur: N.dur, cap: N.units };
+        s.supplyNews = this.supplyPick(s, fresh);
         s.newsIn = N.every[0] + G.State.rand(s) * (N.every[1] - N.every[0]);
         s.newsNext = this.newsPick(s);
       }
@@ -150,7 +171,7 @@ G.Trade = {
     for (const g of G.DATA.goods) {
       if (g.expansion) continue; // 기존 자동 항로의 경제 기준
       const weight = g.w || 1;
-      const buy = this.price(from, g.id, nowMs);
+      const buy = this.buyTotal(s, from, g.id, 1, this.price(from, g.id, nowMs));
       const qty = s && s.news && s.news.port === to && s.news.good === g.id
         ? Math.max(1, Math.min(Math.floor(G.State.derived(s).capacity / weight), Math.floor(s.gold / buy))) : 1;
       const margin = Math.round(this.sellPrice(s, to, g.id, qty, { base: this.price(to, g.id, nowMs) })) - buy, per = margin / weight;
@@ -230,11 +251,15 @@ G.Trade = {
     if (K && nextId === K.port && portId === K.from) best = { good: K.good };
     if (best) {
       const p = this.price(portId, best.good, nowMs);
-      const qty = Math.min(Math.floor(d.capacity / (G.DATA.goodById[best.good].w || 1)), Math.floor(s.gold / p), K && best.good === K.good && nextId === K.port ? Math.max(1, K.need - K.got) : Infinity);
+      let qty = Math.min(Math.floor(d.capacity / (G.DATA.goodById[best.good].w || 1)), K && best.good === K.good && nextId === K.port ? Math.max(1, K.need - K.got) : Infinity);
+      while (qty > 0 && this.buyTotal(s, portId, best.good, qty, p) > s.gold) qty--;
       if (qty > 0) {
-        s.gold -= qty * p;
-        V.cargo = { good: best.good, qty, cost: qty * p };
-        entry.bought = { good: best.good, qty, price: p };
+        const cost = this.buyTotal(s, portId, best.good, qty, p);
+        const favored = this.newsQty(s, portId, best.good, qty, 'buy');
+        if (favored) s.supplyNews.cap -= favored;
+        s.gold -= cost;
+        V.cargo = { good: best.good, qty, cost };
+        entry.bought = { good: best.good, qty, price: cost / qty };
       }
     }
 

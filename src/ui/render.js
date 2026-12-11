@@ -611,8 +611,7 @@ G.Render = {
     for (let i = 1; i < nodes.length; i++) {
       const from = nodes[i - 1], to = nodes[i], lane = G.Routes.lane(from, to);
       if (!lane) continue;
-      const fx = G.Routes.seasonFx(lane, from, to);
-      const legDays = lane.days / (fx ? fx.mul : 1);
+      const legDays = V.path.segs[i - 1];
       const pts = lane.pts, forward = lane.a === from;
       let length = 0, nearestAlong = 0, laneDistance = Infinity;
       for (let j = 1; j < pts.length; j++) {

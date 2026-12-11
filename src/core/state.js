@@ -24,7 +24,7 @@ G.State = {
       friend: {},        // 항구 id → 그 항구에 판 누적 수량 (우호도)
       officers: { nav: null, purser: null, gunner: null, carpenter: null }, tavern: [], tavernIn: null, roster: [], // 고용 간부·주점 후보 (G.Officer)
       contracts: [], contract: null, contractIn: null, fame: 0, // 계약 게시판·상회 명성 (G.Trade.contract*)
-      news: null, newsIn: null, newsNext: null, // 항구 소문 {port, good, mul, left, dur, cap} (G.Trade.newsTick)
+      news: null, supplyNews: null, newsIn: null, newsNext: null, // 항구 소문 {port, good, mul, left, dur, cap} (G.Trade.newsTick)
       demand: {},        // 항구.품목 → 수요(판매가 배율, 없으면 1). 수요 포화
       zoneLv: {},        // 위험 해역별 제압한 최고 위험도 (0 = 아직 없음)          // 누적 입항 횟수 (물자 확정 주기용)    // 위험 해역 첫 클리어 여부
       stats: { tradeProfit: 0, bounty: 0, expeditions: 0, clears: 0, routeEdits: 0, sunk: 0, flotsam: 0, contracts: 0, wages: 0, officerFees: 0 },
@@ -176,8 +176,13 @@ G.State = {
       if (validNews(s.news) && num(s.news.mul, 0) > 0 && num(s.news.left, 0) > 0) {
         s.news.cap = Math.floor(Object.prototype.hasOwnProperty.call(s.news, 'cap') ? num(s.news.cap, 0) : this.derived(s).capacity * G.BAL.news.capMul); // 옛 저장(cap 없음)은 처음 한도로
       } else s.news = null;
+      const supply = o.supplyNews;
+      s.supplyNews = s.news && validNews(supply) && num(supply.left, 0) > 0
+        ? { port: supply.port, good: supply.good, left: supply.left, dur: num(supply.dur, G.BAL.news.dur),
+          mul: G.BAL.news.supplyMul, cap: Math.min(G.BAL.news.units, Math.floor(num(supply.cap, 0))) } : s.news && !Object.hasOwn(o, 'supplyNews') ? G.Trade.supplyPick(s, s.news) : null;
       s.newsNext = validNews(o.newsNext) ? { port: o.newsNext.port, good: o.newsNext.good } : null;
       const V = s.voyage;
+      V.departedAt = num(V.departedAt, null);
       V.detour = openPort(V.detour) ? V.detour : null;
       V.detourAt = V.detour !== null && V.detourAt === true;
       const P = G.BAL.pirate;

@@ -1013,77 +1013,180 @@ marketTest('갑판 낚시: 짧은 항차의 입항 경계, 저장 복구, 재시
   assert(!G.Sim.fish(risky).ok);
 });
 
-function fleetFixture(s, options = {}, ships = 1) {
+const fleetKey = 'ningbo.nagasaki.silk';
+const fleetOrder = { key: fleetKey, qty: 2, maxBuy: 20, minSell: 20 };
+
+function fleetFixture(s) {
   s.gold = 2000;
-  for (let i = 0; i < ships; i++) assert(G.Fleet.purchase(s));
-  assert(G.Market.buy(s, 'ningbo', 'silk', 5).ok);
-  assert(G.Market.sail(s, 'nagasaki').ok);
-  G.Sim.tick(s, 100);
-  assert(G.Market.sell(s, 'nagasaki', 'silk', 5).ok);
-  const key = 'ningbo.nagasaki.silk';
-  assert(s.routeCandidates[key]?.good === 'silk');
-  assert(G.Fleet.register(s, 2, { key, qty: 5, maxBuy: 100, minSell: 1, ...options }, null, 150));
+  s.fame = 12;
+  assert(G.Fleet.purchase(s) && G.Fleet.purchase(s));
+  G.Fleet.record(s, 'ningbo', 'nagasaki', 'silk');
   return s.fleet[0];
 }
 
-marketTest('위임 운영비: 양수 왕복 수익의 20%, 손실에는 0%', ({ M, create, advance }) => {
-  const s = create(), ship = fleetFixture(s);
-  assert(G.Fleet.operatingFee(100) === 20 && G.Fleet.operatingFee(-100) === 0);
-  G.Sim.tick(s, 0, false, 'live', M.now());
-  assert(ship.hold.silk.qty === 5 && ship.phase === 'sail');
-  const beforeGold = s.gold;
-  advance(55);
-  assert(!G.Sim.tick(s, 55).some(e => e.type === 'fleet-round'));
-  advance(1);
-  const [round] = G.Sim.tick(s, 1).filter(e => e.type === 'fleet-round');
-  assert(round.net > 0 && round.fee === 0.20 * (round.sold - round.bought - round.cost));
-  assert(Math.abs(s.gold - beforeGold - round.net) < 1e-9 && ship.count === 1);
-  assert(ship.gold === 150 && s.market['ningbo.silk'].stockUsed === 10);
+marketTest('상인 신문: 매입·매도 수량 한도, 체결가, 만료 및 다음 호 저장', ({ M, create }) => {
+  let s = create();
+  s.gold = 5000;
+  s.ship.hold = 12;
+  s.newsNext = { port: 'nagasaki', good: 'silk' };
+  const T = G.Trade, N = G.BAL.news;
+  G.Routes.sync(s);
+  G.Sim.tick(s, N.first, true);
+  const { port, good } = s.supplyNews;
+  assert(port !== s.news.port && good !== s.news.good);
+  s.voyage.port = port;
+  const plain = G.State.deserialize(G.State.serialize(s));
+  plain.supplyNews = null;
+  const quote = M.quote(s, port, good, 'buy', 3);
+  assert(quote.total < M.quote(plain, port, good, 'buy', 3).total);
+  assert(M.buy(s, port, good, 3).total === quote.total);
+  s = G.State.deserialize(G.State.serialize(s));
+  assert(s.supplyNews.cap === N.units - 3 && s.supplyNews.left === N.dur && s.news.cap === N.units);
+  const remainder = s.supplyNews.cap;
+  const expired = G.State.deserialize(G.State.serialize(s));
+  T.newsTick(expired, N.dur);
+  assert(M.quote(expired, port, good, 'buy', 3).total > M.quote(s, port, good, 'buy', 3).total);
+  const mixed = M.quote(s, port, good, 'buy', remainder + 1);
+  assert(M.buy(s, port, good, remainder + 1).total === mixed.total && s.supplyNews.cap === 0);
+
+  s.voyage.port = 'nagasaki';
+  s.hold.silk = { qty: 10, cost: 120 };
+  const sale = M.quote(s, 'nagasaki', 'silk', 'sell', 3);
+  const sold = M.sell(s, 'nagasaki', 'silk', 3);
+  assert(sold.ok && sold.total === sale.total && s.news.cap === N.units - 3);
+  s = G.State.deserialize(G.State.serialize(s));
+  assert(s.news.cap === N.units - 3 && s.supplyNews.cap === 0);
+  assert(T.newsQty(s, port, good, 1) === 0 && T.newsQty(s, 'nagasaki', 'silk', 1, 'buy') === 0);
+  const next = { ...s.newsNext }, untilNext = s.newsIn;
+  G.Sim.tick(s, N.dur, true);
+  assert(!s.news && !s.supplyNews);
+  const after = M.quote(s, 'nagasaki', 'silk', 'sell', 3);
+  assert(after.total < sale.total && M.sell(s, 'nagasaki', 'silk', 3).total === after.total);
+  s = G.State.deserialize(G.State.serialize(s));
+  assert(JSON.stringify(s.newsNext) === JSON.stringify(next) && Math.abs(s.newsIn - (untilNext - N.dur)) < 1e-7);
+  T.newsTick(s, s.newsIn);
+  assert(s.news.port === next.port && s.news.good === next.good && s.supplyNews.cap === N.units);
 });
 
-marketTest('위임 대기: 매입 및 매도 조건과 10분 재확인, 저장 후 화물 보존', ({ M, create, advance }) => {
-  const s = create(), ship = fleetFixture(s, { maxBuy: 1, minSell: 999 });
-  const at = M.now();
+marketTest('상인 신문: 오프라인 시간 상한 너머까지 다음 호와 가격 일치', ({ create, advance }) => {
+  const offline = create(), live = create(), sec = 12 * 3600;
+  const snap = s => [s.news, s.supplyNews, s.newsNext, s.newsIn];
+  advance(sec);
+  assert(G.Sim.applyOffline(offline, sec, true).capped);
+  G.Sim.tick(live, sec, true);
+  const [demand, supply, next, countdown] = snap(live);
+  assert(Math.abs(offline.newsIn - countdown) < 1e-7);
+  for (const [a, b] of [[offline.news, demand], [offline.supplyNews, supply], [offline.newsNext, next]]) {
+    assert(!!a === !!b);
+    if (a) assert(a.port === b.port && a.good === b.good && a.mul === b.mul && a.cap === b.cap
+      && Math.abs((a.left ?? 0) - (b.left ?? 0)) < 1e-7);
+  }
+});
+
+marketTest('계절 항해: 태풍 출항 시간 고정, 다음 계절 예보 및 도착 만료 경계', ({ M, create, advance }) => {
+  const T = G.Trade, seasonMs = G.BAL.season.hours * 3600e3;
+  T._noSeason = false;
+  const autumn = (Math.floor(M.now() / (seasonMs * 4)) * 4 + 6) * seasonMs;
+  advance((autumn - M.now()) / 1000 - 2);
+  const s = create();
+  assert(M.buy(s, 'ningbo', 'silk', 2).ok);
+  const p = M.passage(s, 'nagasaki');
+  assert(p.effects.some(fx => fx.cause === '태풍철') && p.sec > p.forecastSec);
+  assert(M.estimateTrip(s, 'nagasaki').sec === p.sec);
+  s.news = { port: 'nagasaki', good: 'silk', cap: 8, mul: 1.15, left: p.sec };
+  const after = M.estimateTrip(s, 'nagasaki').profit;
+  s.news.left += 1;
+  assert(M.estimateTrip(s, 'nagasaki').profit > after);
+  assert(M.sail(s, 'nagasaki').ok && M.passage(s, 'nagasaki').sec === p.sec);
+  const loaded = G.State.deserialize(G.State.serialize(s));
+  advance(p.sec - 0.25);
+  G.Sim.tick(loaded, p.sec - 0.25, true);
+  assert(loaded.voyage.sailing && M.passage(loaded).effects.some(fx => fx.cause === '태풍철'));
+  advance(0.25);
+  G.Sim.tick(loaded, 0.25, true);
+  assert(loaded.voyage.docked && loaded.voyage.port === 'nagasaki' && loaded.news.left > 0);
+  const sale = M.quote(loaded, 'nagasaki', 'silk', 'sell', 2);
+  assert(M.sell(loaded, 'nagasaki', 'silk', 2).total === sale.total && loaded.news.cap === 6);
+});
+
+marketTest('위임 주문: 수량·운용금·안전 항로 및 매입/매도 제한', ({ M, create, advance }) => {
+  let s = create();
+  let ship = fleetFixture(s);
+  const F = G.Fleet, at = M.now(), initial = s.gold;
+  assert(!F.register(s, 2, { ...fleetOrder, qty: 3 }, null, 60));
+  assert(!F.register(s, 2, fleetOrder, null, 61));
+  s.zoneLv.pirate_sea = 3;
+  assert(!F.eligible(s, { from: 'quanzhou', to: 'malacca', good: 'porcelain' }));
+  assert(s.gold === initial && F.register(s, 2, { ...fleetOrder, maxBuy: 1, minSell: 999 }, null, 60));
+  assert(!F.register(s, 3, fleetOrder, null, 60) && !F.fund(s, 2, 1));
   G.Sim.tick(s, 0, false, 'live', at);
-  assert(ship.phase === 'buy' && ship.reason === 'buy-price' && ship.next === at + 600e3);
-  const key = 'ningbo.nagasaki.silk';
-  assert(G.Fleet.update(s, 2, { key, qty: 5, maxBuy: 100, minSell: 999 }, null));
+  assert(ship.phase === 'buy' && ship.reason === 'buy-price' && ship.next === at + F.retryMs);
+  assert(F.update(s, 2, { ...fleetOrder, minSell: 999 }, null));
   advance(599);
   G.Sim.tick(s, 599);
   assert(!ship.hold.silk);
   advance(1);
   G.Sim.tick(s, 1);
-  assert(ship.hold.silk.qty === 5);
+  assert(ship.hold.silk.qty === 2);
   const arrival = ship.next;
   advance(100);
   G.Sim.tick(s, 100);
-  assert(ship.phase === 'sell' && ship.reason === 'sell-price' && ship.next === arrival + 600e3 && ship.count === 0);
-  const loaded = G.State.deserialize(G.State.serialize(s)).fleet[0];
-  assert(loaded.next === ship.next && loaded.hold.silk.qty === 5 && loaded.gold === ship.gold);
+  assert(ship.phase === 'sell' && ship.reason === 'sell-price' && ship.next === arrival + F.retryMs && ship.count === 0);
+  assert(F.requestStop(s, 2));
+  s = G.State.deserialize(G.State.serialize(s));
+  ship = s.fleet[0];
+  assert(ship.hold.silk.qty === 2 && ship.stop && ship.orders && s.fleet.length === 2);
+  assert(F.update(s, 2, fleetOrder, null));
+  advance(600);
+  G.Sim.tick(s, 600);
+  assert(!ship.orders && !ship.hold.silk && ship.count === 1 && s.gold > initial);
+  assert(!F.register(s, 3, fleetOrder, null, 60), 'changing ships cannot reset the cooldown');
 });
 
-marketTest('위임 오프라인: 시각순 처리, 8시간 상한과 저장 후 중복 방지', ({ M, create, advance }) => {
-  const s = create();
-  s.fame = 12;
-  const ship = fleetFixture(s, {}, 2);
-  const key = 'ningbo.nagasaki.silk';
-  assert(G.Fleet.register(s, 3, { key, qty: 5, maxBuy: 100, minSell: 1 }, null, 150));
-  // 출항 시각이 같으면 2번선이 닝보의 마지막 1개를 선적한다.
-  s.market['ningbo.silk'].stockUsed = 39;
-  G.Sim.tick(s, 100, false, 'offline', M.now());
-  assert(ship.count === 1 && s.fleet[1].count === 0 && s.fleet[1].reason === 'stock');
-  advance(100);
-  const peer = G.State.deserialize(G.State.serialize(s));
+marketTest('위임 오프라인: 8시간 대 수동 왕복, 단일 정산 및 저장 후 중복 방지', ({ M, create, advance }) => {
+  const s = create(), manual = create();
+  const ship = fleetFixture(s);
+  fleetFixture(manual);
+  assert(G.Fleet.register(s, 2, fleetOrder, null, 60));
+  assert(M.buy(manual, 'ningbo', 'silk', 5).ok && M.sail(manual, 'nagasaki').ok);
+  G.Sim.tick(manual, 100);
+  const sale = M.sell(manual, 'nagasaki', 'silk', 5);
+  assert(sale.ok && M.sail(manual, 'ningbo').ok);
+  G.Sim.tick(manual, 100);
+  assert(manual.voyage.port === 'ningbo');
   advance(8 * 3600);
-  const eight = G.Sim.applyOffline(peer, 8 * 3600, true);
-  advance(4 * 3600);
-  const twelve = G.Sim.applyOffline(s, 12 * 3600, true);
-  assert(twelve.capped && twelve.sec === 8 * 3600 && twelve.fleet.count > 1);
-  assert(eight.fleet.count === twelve.fleet.count && eight.fleet.profit === twelve.fleet.profit);
-  assert(eight.fleet.ships[0].fee === twelve.fleet.ships[0].fee && twelve.fleet.ships[0].sold > 0);
-  assert(s.fleet[0].next - peer.fleet[0].next === 4 * 3600e3);
+  const eight = G.Sim.applyOffline(s, 8 * 3600, true);
+  assert(eight.sec === 8 * 3600 && eight.fleet.count === 1 && !ship.orders && s.fleetCooldown === 0);
+  const { net, fee, bought, sold, cost } = ship.last;
+  assert(net > 0 && net < sale.profit * 0.5 && fee === 0.20 * (sold - bought - cost));
+  assert(Math.abs(eight.gold - (60 + net)) < 1e-9);
   const saved = G.State.deserialize(G.State.serialize(s));
-  assert(saved && G.Sim.applyOffline(saved, 12 * 3600, true) === null && saved.gold === s.gold);
+  assert(saved.fleet[0].last.good === 'silk' && saved.fleet[0].last.net === net);
+  assert(G.Sim.applyOffline(saved, 8 * 3600, true) === null && saved.gold === s.gold);
+  const forward = M.now();
+  const rollback = forward - 3600e3;
+  assert(G.Sim.elapsed(saved, rollback) === 0);
+  saved.savedAt = rollback; // a new local save while the device clock is behind
+  const reloaded = G.State.deserialize(G.State.serialize(saved));
+  assert(G.Sim.elapsed(reloaded, forward) === 0 && G.Sim.elapsed(reloaded, forward + 1000) === 1);
+  assert(G.Sim.applyOffline(reloaded, 8 * 3600, true) === null);
+  console.log(`       sample: 8h fleet ${net}G; manual round trip ${sale.profit}G`);
+});
+
+marketTest('위임 이전 저장: 운용금·선박·운송 중 화물을 보존해 현재 왕복 정산', ({ create, advance }) => {
+  const s = create();
+  const ship = fleetFixture(s);
+  assert(G.Fleet.register(s, 2, fleetOrder, null, 60));
+  G.Sim.tick(s, 0);
+  const old = JSON.parse(G.State.serialize(s));
+  delete old.fleetCooldown;
+  delete old.fleet[0].limited;
+  old.fleet[0].orders[0].qty = 5;
+  const loaded = G.State.deserialize(JSON.stringify(old)), migrated = loaded.fleet[0];
+  assert(loaded.fleet.length === 2 && migrated.hold.silk.qty === 2 && migrated.gold === ship.gold);
+  advance(120);
+  G.Sim.tick(loaded, 120);
+  assert(migrated.count === 1 && !migrated.orders && loaded.gold > s.gold);
 });
 
 marketTest('품목 확대: 신규 기준가·무게, 공급 유형, 희귀 지정 구매처 데이터', ({ M, create }) => {

@@ -241,6 +241,8 @@ G.Sim = {
     const V = s.voyage, B = G.BAL.voyage, P = G.BAL.pirate;
     if (s.settings?.manual === true && !manualPath) return null;
     const from = this.dockPort(s), to = manualPath ? manualPath.nodes[manualPath.nodes.length - 1] : this.nextStop(s);
+    nowMs ??= G.Market.now();
+    V.departedAt = nowMs;
     V.path = manualPath || G.Routes.path(from, to, nowMs);
     V.prog = 0; V.sailing = true; V.wind = G.Trade.windMul(from, to, nowMs); // 계절풍
     delete V.fished;
@@ -296,6 +298,7 @@ G.Sim = {
 
   // dt초 진행. 화면 연출용 이벤트 목록을 돌려준다.
   tick(s, dt, withNews = false, mode = 'live', startMs) {
+    if (s.settings?.manual && dt > 0) G.Fleet.advance(s, dt);
     const fleet = s.settings?.manual && s.fleet?.some(ship => ship.orders);
     if (!fleet) return this.tickVoyage(s, dt, withNews, mode, startMs);
     const ev = [], end = (startMs ?? G.Market.now() - dt * 1000) + dt * 1000;
@@ -317,7 +320,7 @@ G.Sim = {
     G.Routes.sync(s); // 열린 구역 맞춤 (해적 해역 제압 단계)
     const ev = [], V = s.voyage, B = G.BAL.voyage;
     const manual = s.settings?.manual === true;
-    let now = manual ? (startMs ?? G.Market.now() - dt * 1000) : 0;
+    let now = startMs ?? G.Market.now() - dt * 1000;
     const advanceNews = sec => {
       if (!withNews) return;
       const news = G.Trade.newsTick(s, sec);
@@ -353,7 +356,7 @@ G.Sim = {
         const use = Math.min(dt, V.dock);
         V.dock -= use; advance(use);
         if (V.dock <= 1e-9) {
-          const encounter = this.depart(s, mode, null, startMs);
+          const encounter = this.depart(s, mode, null, now);
           if (encounter) ev.push(encounter);
         }
         continue;
@@ -422,7 +425,7 @@ G.Sim = {
           V.detourAt = true;
         }
         V.sailing = false; V.dock = B.dockSec; V.path = null; V.prog = 0;
-        const e = G.Trade.settle(s, port, this.nextStop(s), startMs);
+        const e = G.Trade.settle(s, port, this.nextStop(s), now);
         ev.push({ type: 'trade', port, entry: e });
       }
     }
@@ -462,6 +465,9 @@ G.Sim = {
   // 마지막 저장 이후 흐른 시간(초). 기기 시계를 뒤로 돌리면 그만큼 '시간 빚'으로 남겨 다음 경과에서 깎음
   // → 시계를 앞으로 돌려 보상 받고 되돌리는 반복이 이득이 없음 (서버 없는 MVP용 가벼운 대응)
   elapsed(s, nowMs) {
+    if (s.settings?.manual && s.offlineThrough != null) {
+      return Math.max(0, (nowMs - Math.max(s.savedAt, s.offlineThrough)) / 1000);
+    }
     if (!s.savedAt) return 0;
     let sec = (nowMs - s.savedAt) / 1000;
     if (sec < 0) { s.clockDebt = (s.clockDebt || 0) - sec; return 0; }
@@ -482,6 +488,7 @@ G.Sim = {
       const totals = new Map(s.fleet.map(ship => [ship.id, { id: ship.id, count: 0, profit: 0, bought: 0, sold: 0, cost: 0, delay: 0, fee: 0 }]));
       const events = this.tick(s, capped, withNews, 'offline', start);
       const skipped = Math.max(0, now - (start + capped * 1000));
+      if (withNews && skipped) G.Trade.newsTick(s, skipped / 1000);
       for (const ship of s.fleet) {
         if (ship.next != null) ship.next += skipped;
       }

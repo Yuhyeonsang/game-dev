@@ -543,8 +543,9 @@ G.MarketUI = {
         travel = `항해 약 ${H.fmtTime(Math.ceil(trip.sec))} · ${trip.risk ? '⚠ ' : ''}해적 조우 ${Math.round(trip.risk * 100)}%
           ${s.voyage.manualVia ? ` · ${H.port(V.manualVia)} 경유` : ''}`;
       } else if (port.id !== G.Sim.dockPort(s)) travel = '연결된 항로가 없어요';
-      const news = trip.rareNews;
+      const news = trip.rareNews, passage = ready && M.passage(s, port.id);
       details = `<b>${port.name}</b> · ${travel}
+        ${passage ? `<div>${H.passageText(passage)} · 다음 계절 출항 ${H.fmtTime(Math.ceil(passage.forecastSec))}</div>` : ''}
         ${trip.risk ? `<div>${s.settings.pirateMode === 'auto' ? '자동 호위 통과' : '조우 시 호위 통과 또는 교전'} ·
           호위비 현재 기준 ${this.preciseGold(trip.passFee)} · 지연 ${G.BAL.pirate.delaySec}초</div>` : ''}
         ${trip.inspection ? `<div><b>금제 단속 ${Math.round(trip.inspection.probability * 100)}%</b> ·
@@ -560,17 +561,20 @@ G.MarketUI = {
         view.mapSail = port.id;
       }
     } else if (V.sailing) {
-      details = `<div>${H.port(view.leg.from)} → ${H.port(view.leg.to)} · 남은 시간 ${G.Render.legTime(view.leg.seconds)}${V.pirate ? ' · 해적 대응 대기' : ''}</div>`
+      const passage = M.passage(s);
+      details = (passage ? `<div>${H.passageText(passage)}</div>` : '') + `<div>${H.port(view.leg.from)} → ${H.port(view.leg.to)} · 남은 시간 ${G.Render.legTime(view.leg.seconds)}${V.pirate ? ' · 해적 대응 대기' : ''}</div>`
         + (port && s.settings.manual ? `<div>선택한 항구 · ${port.name} · ${this.observed(M.seenInfo(s, port.id))}</div>` : '');
     }
     if (!s.settings.manual && port) {
+      const passage = !V.sailing && M.passage(s, port.id);
       const prices = G.DATA.goods.filter(g => G.Trade.tag(port.id, g.id) !== 'normal')
         .map(g => `${H.good(g.id)} ${this.gold(G.Trade.price(port.id, g.id))} (${G.Trade.tag(port.id, g.id) === 'cheap' ? '산지' : '고가'})`).join(' · ');
       const area = G.BAL.areas.find(a => a.id === port.area);
       const risk = Math.max(0, ...G.DATA.lanes.filter(l => l.a === port.id || l.b === port.id).map(l => G.Routes.threat(l, s)));
       details += `<b>${port.name}</b><div>${G.Routes.isOpen(port.id)
         ? `시세 ${prices || '보통'} · 인접 항로 위험도 최대 ${risk}`
-        : `🔒 위험도 ${area.need} 제압 후 개방`}</div>`;
+        : `🔒 위험도 ${area.need} 제압 후 개방`}</div>`
+        + (passage ? `<div>${H.passageText(passage)}</div>` : '');
     } else if (!details) {
       const choice = V.docked && this.dockComparison(s, view);
       const rows = choice ? M.saleDestinations(s, choice.good, choice.qty, choice.shop, choice.cost, choice.cost != null) : [];

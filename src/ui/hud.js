@@ -61,7 +61,7 @@ G.Hud = {
   panelTitles: {
     craft: '공방',
     port: '항구', info: '항해 정보', more: '관리', goal: '목표', alerts: '항해 알림',
-    news: '소문', bulletin: '광장 게시판', pirate: '해적 대기', resources: '자원', captain: '선장 정보', contracts: '계약',
+    news: '상인 신문', bulletin: '광장 게시판', pirate: '해적 대기', resources: '자원', captain: '선장 정보', contracts: '계약',
     crew: '함대', ship: '조선소', settings: '설정', storage: '저장/계정', expedition: '원정', trade: '교역 통계',
     'ship-info': '함선 정보', cargo: '화물칸',
   },
@@ -304,14 +304,14 @@ G.Hud = {
       case 'port':
       case 'info':
         return columns(buttons(
-          tile('화물칸', 'cargo'), tile('소문', 'news'), tile('목표', 'goal'), tile('항해 알림', 'alerts'),
+          tile('화물칸', 'cargo'), tile('상인 신문', 'news'), tile('목표', 'goal'), tile('항해 알림', 'alerts'),
           ...(V.pirate && !V.pirate.fighting ? [tile('☠ 해적 대기', 'pirate')] : []),
           ...(!s.settings.manual ? [tile('교역 통계', 'trade'), tile('항로 편집', '', 'route-edit')] : [])),
           (V.sailing ? `<p class="card">${this.port(view.leg.from)} → ${this.port(view.leg.to)} ·
             ${V.pirate ? '해적 대응 대기' : '도착까지 약 ' + G.Render.legTime(view.leg.seconds)}</p>` : '')
           + this.seasonCard() + this.reports(view));
       case 'more':
-        return buttons(tile('원정', 'expedition'), tile('함대', 'crew'), tile('함선 정보', 'ship-info'),
+        return buttons(tile('항구 신문', 'news'), tile('원정', 'expedition'), tile('함대', 'crew'), tile('함선 정보', 'ship-info'),
           tile(goal?.ready ? '목표 · 수령 가능' : '목표', 'goal'), tile('항해 알림', 'alerts'),
           tile('🏆 명성 랭킹', '', 'fame-rank'), tile('선장 정보', 'captain'), tile('설정', 'settings'))
           + (hired ? '' : '<p class="muted">첫 목표를 마치면 주점이 열려요.</p>');
@@ -321,11 +321,11 @@ G.Hud = {
           ${buttons(goal.ready ? tile('보상 수령', '', 'goal-claim') : tile('이동', '', 'goal-go'))}</div>` : '<p>모든 목표를 완료했어요.</p>';
       case 'craft': return this.workshop(s, view.craft);
       case 'alerts':
-        return this.pirateCard(s) + (s.news || V.manualVia || V.detour ? buttons(tile(s.news && view.newsRead !== s.news ? '소문 상세 · 새 소식' : '소문 상세', 'news')) : '')
+        return this.pirateCard(s) + (s.news || V.manualVia || V.detour ? buttons(tile(s.news && view.newsRead !== s.news ? '상인 신문 · 새 소식' : '상인 신문', 'news')) : '')
           + this.reports(view) + (view.events || []).slice().reverse().map(message => `<p class="card">${this.esc(message)}</p>`).join('')
           + (!(V.pirate && !V.pirate.fighting || s.news || V.manualVia || V.detour || view.offline || view.fleetReport || view.events?.length) ? '<p>현재 알림이 없어요.</p>' : '');
       case 'pirate': return this.pirateCard(s) || '<p>해적 조우가 끝났어요.</p>';
-      case 'news': return this.news(s, view) || '<p>현재 소문이 없어요.</p>';
+      case 'news': return this.news(s, view) || '<p>현재 시장 기사가 없어요.</p>';
       case 'bulletin': {
         const port = G.Sim.dockPort(s);
         const seen = s.settings.manual ? G.Market.seenInfo(s, port) : null;
@@ -333,7 +333,7 @@ G.Hud = {
           const price = seen.prices[g.id];
           return `<tr><td>${this.good(g.id)}</td><td>${G.MarketUI.gold(price.buy)}</td><td>${G.MarketUI.gold(price.sell)}</td></tr>`;
         }).join('') : '';
-        return (this.news(s, view) || '<p>현재 소문이 없어요.</p>') + (rows
+        return (this.news(s, view) || '<p>현재 시장 기사가 없어요.</p>') + (rows
           ? `<div class="card"><h3>${this.port(port)} 시세 장부</h3>
              <p class="muted">${this.fmtTime(seen.ageSec)} 전 관측${seen.stale ? ' · 오래된 시세' : ''}</p>
              <table><thead><tr><th>품목</th><th>매입가</th><th>판매가</th></tr></thead><tbody>${rows}</tbody></table></div>`
@@ -485,46 +485,46 @@ G.Hud = {
     return h + '</div>';
   },
 
-  news(s, view) {
-    const V = s.voyage;
-    let h = '';
-    {
-      const n = s.news;
-      const preview = s.newsIn != null && s.newsIn <= 60 ? s.newsNext : null;
-      if (n || V.detour || V.manualVia || preview) {
-        h += '<div class="card news" id="voyage-news">';
-        if (n) {
-          const mins = Math.max(1, Math.ceil(n.left / 60));
-          const cap = G.Trade.newsQty(s, n.port, n.good, Infinity);
-          h += `<b>📜 소문</b> ${this.port(n.port)}에서 ${this.good(n.good)} 값이 뛰었어요 (판매가 ×${n.mul}) · 약 ${mins}분 남음
-            <div class="muted">남은 우대 수량 ${this.num(cap)}개</div>
-            ${s.settings.manual && V.docked && s.hold[n.good] ? `<div>${this.manualNewsProfit(s, n)}</div>` : ''}`;
-        }
-        if (s.settings.manual) {
-          if (V.manualVia) h += `<div>${this.port(V.manualVia)} 경유 예정</div>`;
-          if (n) h += `<div class="btns"><button class="btn" data-act="news-map">지도에서 보기</button>
-            ${V.docked && G.Sim.dockPort(s) !== n.port && G.Routes.isOpen(n.port) ? '<button class="btn gold" data-act="route-news">한 번 들르기</button>' : ''}</div>`;
-        } else if (V.detour) {
-          h += `<div class="muted">${this.port(V.detour)} 들르는 중</div>`;
-        } else if (n && !view.edit) {
-          const e = G.Trade.detourEstimate(s);
-          if (e) h += `<div class="row"><div class="grow muted">들르면 최대 +${this.num(e.gold)}💰 (소문 우대분, 추가 항해 ${e.days.toFixed(1)}일)</div><button class="btn gold" data-act="route-news">한 번 들르기</button></div>`;
-        }
-        if (preview) h += `<div class="muted">곧 소문: ${this.port(preview.port)} 항구 ${this.good(preview.good)}</div>`;
-        h += '</div>';
-      }
-    }
-    return h;
+  passageText(p) {
+    const fmt = sec => this.fmtTime(Math.ceil(sec));
+    const effects = p.effects.map(fx => `${fx.cause} · ${this.port(fx.from)} → ${this.port(fx.to)} ${fx.days.toFixed(1)} → ${fx.adjusted.toFixed(1)}일`);
+    if (p.wind !== 1) effects.push(p.wind > 1 ? '순풍' : '역풍');
+    const cause = effects.join(' · ') || '평상 항로';
+    return `${cause} · ${p.underway ? '남은 시간' : '항해 시간'} ${fmt(p.sec)}${p.underway ? '' : ` (무풍 기준 ${fmt(p.calmSec)})`}`;
   },
 
-  manualNewsProfit(s, n) {
-    const M = G.Market, dock = G.Sim.dockPort(s);
-    if (dock === n.port) {
-      const held = s.hold[n.good], q = M.quote(s, dock, n.good, 'sell', held.qty);
-      return q.total == null ? '실제 매도 견적은 중계상에서 확인하세요.' : `매도 예상 손익 ${G.MarketUI.signed(G.Trade.netProfit(s, q.total, held.cost))}`;
-    }
-    const trip = M.estimateTrip(s, n.port);
-    return trip.sec == null ? '현재 출항할 수 없어요.' : `화물 예상 손익 ${G.MarketUI.signed(trip.profit)} · 관측가 기준`;
+  news(s, view) {
+    const now = G.Market.now();
+    const selected = G.DATA.portById[view.selected] ? view.selected : null;
+    const route = G.Market.passage(s, selected, now);
+    const V = s.voyage;
+    const weather = route || G.Market.passage(s, null, now);
+    const eta = (port, left) => {
+      if (V.docked && G.Sim.dockPort(s) === port) return '현재 정박 · 적용 시간 내';
+      if (route?.to !== port) return '선택 항로의 도착항 아님';
+      if (V.pirate) return '해적 대응 중 · 도착 미정';
+      return `도착 약 ${this.fmtTime(Math.ceil(route.sec))} · ${route.sec < left ? '적용 시간 내' : '만료 후'}`;
+    };
+    const expiry = sec => new Date(now + sec * 1000).toLocaleTimeString('ko-KR', {
+      hour: 'numeric', minute: '2-digit', second: '2-digit',
+    });
+    const articles = [['buy', s.supplyNews], ['sell', s.news]].map(([side, n]) => {
+      if (!n || n.left <= 0) return '';
+      const buy = side === 'buy', cap = G.Trade.newsQty(s, n.port, n.good, Infinity, side);
+      const pct = Math.round(Math.abs(n.mul - 1) * 100);
+      return `<article class="paper-article"><b>${buy ? '공급 · 산지 출하 증가' : '수요 · 항구 매입 증가'}</b>
+        <div>${this.port(n.port)} · ${this.good(n.good)} · ${buy ? '매입 −' : '판매 +'}${pct}%</div>
+        <div class="muted">${expiry(n.left)} 만료 · ${cap ? cap + '개 남음' : '우대 소진'}</div>
+        <div class="muted">${eta(n.port, n.left)}</div>
+        <button class="btn" data-act="news-map" data-arg="${n.port}">지도에서 보기</button></article>`;
+    }).join('');
+    const sea = weather ? `<article class="paper-article"><b>항해 · ${this.port(weather.from)} → ${this.port(weather.to)}</b>
+      <div>${this.passageText(weather)}</div>
+      <div class="muted">${weather.underway ? '출항 때 바람 적용' :
+        `${expiry((weather.until - now) / 1000)}까지 출항에 적용 · 이후 출항 예보 ${this.fmtTime(Math.ceil(weather.forecastSec))}`}</div>
+      ${route && !weather.underway ? `<div class="muted">도착 예정 · ${now + route.sec * 1000 < route.until ? '현재 기상 시간 내' : '계절 전환 후'}</div>` : ''}
+      </article>` : '';
+    return articles || sea ? `<div class="card news" id="voyage-news">${articles}${sea}</div>` : '';
   },
 
   routeStats(s) {

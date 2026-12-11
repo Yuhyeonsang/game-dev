@@ -43,12 +43,26 @@ G.Routes = {
   seasonFx(l, from, to, nowMs) {
     const T = G.Trade; if (!T || T._noSeason || !G.BAL.monsoon) return null;
     const id = T.season(nowMs).id, M = G.BAL.monsoon;
-    if (l.typhoon && id === 'summer') return { mul: M.typhoon, icon: '🌀' };
+    if (l.typhoon && id === 'summer') return { mul: M.typhoon, icon: '🌀', cause: '태풍철' };
     if (!l.monsoon) return null;
     const west = G.DATA.portById[to].lon < G.DATA.portById[from].lon, fastWest = id === 'summer' || id === 'autumn';
-    return west === fastWest ? { mul: M.fast, icon: '🌬️' } : { mul: M.slow, icon: '🌬️' };
+    return west === fastWest ? { mul: M.fast, icon: '🌬️', cause: '계절풍 순풍' } : { mul: M.slow, icon: '🌬️', cause: '계절풍 역풍' };
   },
   sdays(l, from, to, nowMs) { const f = this.seasonFx(l, from, to, nowMs); return f ? l.days * f.mul : l.days; },
+  timing(s, path, now, wind = G.Trade.windMul(path.nodes[0], path.nodes.at(-1), now)) {
+    const lanes = this.pathLanes(path);
+    const speed = G.State.derived(s).daysPerSec;
+    return {
+      sec: path.days / (speed * wind),
+      calmSec: lanes.reduce((total, lane) => total + lane.days, 0) / speed,
+      wind,
+      effects: lanes.flatMap((lane, i) => {
+        const from = path.nodes[i], to = path.nodes[i + 1];
+        const fx = this.seasonFx(lane, from, to, now);
+        return fx ? [{ ...fx, from, to, days: lane.days, adjusted: path.segs[i] }] : [];
+      }),
+    };
+  },
   laneDays(a, b, nowMs) {
     for (const l of G.DATA.lanes) if ((l.a === a && l.b === b) || (l.a === b && l.b === a)) return this.sdays(l, a, b, nowMs);
     return null;

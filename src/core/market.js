@@ -86,6 +86,13 @@ G.Market = (() => {
     };
   }
 
+  function buyTotal(m, qty, discount, supply, favored) {
+    const normal = curve(m.base, m.stockUsed, STOCK, qty, 1);
+    const cut = curve(m.base, m.stockUsed, STOCK, Math.min(qty, favored), 1);
+    const total = normal - cut + curve(m.base * (supply?.mul ?? 1), m.stockUsed, STOCK, Math.min(qty, favored), 1);
+    return total - Math.floor(total * discount / 100);
+  }
+
   // 한 단위씩 변하는 호가의 누적합. 반올림한 누적합의 차를 쓰므로 같은 조건에서 분할 합계가 보존된다.
   function curve(base, offset, size, qty, direction) {
     const start = Math.floor(offset), phase = offset - start;
@@ -112,6 +119,12 @@ G.Market = (() => {
     return total;
   }
 
+  function projectedSale(s, port, good, m, qty, eta, mul = m.mul, lots = []) {
+    const n = s.news;
+    const favored = eta < (n?.left ?? 0) ? G.Trade.newsQty(s, port, good, qty) : 0;
+    return saleTotal({ ...m, newsMul: favored ? n.mul : 1 }, qty, mul, favored, lots, G.Craft.saleBonus(good));
+  }
+
   function sellUnit(s, port, good, m) {
     return G.Trade.sellPrice(s, port, good, 1, {
       base: m.base * m.mul,
@@ -131,10 +144,8 @@ G.Market = (() => {
     const limit = buy ? Math.min(stock, Math.floor(api.holdFree(s) / weight(good))) : (s.hold?.[good]?.qty || 0);
     const discount = buy ? (seller?.discount || 0) + G.Fame.tier(s.fame).discount : 0;
     const lots = buy || delegated ? [] : cargoLots(s, good, limit);
-    const totalAt = buy ? n => {
-      const total = curve(m.base, m.stockUsed, STOCK, n, 1);
-      return total - Math.floor(total * discount / 100);
-    } : n => saleTotal(m, n, m.mul, m.favored, lots, G.Craft.saleBonus(good));
+    const supply = s.supplyNews, favoredBuy = G.Trade.newsQty(s, port, good, Infinity, 'buy');
+    const totalAt = buy ? n => buyTotal(m, n, discount, supply, favoredBuy) : n => saleTotal(m, n, m.mul, m.favored, lots, G.Craft.saleBonus(good));
     let maxQty = limit;
     if (buy) {
       let low = 0;
@@ -144,13 +155,13 @@ G.Market = (() => {
         else maxQty = mid - 1;
       }
     }
-    const unit = buy ? m.base * (1 + 0.20 * m.stockUsed / STOCK) * (1 - discount / 100)
+    const unit = buy ? m.base * (1 + 0.20 * m.stockUsed / STOCK) * (1 - discount / 100) * (favoredBuy ? supply.mul : 1)
       : lots[0]?.crafted ? totalAt(1) : sellUnit(s, port, good, m);
     const version = [m.slot, m.rev, m.stockUsed, m.sold, m.base, m.mul, m.friend, m.fixed, m.favored, m.newsMul,
-      ...(shop ? [shop] : []), ...(discount ? [discount] : []),
+      ...(buy && favoredBuy ? [favoredBuy, supply.mul] : []), ...(shop ? [shop] : []), ...(discount ? [discount] : []),
       ...(lots.some(lot => lot.crafted) ? [totalAt(Math.min(qty, limit))] : [])].join('|');
     const total = quantity(qty) && qty <= limit ? totalAt(qty) : null;
-    return { m, quote: { port, good, side, qty, unit, total, maxQty, stock, version, rareMul: m.mul, shop } };
+    return { m, favoredBuy, quote: { port, good, side, qty, unit, total, maxQty, stock, version, rareMul: m.mul, shop } };
   }
 
   function saleDetails(s, port, good, qty, total) {
@@ -203,7 +214,7 @@ G.Market = (() => {
     if (delegated && api.isRestricted(port, good)) return failure('restricted');
     if (!delegated && !atMarket(s, port)) return failure('not-docked');
     if (!quantity(qty)) return failure('invalid-qty');
-    const { m, quote: q } = pricing(s, port, good, side, qty, now, shop, delegated);
+    const { m, favoredBuy, quote: q } = pricing(s, port, good, side, qty, now, shop, delegated);
     if (!m) return failure('invalid-market');
     let total = q.total;
     const useOffer = adj !== 0;
@@ -224,6 +235,7 @@ G.Market = (() => {
     let profit = 0;
     if (side === 'buy') {
       const cargo = s.hold[good] || { qty: 0, cost: 0 };
+      if (favoredBuy) s.supplyNews.cap -= Math.min(qty, favoredBuy);
       s.gold -= total;
       s.hold[good] = { qty: cargo.qty + qty, cost: cargo.cost + total };
       row.stockUsed = Math.min(STOCK, row.stockUsed + qty);
@@ -364,7 +376,7 @@ G.Market = (() => {
   function travelEstimate(s, dest, now) {
     const path = trip(s, dest, now);
     if (!path) return null;
-    const sec = path.days / (G.State.derived(s).daysPerSec * G.Trade.windMul(path.nodes[0], dest, now));
+    const { sec } = G.Routes.timing(s, path, now);
     const threat = Math.max(0, ...G.Routes.pathLanes(path).map(l => G.Routes.threat(l, s)));
     const risk = G.BAL.pirate.chance[threat] || 0;
     const passFee = risk ? Math.min(s.gold, G.Trade.estimate(s, null, now).goldPerSec * G.BAL.pirate.feeSec) : 0;
@@ -543,10 +555,11 @@ G.Market = (() => {
           const used = local ? m.stockUsed : Math.max(0, (m.buy / m.base - 1) * STOCK / 0.20);
           const limit = Math.min(Math.floor(STOCK - used + 1e-9), Math.floor(free / weight(g.id)));
           for (let n = qty || limit; n > 0 && n <= limit; n--) {
-            const gross = curve(m.base, used, STOCK, n, 1);
-            const cost = gross - Math.floor(gross * discount / 100);
+            const supply = s.supplyNews;
+            const favored = delay < (supply?.left ?? 0) ? G.Trade.newsQty(s, from, g.id, n, 'buy') : 0;
+            const cost = buyTotal({ base: m.base, stockUsed: used }, n, discount, supply, favored);
             if (!qty && cost > budget) continue;
-            const total = saleTotal(sold, n, sold.mul, depart + sec * 1000 < sold.newsUntil ? sold.favored : 0);
+            const total = projectedSale(s, to, g.id, sold, n, delay + sec);
             const profit = G.Trade.saleMath(s, total, cost).net;
             if ((!best || profit > best.profit) && (qty || profit > 0)) best = { good: g.id, qty: n, cost, profit, sec };
             if (qty) break;
@@ -575,7 +588,7 @@ G.Market = (() => {
           Number(!a.info.prices?.[good]) - Number(!b.info.prices?.[good]) || a.trip.sec - b.trip.sec
         ).slice(0, 2).map(({ port, info, trip }) => {
           const m = info.prices?.[good];
-          const total = m ? saleTotal(m, qty, m.mul, now + trip.sec * 1000 < m.newsUntil ? m.favored : 0) : null;
+          const total = m ? projectedSale(s, port, good, m, qty, trip.sec) : null;
           const returnAt = now + trip.sec * 1000;
           const back = G.Routes.path(port, from, returnAt);
           const returnSec = back ? back.days / (G.State.derived(s).daysPerSec * G.Trade.windMul(port, from, returnAt)) : null;
@@ -594,6 +607,28 @@ G.Market = (() => {
             perMinute: profit === null ? null : profit * 60 / trip.sec,
             roundPerMinute: profit === null || !back ? null : (profit - returnFee) * 60 / (trip.sec + returnSec), info };
         });
+      });
+    },
+
+    passage(s, dest, now = this.now()) {
+      return withArea(s, () => {
+        const V = s.voyage;
+        if (V.riskFish) return null;
+        const underway = V.sailing && (!dest || dest === V.path?.nodes.at(-1));
+        if (V.sailing && !underway) return null;
+        const from = underway ? V.path.nodes[0] : G.Sim.dockPort(s);
+        const to = underway ? V.path.nodes.at(-1) : dest || G.Sim.nextStop(s);
+        const path = underway ? V.path : trip(s, to, now);
+        if (!path) return null;
+        const departure = underway ? V.departedAt : now;
+        const timing = G.Routes.timing(s, path, departure ?? now, underway ? V.wind || 1 : undefined);
+        const sec = underway ? (path.days - V.prog) / (G.State.derived(s).daysPerSec * timing.wind)
+          + (V.pirateDelay || 0) : timing.sec;
+        const until = now + G.Trade.seasonLeft(now) * 1000;
+        const forecast = !underway && trip(s, to, until);
+        return { ...timing, from, to, sec: Math.max(0, sec), until,
+          departure, underway, effects: departure == null ? [] : timing.effects,
+          forecastSec: forecast ? G.Routes.timing(s, forecast, until).sec : null };
       });
     },
 
@@ -628,7 +663,7 @@ G.Market = (() => {
           const m = reference(good);
           const mul = this.isRestricted(dest, good) ? 1.8
             : this.isRare(dest, good) ? (good === fixedGood ? m.mul : rare ?? m.mul) : 1;
-          const revenue = saleTotal(m, c.qty, mul, arrival < m.newsUntil ? m.favored : 0, cargoLots(s, good, c.qty), G.Craft.saleBonus(good));
+          const revenue = projectedSale(s, dest, good, m, c.qty, sec, mul, cargoLots(s, good, c.qty));
           return profit + G.Trade.netProfit(s, revenue, c.cost);
         }, -fees);
         if (observed) result.profit = projected();

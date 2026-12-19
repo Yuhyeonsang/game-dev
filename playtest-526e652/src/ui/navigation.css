@@ -1,0 +1,578 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+:root {
+  color-scheme: dark;
+  --status: #0b1c2d;
+  --panel: #10283b;
+  --line: #36516a;
+  --text: #f3f1e8;
+  --muted: #b5c7d7;
+  --accent: #ffd27a;
+  --ink: #132436;
+  --top: env(safe-area-inset-top, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
+}
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--status);
+  color: var(--text);
+  font: 14px/20px system-ui, 'Malgun Gothic', sans-serif;
+  font-variant-numeric: tabular-nums;
+  overscroll-behavior: none;
+}
+button, input, select { font: inherit; }
+button { cursor: pointer; color: inherit; }
+button:disabled { cursor: default; }
+button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+#app {
+  --left: max(6px, env(safe-area-inset-left, 0px));
+  --right: max(6px, env(safe-area-inset-right, 0px));
+  --hud-top: calc(var(--top) + 6px);
+  --hud-bottom: calc(var(--bottom) + 8px);
+  --hud-slot: 44px;
+  --hud-fill: rgba(7, 19, 28, .72);
+  --hud-edge: rgba(229, 190, 112, .58);
+  position: relative;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--status);
+}
+.hud-icon {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 2px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 7px;
+  background: var(--hud-fill);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 13px;
+  white-space: nowrap;
+}
+.hud-icon i { display: block; font: normal 18px/20px system-ui, sans-serif; }
+.hud-icon:disabled { opacity: .45; }
+#topbar, #hud-menu, #battle-header { position: absolute; z-index: 1; top: var(--hud-top); }
+#topbar { left: var(--left); display: grid; gap: 3px; width: 84px; }
+#trip-header, #resources { align-items: start; max-width: 100%; padding-inline: 5px; }
+#trip-port { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#trip-eta { font-size: 11px; }
+#stage-shortcuts { display: flex; gap: 2px; }
+#hud-menu { right: var(--right); display: flex; gap: 2px; }
+#hud-menu button { width: 44px; }
+.btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-weight: 650;
+}
+.btn { background: #234761; }
+.btn.gold, .trade-confirm .gold { background: var(--accent); color: var(--ink); }
+.btn.red { background: #803d38; }
+.btn.gray { background: #182e42; }
+.btn:disabled { opacity: .52; }
+small, .muted, .tag, .log div { font-size: 13px; line-height: 18px; color: var(--muted); }
+#stage { position: absolute; inset: 0; }
+#cv { display: block; width: 100%; height: 100%; touch-action: none; }
+#move-stick {
+  position: absolute;
+  left: var(--left);
+  bottom: var(--hud-bottom);
+  width: 66px;
+  height: 66px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  border: 1px solid var(--hud-edge);
+  border-radius: 50%;
+  background: rgba(7, 19, 28, .43);
+}
+#move-stick span {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 50%;
+  background: var(--hud-fill);
+  transform: translate(var(--stick-x, 0px), var(--stick-y, 0px));
+}
+#goal.hide { display: none; }
+[data-badge] { position: relative; }
+[data-badge]:not([data-badge=""])::after {
+  content: attr(data-badge);
+  position: absolute;
+  inset: 3px 4px auto auto;
+  display: grid;
+  place-items: center;
+  padding-inline: 3px;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 99px;
+  background: #ff9c8f;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1;
+}
+[data-badge="•"]::after { content: ''; min-width: 8px; height: 8px; padding: 0; }
+.quick-slots {
+  position: absolute;
+  bottom: var(--hud-bottom);
+  left: 50%;
+  z-index: 1;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+}
+.quick-slots button { width: var(--hud-slot); height: var(--hud-slot); padding-inline: 0; }
+.quick-slots .on { color: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+#port-actions, #actions {
+  position: absolute;
+  z-index: 1;
+  right: var(--right);
+  bottom: calc(var(--hud-bottom) + var(--hud-slot) + 6px);
+  display: grid;
+  grid-template: 44px 44px / 44px 62px;
+  gap: 3px;
+  align-items: center;
+}
+#port-actions button, #actions button { border-radius: 50%; }
+#port-actions .action-primary, #actions .action-primary {
+  grid-area: 1 / 2 / 3 / 3;
+  width: 62px;
+  height: 62px;
+  border-color: var(--accent);
+}
+#sheet, #trade-panel, #tavern {
+  position: absolute;
+  inset-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  min-height: 0;
+}
+#sheet.closed, #app.exp #sheet { display: none; }
+#sheet, #trade-panel, #tavern { inset-block: var(--top) var(--bottom); }
+#sheet-header, #trade-header, #trade-order > header, .screen-header {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  gap: 8px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--status);
+}
+#sheet h2, #trade-order h2, .screen-header h2 { margin: 0; font-size: 18px; line-height: 24px; }
+#sheet h2, #trade-header h2, .screen-header h2 { font-size: 20px; line-height: 28px; }
+#sheet-body, #tavern-cards, #modal-box {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 12px;
+}
+#sheet-body { flex: 1 1 auto; }
+.menu-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.menu-grid button { min-width: 0; min-height: 56px; overflow-wrap: anywhere; }
+h3 { margin: 0 0 8px; font-size: 15px; }
+.card { background: #17334a; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.card .row { min-height: 48px; }
+.row, .btns { display: flex; gap: 8px; }
+.row { align-items: center; }
+.row .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.btns { flex-wrap: wrap; margin-top: 8px; }
+.bar { height: 6px; background: var(--status); border-radius: 4px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); }
+.tag { padding: 2px 6px; border-radius: 5px; background: var(--status); }
+.tag.cheap, .pos { color: #8fe0a0; }
+.tag.dear, .neg { color: #ff9c8f; }
+table { width: 100%; border-collapse: collapse; }
+td, th { padding: 5px; text-align: center; border-bottom: 1px solid var(--line); }
+.log div { padding-block: 4px; }
+#toast {
+  position: absolute;
+  z-index: 12;
+  bottom: calc(var(--hud-bottom) + 68px);
+  inset-inline: 12px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--status);
+  color: var(--text);
+  display: none;
+  pointer-events: none;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+#toast.on { display: -webkit-box; }
+#fame-toast {
+  position: absolute;
+  z-index: 12;
+  top: calc(var(--hud-top) + 96px);
+  right: var(--right);
+  max-width: min(260px, 75vw);
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--status);
+  color: #ffe09b;
+  font-size: 13px;
+  pointer-events: none;
+  display: none;
+}
+#fame-toast.on { display: grid; gap: 2px; }
+#fame-toast .promotion { color: var(--accent); animation: fame-promotion .5s ease-out; }
+@keyframes fame-promotion {
+  from { opacity: .4; transform: scale(.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+#app.exp #toast { bottom: calc(var(--bottom) + 120px); }
+#modal {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  background: rgb(3 9 16 / 72%);
+  display: none;
+  place-items: center;
+  padding: calc(var(--top) + 12px) 16px calc(var(--bottom) + 12px);
+}
+#modal.on { display: grid; }
+#modal-box { width: min(100%, 360px); max-height: 100%; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); text-align: center; }
+#modal h2 { font-size: 20px; line-height: 28px; margin: 0 0 8px; }
+.modal-close { justify-content: center; }
+#tavern { display: none; z-index: 6; }
+#tavern.on { display: flex; }
+#tavern-cv { width: 100%; height: 34%; flex: none; }
+#tavern-cards { flex: 1; }
+#tavern-bar { justify-content: center; margin: 0; padding: 8px 12px; }
+#tavern .tv-skilled { border-color: #6fa8e8; }
+#tavern .tv-master { border-color: var(--accent); }
+#tavern .tv-star { color: var(--accent); }
+#app.exp :is(#topbar, #hud-menu, #tabs, #port-actions), #app:not(.exp) #actions { display: none; }
+#battle-header {
+  left: var(--left);
+  max-width: calc(100% - 2 * var(--left));
+  padding: 4px 6px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 7px;
+  background: var(--hud-fill);
+  font-size: 11px;
+  line-height: 14px;
+}
+#battle-status { font-weight: 700; }
+#battle-callout {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--hud-top) + 78px);
+  inset-inline: var(--left) var(--right);
+  width: fit-content;
+  margin-inline: auto;
+  padding: 5px 9px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 7px;
+  background: var(--hud-fill);
+  font-size: 12px;
+  pointer-events: none;
+}
+#battle-callout:empty { display: none; }
+#battle-wind {
+  position: absolute;
+  z-index: 1;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--hud-fill);
+  font-size: 11px;
+  line-height: 14px;
+  pointer-events: none;
+}
+#battle-wind { right: var(--right); top: var(--hud-top); max-width: 12ch; }
+.abtn { position: relative; overflow: hidden; }
+.abtn i, .abtn span { position: relative; }
+.abtn .cd { position: absolute; inset: 0; background: rgb(0 0 0 / 55%); transform-origin: bottom; transform: scaleY(var(--cd, 0)); pointer-events: none; }
+#b-sail.ready { border-color: var(--accent); }
+#trade-map-tools {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--hud-top) + 50px);
+  right: var(--right);
+  display: flex;
+  gap: 3px;
+}
+#trade-map-tools button { width: 44px; height: 44px; padding: 2px; font-size: 16px; background: var(--hud-fill); border-color: var(--hud-edge); }
+#trade-map {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(var(--hud-bottom) + 150px);
+  inset-inline: var(--left) var(--right);
+  --map-card-height: calc(35dvh - var(--top) - var(--bottom));
+  max-height: var(--map-card-height);
+  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, auto) auto;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--hud-edge);
+  border-radius: 8px;
+}
+#trade-map-detail {
+  max-height: calc(var(--map-card-height) - 74px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#trade-map:has(#trade-map-actions [data-act="risk-fish"]) {
+  --map-card-height: max(190px, 35dvh);
+  font-size: 13px;
+  line-height: 1.35;
+}
+#trade-map-actions:has([data-act="risk-fish"]) { gap: 4px; }
+#trade-map-actions button[data-act="risk-fish"] { padding-inline: 3px; font-size: 13px; }
+#trade-map:has(#trade-map-actions:empty) #trade-map-detail {
+  max-height: calc(var(--map-card-height) - 20px);
+}
+#trade-map-actions:empty { display: none; }
+#trade-map-actions button { min-height: 48px; }
+#trade-header { padding-block: 4px; flex-wrap: wrap; }
+#port-actions button, #tabs button, #trade-panel button, #modal button { touch-action: manipulation; }
+#trade-header > div { min-width: 90px; }
+#trade-tabs { min-height: 48px; padding-block: 2px; }
+#trade-panel button.trade-row { min-height: 52px; overflow-wrap: anywhere; }
+#trade-panel {
+  inset-block: auto var(--bottom);
+  height: clamp(min(300px, 50dvh), var(--trade-height, 48dvh), 50dvh);
+  border: 1px solid var(--line);
+  border-radius: 14px 14px 0 0;
+  overflow: hidden;
+}
+#trade-panel #trade-grip {
+  display: grid;
+  place-items: center;
+  min-height: 24px;
+  flex: 0 0 24px;
+  width: 100%;
+  border: 0;
+  background: var(--status);
+  cursor: ns-resize;
+  touch-action: none;
+}
+#trade-grip::before {
+  content: '';
+  width: 42px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--muted);
+}
+#trade-panel .trade-close { min-width: 62px; min-height: 48px; }
+#trade-panel #trade-order {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  padding: 0;
+  gap: 0;
+  background: var(--panel);
+}
+#trade-order > header { min-height: 44px; }
+#trade-order-detail { flex: 1; align-content: start; padding: 12px; }
+#trade-order-actions { flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--line); }
+#trade-order-actions button { min-height: 48px; }
+#trade-guide {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+  line-height: 16px;
+}
+#trade-guide button { flex: none; }
+#market-guide-slot:not(:empty), #order-guide:not(:empty), #sheet-guide:not(:empty) { padding-inline: 12px; }
+@media (max-width: 365px) and (orientation: portrait) {
+  #topbar { width: 78px; }
+  #hud-menu { gap: 0; }
+  #trade-header button { padding-inline: 6px; }
+}
+@media (max-width: 353px) and (orientation: portrait) {
+  #hud-menu { top: calc(var(--hud-top) + 48px); }
+  #trade-map-tools { top: calc(var(--hud-top) + 96px); }
+  #battle-wind { top: calc(var(--hud-top) + 53px); }
+}
+@media (orientation: landscape) and (min-aspect-ratio: 4/3) {
+  #topbar { width: 110px; }
+  #port-actions, #actions { bottom: var(--hud-bottom); }
+  #battle-wind { max-width: none; }
+  #trade-map {
+    --map-card-height: calc(48dvh - var(--top) - var(--bottom));
+    bottom: calc(var(--hud-bottom) + 52px);
+    inset-inline: max(var(--left), 20%) max(var(--right), 20%);
+  }
+  #tavern.on {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  #tavern .screen-header, #tavern-bar { grid-column: 1 / -1; }
+  #tavern-cv { height: 100%; min-height: 0; }
+  #sheet-body:has(> .panel-column) {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 12px;
+    overflow: hidden;
+    padding: 0;
+  }
+  .panel-column { min-height: 0; overflow: auto; padding: 12px; touch-action: pan-y; }
+  .panel-column + .panel-column { border-left: 1px solid var(--line); }
+}
+@media (orientation: landscape) {
+  #trade-panel {
+    inset: var(--top) 0 var(--bottom) auto;
+    width: 40%;
+    height: auto;
+    padding-right: env(safe-area-inset-right);
+    border-radius: 12px 0 0 12px;
+  }
+  #trade-panel #trade-grip { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+#app:has(#trade-panel:not([hidden])) #toast { bottom: auto; top: var(--hud-top); }
+#app:has(#tavern.on) #toast { bottom: calc(var(--bottom) + 78px); }
+#app:has(#sheet:not(.closed)) #toast { bottom: calc(var(--bottom) + 12px); }
+
+button { touch-action: manipulation; }
+button:enabled:active {
+  scale: .95;
+  filter: brightness(1.25);
+}
+:is(#sheet, #trade-panel, #trade-order, #tavern, #modal) {
+  opacity: 1;
+  translate: 0 0;
+  transition: opacity 180ms ease, translate 180ms ease, display 180ms allow-discrete;
+}
+#sheet.closed, #app.exp #sheet, :is(#trade-panel, #trade-order)[hidden], #tavern:not(.on), #modal:not(.on) {
+  opacity: 0;
+  translate: 0 8px;
+  pointer-events: none;
+}
+@starting-style {
+  #sheet:not(.closed), :is(#trade-panel, #trade-order):not([hidden]), #tavern.on, #modal.on {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+:is(#sheet-body, #trade-list, #trade-order-detail, .trade-map-detail, .panel-column) {
+  overscroll-behavior: contain;
+}
+#trade-guide {
+  display: flex;
+  gap: 4px;
+  margin-block: 4px;
+}
+#task-home { width: max-content; max-width: min(360px, calc(100vw - 16px)); }
+#topbar { grid-template-columns: minmax(0, 1fr); }
+#task-action {
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  background: #112a40;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#task-action.trade-next { padding-right: 23px; }
+.trade-next {
+  position: relative;
+  animation: task-glow 1.35s ease-in-out infinite alternate;
+}
+.trade-next::after {
+  content: '▾';
+  position: absolute;
+  top: 1px;
+  right: 5px;
+  color: #fff3b8;
+  text-shadow: 0 1px 3px #172837;
+  pointer-events: none;
+}
+@keyframes task-glow {
+  from { box-shadow: inset 0 0 0 2px #c19a50; }
+  to { box-shadow: inset 0 0 0 2px #fff0ad, 0 0 9px #ffd27a99; }
+}
+#scene-tip {
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 12px);
+  padding: 5px 8px 5px 12px;
+  border: 1px solid var(--hud-edge);
+  border-radius: 9px;
+  background: #112a40;
+  white-space: pre-line;
+  font-size: 13px;
+}
+#app > #scene-tip {
+  position: absolute;
+  left: var(--left);
+  bottom: calc(var(--hud-bottom) + 103px);
+}
+#app.exp > #scene-tip { bottom: calc(var(--hud-bottom) + 110px); }
+#sheet > #scene-tip { margin: 4px 6px; align-self: start; }
+
+#hud-menu, #stage-shortcuts { display: none; }
+#topbar { width: auto; max-width: calc(100% - var(--left) - var(--right)); justify-items: start; }
+#trip-header { max-width: 100%; min-height: 44px; height: auto; padding: 5px 10px; font-size: 16px; background: #112a40; }
+#trip-eta { font-size: 13px; }
+#trip-eta:empty { display: none; }
+#scene-context { padding: 4px 8px; border-radius: 6px; background: #112a40; font-size: 13px; }
+#tabs button { width: 58px; height: 48px; }
+#tabs .on { text-decoration: underline; text-underline-offset: 3px; }
+#trade-map-tools { top: calc(var(--hud-top) + 118px); }
+#trade-map-tools [data-act="map-ship"] { font-size: 12px; }
+#port-actions {
+  bottom: calc(var(--hud-bottom) + 54px);
+  display: flex;
+  align-items: stretch;
+}
+#port-actions button {
+  border-radius: 9px;
+  padding-inline: 8px;
+  width: auto;
+  height: auto;
+  min-height: 48px;
+}
+#port-actions :is(#land-action, #scene-action) {
+  padding-inline: 14px;
+  background: var(--accent);
+  color: var(--ink);
+  font-weight: 700;
+}
+#trade-map { bottom: calc(var(--hud-bottom) + 106px); }
+#app > #scene-tip { bottom: calc(var(--hud-bottom) + 108px); }
+#app:has(#trade-map:not([hidden])) > #scene-tip { bottom: auto; top: calc(var(--hud-top) + 166px); }
+#app:not(.exp) #toast { bottom: calc(var(--hud-bottom) + 109px); }
+#app:has(#trade-map:not([hidden])) #toast { bottom: auto; top: calc(var(--hud-top) + 114px); }
+@media (orientation: portrait) {
+  #trade-panel {
+    height: clamp(min(310px, 60dvh), var(--trade-height, 56dvh), 72dvh);
+  }
+  #trade-panel:has(#trade-order:not([hidden])) {
+    height: clamp(min(360px, 66dvh), var(--trade-height, 72dvh), 80dvh);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(#sheet, #trade-panel, #trade-order, #tavern, #modal) { transition: none; }
+  .trade-next { animation: none; }
+}

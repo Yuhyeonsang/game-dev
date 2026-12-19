@@ -576,3 +576,11 @@ button:enabled:active {
   :is(#sheet, #trade-panel, #trade-order, #tavern, #modal) { transition: none; }
   .trade-next { animation: none; }
 }
+
+/* Keep the map readable at the dock; full fishing forecast opens on demand. */
+#trade-map-detail:empty { display: none; }
+#trade-map:has(#trade-map-detail:empty) { grid-template-rows: auto; }
+#trade-map.map-dock-compact { gap: 4px; max-height: none; padding-block: 6px; }
+#trade-map.map-dock-compact #trade-map-detail { max-height: none; padding-block: 3px; }
+#trade-map-actions .map-combat { color: #fff4e2; background: #6e3436; border-color: #c66b55; }
+#trade-map { margin-bottom: 10px; }

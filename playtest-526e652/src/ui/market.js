@@ -447,8 +447,12 @@ G.MarketUI = {
     if ($('trade-map-tools').hidden === map) $('trade-map-tools').hidden = !map;
     const detail = $('trade-map');
     const fishingDock = G.RiskFish.canStart(s) || (V.docked && V.fishReport?.port === G.Sim.dockPort(s));
-    const hidden = !map || !(V.sailing || view.edit || G.DATA.portById[view.selected] || fishingDock ||
+    const dockCombat = manual && V.docked && !V.sailing && !V.pirate;
+    if (!map || view.edit || !G.RiskFish.canStart(s)) view.mapFishOpen = false;
+    const hidden = !map || !(V.sailing || view.edit || G.DATA.portById[view.selected] || fishingDock || dockCombat ||
       (manual && V.docked && this.dockComparison(s, view)));
+    detail.classList.toggle('map-dock-compact', !!(map && dockCombat && !V.riskFish && !view.edit && !view.mapFishOpen
+      && !G.DATA.portById[view.selected] && !this.dockComparison(s, view)));
     if (detail.hidden !== hidden) detail.hidden = hidden;
     if (open) this.market(s, ui);
     if (map && !hidden) this.map(s, view);
@@ -594,6 +598,8 @@ G.MarketUI = {
       return;
     }
     const port = G.DATA.portById[view.selected];
+    const dockCombat = s.settings.manual && V.docked && !V.sailing && !V.pirate && !view.edit;
+    const openFishing = view.mapFishOpen && G.RiskFish.canStart(s) && !view.edit;
     let details = '', sail = '';
     if (s.settings.manual && V.docked && port) {
       const trip = M.estimateTrip(s, port.id), info = M.seenInfo(s, port.id);
@@ -651,7 +657,7 @@ G.MarketUI = {
     } else if (!details) {
       const choice = V.docked && this.dockComparison(s, view);
       const rows = choice ? M.saleDestinations(s, choice.good, choice.qty, choice.shop, choice.cost, choice.cost != null) : [];
-      details = this.saleComparison(choice?.good, rows, true, s) || '<div>지도에서 항구를 탭해 시세와 항해 시간을 확인하세요.</div>';
+      details = this.saleComparison(choice?.good, rows, true, s) || (dockCombat ? '' : '<div>지도에서 항구를 탭해 시세와 항해 시간을 확인하세요.</div>');
     }
     if (port && s.contract?.port === port.id) details += `<div>📜 계약 · ${H.good(s.contract.good)} ${s.contract.need - s.contract.got}개 남음</div>`;
     if (port && s.news?.port === port.id && !s.settings.manual) details += `<div>소문 · ${H.good(s.news.good)} 판매 ×${s.news.mul}</div>`;
@@ -666,11 +672,15 @@ G.MarketUI = {
       sail = B('route-save', '항로 저장', { cls: 'gold', disabled: !ok });
     }
     const F = G.RiskFish, report = V.fishReport;
-    if (V.docked && report?.port === G.Sim.dockPort(s)) {
-      details = (report.sunk ? '<div><b>나가사키에서 구조</b> · 배, 강화, 금화는 유지됐어요. 선적 화물과 어획은 잃었어요.</div>'
+    if (V.docked && !view.edit && report?.port === G.Sim.dockPort(s)) {
+      details = (report.sunk ? `<div><b>${H.port(report.port)}에서 구조</b> · 화물·어획 유실${openFishing ? ' · 배·강화·금화 유지' : ''}</div>`
         : `<div><b>${H.port(report.port)} 입항</b> · 어획 ${report.count}마리 판매 +${report.gold}G</div>`) + details;
     }
+    if (dockCombat) sail += B('panel', '전투', { arg: 'expedition', cls: 'map-combat' });
     if (!view.edit && F.canStart(s)) {
+      sail += B('map-fish-toggle', openFishing ? '낚시 안내 닫기' : '위험 낚시', { pressed: !!openFishing });
+    }
+    if (openFishing) {
       const days = G.Routes.lane(F.near, F.mainland).days;
       const time = days / G.State.derived(s).daysPerSec;
       const example = (spot, inner) => {

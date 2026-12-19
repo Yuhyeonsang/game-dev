@@ -475,6 +475,12 @@ G.App = {
       return;
     }
     switch (a) {
+      case 'map-fish-toggle':
+        if (v.scene !== 'map' || this.inputBlocked() || v.edit || !G.RiskFish.canStart(s)) return;
+        v.mapFishOpen = !v.mapFishOpen;
+        G.MarketUI.refresh(s, v);
+        G.Hud.restoreFocus(G.Hud.$('trade-map-actions').querySelector('[data-act=map-fish-toggle]'));
+        return;
       case 'risk-fish':
         if (v.scene !== 'map' || this.inputBlocked()) return;
         if (arg === 'start') v.edit = null;

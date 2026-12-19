@@ -67,7 +67,6 @@ G.App = {
       }
       this.s.notesSeen = N.ver;
     }
-    if (G.Preview) document.title += ' · 테스트판 ' + G.Preview;
     this.save();
     if (G.Cloud && !G.Preview) G.Cloud.init(() => this.onCloudUser());
 

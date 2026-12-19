@@ -1,6 +1,6 @@
 {
-  "name": "대항해시대 2D 방치형 RPG (가제)",
-  "short_name": "항해 RPG",
+  "name": "무역게임",
+  "short_name": "무역게임",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
